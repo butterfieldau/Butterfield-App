@@ -6,6 +6,7 @@ import {
 import {
   getAnnualTierWindowStart,
   getTierEligibleSpendForOrder,
+  getCumulativeRefundEntitlement,
   isOrderEligibleForAnnualTier,
 } from '../lib/loyaltyTierSettings.js';
 
@@ -56,6 +57,36 @@ describe('annual loyalty rules', () => {
       tierEligibleSpendCents: approvedSpend,
       totalCents: approvedSpend,
     })).toBe(15_000);
+  });
+
+  it('tracks cumulative partial refunds, then reverses the verified awards on full refund', () => {
+    const order = { orderTotalCents: 25_150, eligibleSpendCents: 25_000, awardedPoints: 160, awardedStamps: 3 };
+    const first = getCumulativeRefundEntitlement({ ...order, refundedCents: 6_000 });
+    expect(first).toEqual({ refundedEligibleSpendCents: 5965, pointsToKeep: 80, stampsToKeep: 2 });
+    const repeated = getCumulativeRefundEntitlement({ ...order, refundedCents: 6_000 });
+    expect(repeated).toEqual(first);
+    // Replaying a request produces no additional award reversal.
+    expect(first.pointsToKeep - repeated.pointsToKeep).toBe(0);
+    expect(first.stampsToKeep - repeated.stampsToKeep).toBe(0);
+    const second = getCumulativeRefundEntitlement({ ...order, refundedCents: 16_000 });
+    expect(second.pointsToKeep).toBe(0);
+    expect(second.stampsToKeep).toBe(1);
+    expect(second.refundedEligibleSpendCents).toBeGreaterThan(first.refundedEligibleSpendCents);
+    const full = getCumulativeRefundEntitlement({ ...order, refundedCents: order.orderTotalCents });
+    expect(full).toEqual({ refundedEligibleSpendCents: 25_000, pointsToKeep: 0, stampsToKeep: 0 });
+    expect(first.pointsToKeep - second.pointsToKeep).toBe(80);
+    expect(second.stampsToKeep - full.stampsToKeep).toBe(1);
+    expect(getTierEligibleSpendForOrder({
+      tierEligibleSpendCents: order.eligibleSpendCents, totalCents: order.orderTotalCents,
+      refundedEligibleSpendCents: first.refundedEligibleSpendCents,
+    })).toBe(19_035);
+  });
+
+  it('does not reverse unverified points or stamps and caps the cumulative allocation', () => {
+    expect(getCumulativeRefundEntitlement({
+      orderTotalCents: 10_000, eligibleSpendCents: 10_000,
+      refundedCents: 20_000, awardedPoints: 0, awardedStamps: 0,
+    })).toEqual({ refundedEligibleSpendCents: 10_000, pointsToKeep: 0, stampsToKeep: 0 });
   });
 
   it('uses a calendar rolling twelve-month boundary for annual tiers', () => {

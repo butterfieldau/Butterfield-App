@@ -1486,7 +1486,7 @@ export const api = {
       request<{ success: boolean }>(`/pos/orders/${id}/void`, { method: 'PATCH', body: JSON.stringify({ supervisorPin }) }),
     logTicketVoid: (data: { items: { name: string; quantity: number }[]; totalCents: number; supervisorPin?: string }) =>
       request<{ success: boolean }>('/pos/ticket-void-log', { method: 'POST', body: JSON.stringify(data) }),
-    refundOrder: (id: string, data: { amountCents: number; reason?: string; supervisorPin?: string; linklySessionId?: string }) =>
+    refundOrder: (id: string, data: { amountCents: number; reason?: string; supervisorPin?: string; linklySessionId?: string; refundRequestId?: string }) =>
       request<{ success: boolean; refundAmountCents: number; isFullRefund: boolean }>(
         `/pos/orders/${id}/refund`, { method: 'POST', body: JSON.stringify(data) }
       ),

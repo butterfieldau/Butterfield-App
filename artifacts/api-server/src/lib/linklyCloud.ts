@@ -86,6 +86,7 @@ export type LinklyPublicConfig = {
 
 export type LinklyTransactionRecord = {
   sessionId: string;
+  txnType?: string | null;
   orderId?: string | null;
   source: LinklyTransactionSource;
   amountCents: number;
@@ -790,7 +791,8 @@ export async function getStoredLinklyTransaction(sessionId: string) {
       ref,
       receipt_text,
       receipt_data,
-      raw_response
+      raw_response,
+      request_payload -> 'Request' ->> 'TxnType' AS txn_type
     FROM linkly_transactions
     WHERE session_id = ${sessionId}
     LIMIT 1
@@ -799,6 +801,7 @@ export async function getStoredLinklyTransaction(sessionId: string) {
   if (!row) return null;
   return {
     sessionId: row.session_id,
+    txnType: row.txn_type ?? null,
     orderId: row.order_id ?? null,
     source: row.source as LinklyTransactionSource,
     amountCents: Number(row.amount_cents ?? 0),

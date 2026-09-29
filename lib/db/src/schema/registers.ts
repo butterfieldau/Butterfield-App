@@ -1,4 +1,5 @@
-import { pgTable, text, integer, timestamp, boolean, jsonb, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, boolean, jsonb, pgEnum, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const registerCloseMethodEnum = pgEnum("register_close_method", ["manual", "auto"]);
 export const registerCashMovementTypeEnum = pgEnum("register_cash_movement_type", ["add", "remove"]);
@@ -44,6 +45,7 @@ export const posOrderRefundsTable = pgTable("pos_order_refunds", {
   orderId: text("order_id").notNull(),
   registerSessionId: text("register_session_id").notNull(),
   refundAmountCents: integer("refund_amount_cents").notNull(),
+  requestKey: text("request_key"),
   refundMethod: registerRefundMethodEnum("refund_method").notNull(),
   splitPayments: jsonb("split_payments"),
   reason: text("reason"),
@@ -51,7 +53,11 @@ export const posOrderRefundsTable = pgTable("pos_order_refunds", {
   approvedByUserId: text("approved_by_user_id"),
   isVoid: boolean("is_void").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("pos_order_refunds_request_key_idx")
+    .on(table.requestKey)
+    .where(sql`${table.requestKey} IS NOT NULL`),
+]);
 
 export type RegisterSession = typeof registerSessionsTable.$inferSelect;
 export type RegisterCashMovement = typeof registerCashMovementsTable.$inferSelect;

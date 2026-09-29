@@ -39,6 +39,7 @@ export const ordersTable = pgTable("orders", {
   // Gross eligible product value captured at checkout. This is intentionally
   // independent of redeemed rewards, payment fees, and the final tendered total.
   tierEligibleSpendCents: integer("tier_eligible_spend_cents"),
+  refundedEligibleSpendCents: integer("refunded_eligible_spend_cents").notNull().default(0),
   discountCode: text("discount_code"),
   discountCodeId: text("discount_code_id"),
   processedByUserId: text("processed_by_user_id"),

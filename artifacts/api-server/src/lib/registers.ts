@@ -225,6 +225,9 @@ export async function ensureRegisterSchemaReady() {
           created_at timestamp NOT NULL DEFAULT now()
         )
       `);
+      await db.execute(sql`ALTER TABLE pos_order_refunds ADD COLUMN IF NOT EXISTS request_key text`);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS pos_order_refunds_request_key_idx
+        ON pos_order_refunds(request_key) WHERE request_key IS NOT NULL`);
 
       await db.execute(sql`
         ALTER TABLE orders
@@ -456,7 +459,8 @@ export async function recordPosRefundEvent(params: {
   createdByUserId: string;
   approvedByUserId?: string | null;
   isVoid?: boolean;
-}) {
+  requestKey?: string | null;
+}, tx: Parameters<Parameters<typeof db.transaction>[0]>[0] | typeof db = db) {
   await ensureRegisterSchemaReady();
   const amountCents = Math.max(0, Math.round(params.refundAmountCents));
   if (amountCents <= 0) return;
@@ -481,11 +485,12 @@ export async function recordPosRefundEvent(params: {
     }
   }
 
-  await db.insert(posOrderRefundsTable).values({
+  await tx.insert(posOrderRefundsTable).values({
     id: randomUUID(),
     orderId: params.orderId,
     registerSessionId: params.registerSessionId,
     refundAmountCents: amountCents,
+    requestKey: params.requestKey ?? null,
     refundMethod,
     splitPayments,
     reason: params.reason?.trim() || null,

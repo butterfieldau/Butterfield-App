@@ -92,6 +92,7 @@ export async function ensureLoyaltySchemaReady() {
           `ALTER TABLE customer_profiles ADD COLUMN IF NOT EXISTS total_spent_cents integer NOT NULL DEFAULT 0`,
            `ALTER TABLE customer_profiles ADD COLUMN IF NOT EXISTS annual_tier_spend_cents integer NOT NULL DEFAULT 0`,
            `ALTER TABLE orders ADD COLUMN IF NOT EXISTS tier_eligible_spend_cents integer`,
+           `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_eligible_spend_cents integer NOT NULL DEFAULT 0`,
           `ALTER TABLE customer_profiles ADD COLUMN IF NOT EXISTS delivery_address text`,
           `ALTER TABLE customer_profiles ADD COLUMN IF NOT EXISTS email_marketing_opt_in boolean NOT NULL DEFAULT false`,
           `ALTER TABLE customer_profiles ADD COLUMN IF NOT EXISTS pay_at_pickup_enabled boolean NOT NULL DEFAULT false`,

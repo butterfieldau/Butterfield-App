@@ -105,8 +105,8 @@ export default function HistoryModal({
   };
 
   const refundMutation = useMutation({
-    mutationFn: (vars: { orderId: string; amountCents: number; reason?: string; supervisorPin?: string; linklySessionId?: string }) =>
-      api.pos.refundOrder(vars.orderId, { amountCents: vars.amountCents, reason: vars.reason, supervisorPin: vars.supervisorPin, linklySessionId: vars.linklySessionId }),
+    mutationFn: (vars: { orderId: string; amountCents: number; reason?: string; supervisorPin?: string; linklySessionId?: string; refundRequestId?: string }) =>
+      api.pos.refundOrder(vars.orderId, { amountCents: vars.amountCents, reason: vars.reason, supervisorPin: vars.supervisorPin, linklySessionId: vars.linklySessionId, refundRequestId: vars.refundRequestId }),
     onSuccess: (res) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const { isFullRefund, refundAmountCents } = res as any;
@@ -517,7 +517,7 @@ export default function HistoryModal({
                   setRefundLinklyText(err?.message ?? 'Could not reach Linkly terminal.');
                 }
               } else {
-                refundMutation.mutate({ orderId: order.id, amountCents: order.totalCents, reason, supervisorPin: pin });
+                refundMutation.mutate({ orderId: order.id, amountCents: order.totalCents, reason, supervisorPin: pin, refundRequestId: `${Date.now()}-${Math.random().toString(36).slice(2)}` });
               }
             }}
           />

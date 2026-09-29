@@ -21,3 +21,4 @@
 - [Development auth schema drift](development-auth-schema-drift.md) — verify auth schema readiness before debugging protected routes or claiming end-to-end results.
 - [Refresh-family serialization](refresh-family-serialization.md) — rotation and every family revocation must share one family-level transaction lock.
 - [Legacy loyalty awards](legacy-loyalty-awards.md) — never reprice historical rewards with today's earning rule; reconcile owned orders against original awards and redemptions.
+- [POS partial refund loyalty](pos-partial-refund-loyalty.md) — amount-only refunds use cumulative proportional allocation; never guess which item was returned.

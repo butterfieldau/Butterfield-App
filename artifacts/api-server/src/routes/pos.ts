@@ -67,7 +67,7 @@ import {
   reverseCoffeeStamps,
   ensureLoyaltySchemaReady,
 } from '../lib/loyaltyIdentity.js';
-import { refreshCustomerAnnualLoyaltyTier } from '../lib/loyaltyTierSettings.js';
+import { getCumulativeRefundEntitlement, refreshCustomerAnnualLoyaltyTier } from '../lib/loyaltyTierSettings.js';
 import { ensureShopDisplaySchemaReady } from '../lib/ensureShopDisplaySchemaReady.js';
 import { ensureStoreConfigSchemaReady } from '../lib/ensureStoreConfigSchemaReady.js';
 import { validateDiscountCode } from '../lib/discountUtils.js';
@@ -257,6 +257,9 @@ async function ensurePosSchemaReady() {
         ));
         await db.execute(sql.raw(
           `ALTER TABLE orders ADD COLUMN IF NOT EXISTS invoice_number text`
+        ));
+        await db.execute(sql.raw(
+          `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_eligible_spend_cents integer NOT NULL DEFAULT 0`
         ));
         // pos_surcharges table
         await db.execute(sql.raw(`
@@ -1773,7 +1776,7 @@ router.post('/linkly/refund', async (req, res) => {
   if (!orderId || typeof orderId !== 'string') {
     return res.status(400).json({ error: 'orderId is required' });
   }
-  if (!amountCents || Number(amountCents) <= 0) {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
     return res.status(400).json({ error: 'amountCents must be positive' });
   }
 
@@ -1807,8 +1810,14 @@ router.post('/linkly/refund', async (req, res) => {
     return res.status(400).json({ error: 'This order was not paid by EFTPOS' });
   }
 
+  const previous = await db.execute(sql`
+    SELECT COALESCE(SUM(refund_amount_cents), 0)::int AS refunded
+    FROM pos_order_refunds WHERE order_id = ${orderId}
+  `);
+  const remaining = Number(order.total_cents) - Number(previous.rows[0]?.refunded ?? 0);
+  if (amountCents > remaining) return res.status(409).json({ error: 'Refund exceeds the remaining sale balance' });
   const sessionId = randomUUID();
-  const chargeAmount = Math.min(Math.round(Number(amountCents)), Math.round(Number(order.total_cents)));
+  const chargeAmount = amountCents;
   const txnRef = `RF${sessionId.replace(/-/g, '').slice(0, 10).toUpperCase()}`;
 
   try {
@@ -1835,15 +1844,19 @@ router.post('/linkly/refund', async (req, res) => {
 router.post('/orders/:id/refund', async (req, res) => {
   await ensurePosSchemaReady();
   const { id } = req.params;
-  const { amountCents, reason, supervisorPin, linklySessionId } = req.body;
+  const { amountCents, reason, supervisorPin, linklySessionId, refundRequestId } = req.body ?? {};
 
   const isShopDisplay = req.user!.role === 'shop_display';
   if (!['director', 'master', 'manager', 'shop_display'].includes(req.user!.role)) {
     return res.status(403).json({ error: 'Director or manager access required to issue refunds' });
   }
-  if (!amountCents || Number(amountCents) <= 0) {
-    return res.status(400).json({ error: 'amountCents must be a positive number' });
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    return res.status(400).json({ error: 'amountCents must be a positive integer' });
   }
+  const requestKey = typeof linklySessionId === 'string' && linklySessionId
+    ? `linkly:${linklySessionId}` : typeof refundRequestId === 'string' && /^[a-zA-Z0-9_-]{8,100}$/.test(refundRequestId)
+      ? `cash:${refundRequestId}` : null;
+  if (!requestKey) return res.status(400).json({ error: 'A refundRequestId or linklySessionId is required for safe retries' });
 
   // ── When a Linkly session ID is provided, the PIN was already verified during
   //    the refund initiation step — verify the Linkly result instead.
@@ -1858,7 +1871,7 @@ router.post('/orders/:id/refund', async (req, res) => {
     if (!linklyTxn.success) {
       return res.status(400).json({ error: 'Linkly refund was declined by the terminal.' });
     }
-    if (linklyTxn.orderId && linklyTxn.orderId !== id) {
+    if (linklyTxn.txnType !== 'R' || linklyTxn.source !== 'pos' || linklyTxn.orderId !== id || linklyTxn.amountCents !== amountCents) {
       return res.status(400).json({ error: 'Linkly session does not match this order.' });
     }
   } else {
@@ -1880,101 +1893,141 @@ router.post('/orders/:id/refund', async (req, res) => {
     }
   }
 
-  const result = await db.execute(sql`
-    SELECT id, total_cents, status, source, user_id, loyalty_points_earned, items, payment_method, split_payments
-    FROM orders WHERE id = ${id} LIMIT 1
-  `);
-  const order = ((((result as any).rows ?? (result as any) ?? []) as any[])[0] ?? null) as any;
-  if (!order) return res.status(404).json({ error: 'Order not found' });
-  if (order.source !== 'pos') return res.status(400).json({ error: 'Only POS orders can be refunded via this endpoint' });
-  if (order.status === 'cancelled' || order.status === 'refunded') {
-    return res.status(400).json({ error: 'Order is already cancelled or refunded' });
-  }
-
-  const refundAmountCents = Math.min(Number(amountCents), Number(order.total_cents));
-  const isFullRefund = refundAmountCents >= Number(order.total_cents);
-
-  await db.execute(sql`
-    UPDATE orders SET
-      status = ${isFullRefund ? 'cancelled' : 'received'},
-      cancel_reason = ${isFullRefund ? ('refund: ' + (reason ?? 'POS refund')) : null},
-      updated_at = now()
-    WHERE id = ${id}
-  `);
-
-  // Reverse loyalty on full refund if a customer was attached
-  if (isFullRefund && order.user_id) {
-    // Restore any claimed reward applied to this order
-    try {
-      await db.update(claimedRewardsTable)
-        .set({ status: 'available', redeemedAt: null, orderId: null })
-        .where(and(
-          eq(claimedRewardsTable.orderId, id),
-          eq(claimedRewardsTable.status, 'redeemed'),
-        ));
-    } catch (err: any) {
-      req.log.error({ err, orderId: id }, 'POS refund: claimed reward restore failed');
-    }
-
-    // Reverse loyalty points (creates auditable transaction record)
-    if (Number(order.loyalty_points_earned ?? 0) > 0) {
-      try {
-        await recordLoyaltyPoints({
-          userId: String(order.user_id),
-          pointsDelta: -Number(order.loyalty_points_earned),
-          orderId: id,
-          description: 'POS refund — points reversed',
-        });
-      } catch (err: any) {
-        req.log.error({ err, orderId: id }, 'POS refund: loyalty points reversal failed');
-      }
-    }
-
-    // Reverse only the stamps this order actually granted
-    try {
-      const coffeeStampCount = await getOutstandingCoffeeStampsForOrder(id);
-      if (coffeeStampCount > 0) {
-        await reverseCoffeeStamps({
-          userId: String(order.user_id),
-          stampsToRemove: coffeeStampCount,
-          source: 'order_refund',
-          orderId: id,
-          description: 'POS refund — coffee stamps reversed',
-        });
-      }
-    } catch (err: any) {
-      req.log.error({ err, orderId: id }, 'POS refund: coffee stamp reversal failed');
-    }
-    try {
-      await refreshCustomerAnnualLoyaltyTier(String(order.user_id));
-    } catch (err: any) {
-      req.log.error({ err, orderId: id }, 'POS refund: annual tier refresh failed');
-    }
-  }
-
   const refundSession = await getOrCreateCurrentRegisterSession(req.user!.id);
-  await recordPosRefundEvent({
-    orderId: id,
-    registerSessionId: refundSession.id,
-    refundAmountCents,
-    paymentMethod: typeof order.payment_method === 'string' ? order.payment_method : null,
-    splitPayments: order.split_payments ?? null,
-    reason: typeof reason === 'string' ? reason : null,
-    createdByUserId: req.user!.id,
-    approvedByUserId: req.user!.id,
-    isVoid: false,
-  });
+  const outcome = await db.transaction(async (tx) => {
+    const result = await tx.execute(sql`
+      SELECT id, total_cents, status, source, user_id, tier_eligible_spend_cents,
+             surcharge_cents, loyalty_points_used, payment_method, split_payments
+      FROM orders WHERE id = ${id} FOR UPDATE
+    `);
+    const order = result.rows[0] as any;
+    if (!order) return { error: 'Order not found', status: 404 };
+    if (order.source !== 'pos') return { error: 'Only POS orders can be refunded via this endpoint', status: 400 };
 
-  await recordAuditLog({
+    const existing = await tx.execute(sql`
+      SELECT refund_amount_cents FROM pos_order_refunds
+      WHERE order_id = ${id} AND request_key = ${requestKey}
+    `);
+    if (existing.rows.length) {
+      if (Number(existing.rows[0].refund_amount_cents) !== amountCents) {
+        return { error: 'Refund request ID was already used for a different amount', status: 409 };
+      }
+      return { refundAmountCents: amountCents, isFullRefund: order.status === 'cancelled', userId: String(order.user_id), replay: true };
+    }
+    if (['cancelled', 'refunded', 'voided'].includes(order.status)) {
+      return { error: 'Order is already cancelled or refunded', status: 409 };
+    }
+    const totals = await tx.execute(sql`
+      SELECT COALESCE(SUM(refund_amount_cents), 0)::int AS refunded
+      FROM pos_order_refunds WHERE order_id = ${id}
+    `);
+    const refunded = Number(totals.rows[0]?.refunded ?? 0);
+    const total = Number(order.total_cents);
+    if (amountCents > total - refunded) {
+      return { error: 'Refund exceeds the remaining sale balance', status: 409 };
+    }
+    const cumulative = refunded + amountCents;
+    const isFullRefund = cumulative === total;
+    const eligible = Number(order.tier_eligible_spend_cents ??
+      Math.max(0, total - Number(order.surcharge_cents ?? 0) + Number(order.loyalty_points_used ?? 0) * 5));
+    const awards = await tx.execute(sql`
+      SELECT
+        (SELECT COALESCE(SUM(points), 0)::int FROM loyalty_transactions
+         WHERE reference_id = ${id} AND user_id = ${order.user_id} AND type = 'earn' AND points > 0) AS points,
+        (SELECT COALESCE(SUM(coffee_stamps_delta), 0)::int FROM loyalty_activity_log
+         WHERE order_id = ${id} AND customer_id = ${order.user_id}
+           AND activity_type IN ('staff_scan', 'in_app_order') AND coffee_stamps_delta > 0) AS stamps,
+        (SELECT COALESCE(SUM(points), 0)::int FROM loyalty_transactions
+         WHERE reference_id = ${id} AND user_id = ${order.user_id}
+           AND type = 'redeem' AND description = 'POS refund — points reversed') AS reversed_points,
+        (SELECT COALESCE(SUM(coffee_stamps_delta), 0)::int FROM loyalty_activity_log
+         WHERE order_id = ${id} AND customer_id = ${order.user_id}
+           AND activity_type = 'order_refund') AS reversed_stamps
+    `);
+    const awarded = awards.rows[0] as any;
+    const earnedPoints = Math.max(0, Number(awarded.points));
+    const earnedStamps = Math.max(0, Number(awarded.stamps));
+    const entitlement = getCumulativeRefundEntitlement({
+      orderTotalCents: total, eligibleSpendCents: eligible, refundedCents: cumulative,
+      awardedPoints: earnedPoints, awardedStamps: earnedStamps,
+    });
+    const pointsToReverse = Math.max(0, earnedPoints - entitlement.pointsToKeep + Number(awarded.reversed_points ?? 0));
+    const stampsToReverse = Math.max(0, earnedStamps - entitlement.stampsToKeep + Number(awarded.reversed_stamps ?? 0));
+
+    await tx.execute(sql`
+      UPDATE orders SET status = ${isFullRefund ? 'cancelled' : 'received'},
+        cancel_reason = ${isFullRefund ? 'refund: ' + (reason ?? 'POS refund') : null},
+        refunded_eligible_spend_cents = ${entitlement.refundedEligibleSpendCents},
+        updated_at = now()
+      WHERE id = ${id}
+    `);
+    if (pointsToReverse > 0) {
+      await tx.execute(sql`UPDATE customer_profiles
+        SET loyalty_points = loyalty_points - ${pointsToReverse}, updated_at = now()
+        WHERE user_id = ${order.user_id}`);
+      await tx.insert(loyaltyTransactionsTable).values({
+        id: randomUUID(), userId: String(order.user_id), referenceId: id,
+        points: -pointsToReverse, type: 'redeem', description: 'POS refund — points reversed',
+      });
+      await tx.insert(loyaltyActivityLogTable).values({
+        id: randomUUID(), customerId: String(order.user_id), orderId: id,
+        activityType: 'points_redeem', pointsDelta: -pointsToReverse,
+        coffeeStampsDelta: 0, freeCoffeeRewardsDelta: 0,
+        description: 'POS refund — points reversed',
+      });
+    }
+    if (stampsToReverse > 0) {
+      const profileResult = await tx.execute(sql`
+        SELECT coffee_stamp_count, coffee_stamp_goal, free_coffee_rewards
+        FROM customer_profiles WHERE user_id = ${order.user_id} FOR UPDATE
+      `);
+      const profile = profileResult.rows[0] as any;
+      if (!profile) throw new Error('Customer profile missing during refund');
+      const goal = Math.max(1, Number(profile.coffee_stamp_goal ?? 6));
+      const available = Number(profile.coffee_stamp_count) + Number(profile.free_coffee_rewards) * goal;
+      const removed = Math.min(stampsToReverse, available);
+      const remaining = available - removed;
+      const nextRewards = Math.floor(remaining / goal);
+      const nextStamps = remaining % goal;
+      await tx.execute(sql`UPDATE customer_profiles
+        SET coffee_stamp_count = ${nextStamps}, stamp_count = ${nextStamps},
+            free_coffee_rewards = ${nextRewards}, free_coffees_earned = ${nextRewards},
+            updated_at = now() WHERE user_id = ${order.user_id}`);
+      await tx.insert(loyaltyActivityLogTable).values({
+        id: randomUUID(), customerId: String(order.user_id), orderId: id,
+        activityType: 'order_refund', pointsDelta: 0, coffeeStampsDelta: -removed,
+        freeCoffeeRewardsDelta: nextRewards - Number(profile.free_coffee_rewards),
+        description: 'POS refund — coffee stamps reversed',
+      });
+    }
+    if (isFullRefund) {
+      await tx.update(claimedRewardsTable)
+        .set({ status: 'available', redeemedAt: null, orderId: null })
+        .where(and(eq(claimedRewardsTable.orderId, id), eq(claimedRewardsTable.status, 'redeemed')));
+    }
+    await recordPosRefundEvent({
+      orderId: id, registerSessionId: refundSession.id, refundAmountCents: amountCents,
+      paymentMethod: order.payment_method, splitPayments: order.split_payments,
+      reason: typeof reason === 'string' ? reason : null, createdByUserId: req.user!.id,
+      approvedByUserId: req.user!.id, isVoid: false, requestKey,
+    }, tx);
+    return { refundAmountCents: amountCents, isFullRefund, userId: String(order.user_id), replay: false };
+  });
+  if ('error' in outcome) return res.status(outcome.status ?? 409).json({ error: outcome.error });
+  // Tier refresh is derived from committed order state. A replay can repair a
+  // previous refresh failure without issuing a second refund.
+  await refreshCustomerAnnualLoyaltyTier(outcome.userId);
+
+  if (!outcome.replay) await recordAuditLog({
     actor: req.user,
     entityType: 'pos_order',
     entityId: id,
     action: 'pos.refund',
     reason: reason ?? null,
-    metadata: { refundAmountCents, orderTotalCents: Number(order.total_cents), refundType: isFullRefund ? 'full' : 'partial' },
+    metadata: { refundAmountCents: amountCents, refundType: outcome.isFullRefund ? 'full' : 'partial' },
   });
 
-  return res.json({ success: true, refundAmountCents, isFullRefund });
+  return res.json({ success: true, refundAmountCents: amountCents, isFullRefund: outcome.isFullRefund });
 });
 
 // ── Linkly config & transaction routes ───────────────────────────────────────

@@ -1,5 +1,6 @@
 import { db, customerProfilesTable, storeSettingsTable } from '@workspace/db';
 import { eq, sql } from 'drizzle-orm';
+import { ensureLoyaltySchemaReady } from './loyaltyIdentity.js';
 
 export type LoyaltyTierKey = 'blue' | 'silver' | 'gold' | 'black';
 
@@ -212,18 +213,47 @@ export function getTierEligibleSpendForOrder(input: {
   totalCents: number;
   surchargeCents?: number | null;
   loyaltyPointsUsed?: number | null;
+  refundedEligibleSpendCents?: number | null;
 }): number {
   // New orders persist their gross eligible product value. The fallback lets
   // existing annual history retain point redemptions while excluding POS fees.
   if (input.tierEligibleSpendCents != null) {
-    return Math.max(0, Number(input.tierEligibleSpendCents));
+    return Math.max(0, Number(input.tierEligibleSpendCents) - Number(input.refundedEligibleSpendCents ?? 0));
   }
   return Math.max(
     0,
     Number(input.totalCents ?? 0) -
       Number(input.surchargeCents ?? 0) +
-      Number(input.loyaltyPointsUsed ?? 0) * 5,
+      Number(input.loyaltyPointsUsed ?? 0) * 5 -
+      Number(input.refundedEligibleSpendCents ?? 0),
   );
+}
+
+/** Allocate refunds against eligible value, not guessed returned products. */
+export function getCumulativeRefundEntitlement(input: {
+  orderTotalCents: number;
+  eligibleSpendCents: number;
+  refundedCents: number;
+  awardedPoints: number;
+  awardedStamps: number;
+}) {
+  const total = Math.max(1, input.orderTotalCents);
+  const refunded = Math.min(total, Math.max(0, input.refundedCents));
+  const remaining = total - refunded;
+  const eligible = Math.max(0, input.eligibleSpendCents);
+  const remainingEligible = Math.floor(eligible * remaining / total);
+  // Fixed-block earnings are recalculated from the remaining eligible value;
+  // never reverse more than the order actually awarded.
+  const pointsToKeep = Math.min(input.awardedPoints,
+    Math.floor(remainingEligible / 10_000) * 80);
+  // Stamps cannot identify a returned coffee without itemized return data.
+  // Use a neutral proportional entitlement against *verified* order awards.
+  const stampsToKeep = Math.floor(input.awardedStamps * remaining / total);
+  return {
+    refundedEligibleSpendCents: eligible - remainingEligible,
+    pointsToKeep,
+    stampsToKeep,
+  };
 }
 
 /**
@@ -231,15 +261,18 @@ export function getTierEligibleSpendForOrder(input: {
  * Lifetime profile spend remains intentionally untouched for reporting.
  */
 export async function refreshCustomerAnnualLoyaltyTier(userId: string, asOf = new Date()) {
+  // Startup initialization runs in the background; customer routes can arrive
+  // before it finishes, without ever visiting a POS endpoint.
+  await ensureLoyaltySchemaReady();
   const windowStart = getAnnualTierWindowStart(asOf);
   type SpendResult = { rows?: Array<{ annual_tier_spend_cents?: number | string }> };
   const result = await db.execute(
-    sql`SELECT COALESCE(SUM(
+    sql`SELECT COALESCE(SUM(GREATEST(0,
           COALESCE(
             tier_eligible_spend_cents,
             GREATEST(0, total_cents - COALESCE(surcharge_cents, 0) + COALESCE(loyalty_points_used, 0) * 5)
-          )
-        ), 0)::int AS annual_tier_spend_cents
+          ) - COALESCE(refunded_eligible_spend_cents, 0)
+        )), 0)::int AS annual_tier_spend_cents
         FROM orders
         WHERE user_id = ${userId}
           AND created_at >= ${windowStart}
