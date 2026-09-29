@@ -68,6 +68,7 @@ module.exports = {
   CardField,
   CardForm,
   useStripe,
+  handleURLCallback: async () => false,
   usePlatformPay,
   PlatformPay,
   PlatformPayButton,

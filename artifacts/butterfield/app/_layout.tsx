@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
+import { handleURLCallback } from "@stripe/stripe-react-native";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -7,7 +8,7 @@ import { router, Stack } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Linking, StatusBar } from "react-native";
+import { AppState, Linking, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -326,6 +327,18 @@ function RootLayoutNav() {
 export default function RootLayout() {
   const [inAppNotif, setInAppNotif] = useState<InAppNotificationPayload | null>(null);
   const inAppNavTarget = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    // Return the 3DS redirect to the awaiting Stripe payment before Router
+    // treats the app scheme as an ordinary navigation event.
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      handleURLCallback(url).catch((error) => console.warn('Stripe return URL failed', error));
+    });
+    Linking.getInitialURL().then((url) => {
+      if (url) handleURLCallback(url).catch((error) => console.warn('Stripe initial URL failed', error));
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     clearAppBadge().catch(() => {});

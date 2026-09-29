@@ -103,20 +103,24 @@ function buildInvoiceData(invoice: Invoice, lines: InvoiceLine[], account: any):
 // ── Invoice Detail Modal ─────────────────────────────────────────────────────
 function InvoiceDetailModal({
   invoice,
+  visible,
   lines,
   account,
   defCard,
   onClose,
+  onDismiss,
   onPdf,
   onPay,
   pdfLoading,
   isPayable,
 }: {
   invoice: Invoice | null;
+  visible: boolean;
   lines: InvoiceLine[];
   account: any;
   defCard: any;
   onClose: () => void;
+  onDismiss: () => void;
   onPdf: (inv: Invoice) => void;
   onPay: (inv: Invoice) => void;
   pdfLoading: boolean;
@@ -131,7 +135,7 @@ function InvoiceDetailModal({
   const isOverdue = invoice.status === 'overdue';
 
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onDismiss={onDismiss}>
       <View style={{ flex: 1, backgroundColor: BG }}>
 
         {/* Header */}
@@ -305,8 +309,10 @@ export default function WholesaleInvoices() {
   const defCard = cards.find((c: any) => c.isDefault) ?? cards[0];
 
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [detailVisible, setDetailVisible] = useState(false);
   const [loadingId, setLoadingId]             = useState<string | null>(null);
   const [payingInvoice, setPayingInvoice]     = useState<Invoice | null>(null);
+  const [queuedPayment, setQueuedPayment] = useState<Invoice | null>(null);
 
   const totalPending = invoices.filter((i) => i.status !== 'paid').reduce((s, i) => s + i.amount, 0);
   const overdueCount = invoices.filter((i) => i.status === 'overdue').length;
@@ -365,8 +371,18 @@ export default function WholesaleInvoices() {
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSelectedInvoice(null);
-    setPayingInvoice(invoice);
+    if (detailVisible) {
+      // iOS cannot present another native modal until this sheet finishes dismissing.
+      setDetailVisible(false);
+      if (Platform.OS === 'web') {
+        setSelectedInvoice(null);
+        setPayingInvoice(invoice);
+      } else {
+        setQueuedPayment(invoice);
+      }
+    } else {
+      setPayingInvoice(invoice);
+    }
   };
 
   const goManageCards = () => router.push('/(wholesale)/profile' as any);
@@ -389,10 +405,18 @@ export default function WholesaleInvoices() {
       {/* Detail modal */}
       <InvoiceDetailModal
         invoice={selectedInvoice}
+        visible={detailVisible}
         lines={selectedLines}
         account={account}
         defCard={defCard}
-        onClose={() => setSelectedInvoice(null)}
+        onClose={() => setDetailVisible(false)}
+        onDismiss={() => {
+          setSelectedInvoice(null);
+          if (queuedPayment) {
+            setPayingInvoice(queuedPayment);
+            setQueuedPayment(null);
+          }
+        }}
         onPdf={handleDownload}
         onPay={handlePay}
         pdfLoading={loadingId === selectedInvoice?.id}
@@ -476,7 +500,7 @@ export default function WholesaleInvoices() {
 
           return (
             <Pressable
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSelectedInvoice(invoice); }}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSelectedInvoice(invoice); setDetailVisible(true); }}
               style={({ pressed }) => [ss.invoiceCard, { borderLeftColor: isOverdue ? RED : BLUE, opacity: pressed ? 0.92 : 1 }]}
             >
               {/* Top row */}

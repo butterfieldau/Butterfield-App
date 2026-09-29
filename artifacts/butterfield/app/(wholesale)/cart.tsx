@@ -16,6 +16,7 @@ import { getPalette } from '@/constants/categoryColors';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import { useAuth } from '@/context/AuthContext';
 import { api, type ApiProduct } from '@/lib/api';
+import { checkoutPaymentRequest, type WholesaleOrderDraft, type WholesalePaymentAttempt } from '@/lib/wholesalePaymentAttempt';
 import WholesaleConfidentialWatermark from '@/components/wholesale/WholesaleConfidentialWatermark';
 import {
   formatDateChip, formatTime, getDeliveryDates, getPickupDates,
@@ -24,6 +25,8 @@ import {
 
 export const WS_CART_KEY          = '@ws_cart_v2';
 export const WS_OPEN_CHECKOUT_KEY = '@ws_open_checkout';
+const WS_PENDING_PAYMENT_KEY = '@ws_pending_payment';
+const WS_PAYMENT_ATTEMPT_KEY = '@ws_payment_attempt';
 
 const BG         = '#EFF6FF';
 const CARD       = '#FFFFFF';
@@ -130,6 +133,9 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
   const qc      = useQueryClient();
   const { width: SCREEN_W } = useWindowDimensions();
   const pagerRef = useRef<ScrollView>(null);
+  const paymentInFlight = useRef(false);
+  const pendingPayment = useRef<{ id: string; secret: string | null; method: string; draft?: WholesaleOrderDraft } | null>(null);
+  const paymentAttempt = useRef<WholesalePaymentAttempt | null>(null);
   const { createPaymentMethod, confirmPayment, handleNextAction } = useStripe();
   const { user } = useAuth();
 
@@ -182,7 +188,15 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
     Promise.all([
       AsyncStorage.getItem(WS_CART_KEY),
       AsyncStorage.getItem(WS_OPEN_CHECKOUT_KEY),
-    ]).then(([cartVal, openCheckout]) => {
+      user?.id ? AsyncStorage.getItem(`${WS_PENDING_PAYMENT_KEY}:${user.id}`) : Promise.resolve(null),
+      user?.id ? AsyncStorage.getItem(`${WS_PAYMENT_ATTEMPT_KEY}:${user.id}`) : Promise.resolve(null),
+    ]).then(([cartVal, openCheckout, pending, attempt]) => {
+      if (pending) {
+        try { pendingPayment.current = JSON.parse(pending); } catch { pendingPayment.current = null; }
+      }
+      if (attempt) {
+        try { paymentAttempt.current = JSON.parse(attempt); } catch { paymentAttempt.current = null; }
+      }
       let parsed: CartEntry[] = [];
       try { parsed = cartVal ? JSON.parse(cartVal) : []; } catch {}
       setCart(parsed);
@@ -193,7 +207,7 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
       }
       setLoading(false);
     });
-  }, []));
+  }, [user?.id]));
 
   const saveCart = useCallback(async (next: CartEntry[]) => {
     setCart(next);
@@ -244,6 +258,7 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
     setShowCheckout(true);
   };
   const handleCloseCheckout = () => {
+    if (paymentInFlight.current) return;
     if (checkoutStep > 0) { goToStep(checkoutStep - 1); return; }
     setShowCheckout(false);
   };
@@ -268,6 +283,8 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
   };
 
   const handlePlaceOrder = async () => {
+    if (paymentInFlight.current) return;
+    paymentInFlight.current = true;
     setSubmitting(true);
     try {
       let scheduledForDate: Date | undefined;
@@ -280,6 +297,14 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
       }
       const deliveryAddress = orderType === 'delivery' && street.trim()
         ? `${street.trim()}, ${suburb.trim()} NSW ${postcode.trim()}` : undefined;
+      const draft: WholesaleOrderDraft = {
+        items: cart.map(e => ({ productId: e.product.id, qty: e.quantity })),
+        poReference: poRef.trim() || undefined,
+        notes: [notes.trim(), contactName.trim(), contactPhone.trim()].filter(Boolean).join(' | ') || undefined,
+        deliveryType: orderType,
+        scheduledDate: scheduledForDate?.toISOString(),
+        deliveryAddress,
+      };
       let stripePaymentIntentId: string | undefined;
       let paymentMethodType = isNetAccount ? 'net_terms' : 'credit_card';
 
@@ -287,13 +312,49 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
         if (!stripeReady) {
           throw new Error('Payment processing is not available right now.');
         }
+        if (!paymentAttempt.current && !pendingPayment.current) {
+          paymentAttempt.current = {
+            requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            draft,
+            mode: selectedSavedPaymentMethodId && !showAddCardForm
+              ? 'selected_saved' : saveCardForNextTime ? 'new_saved' : 'new_once',
+            cardId: selectedSavedPaymentMethodId && !showAddCardForm ? selectedSavedPaymentMethodId : undefined,
+            startedAt: Date.now(),
+          };
+          await AsyncStorage.setItem(`${WS_PAYMENT_ATTEMPT_KEY}:${user!.id}`, JSON.stringify(paymentAttempt.current));
+        }
+        if (!pendingPayment.current &&
+            (!paymentAttempt.current?.draft || !paymentAttempt.current?.mode || !paymentAttempt.current.startedAt ||
+             Date.now() - paymentAttempt.current.startedAt > 23 * 60 * 60 * 1000)) {
+          throw new Error('This earlier payment cannot be safely retried. Please contact us to check whether it was charged.');
+        }
 
-        if (selectedSavedPaymentMethodId && !showAddCardForm) {
+        if (pendingPayment.current) {
+          const prior = await api.wholesale.confirmIntent(pendingPayment.current.id);
+          if (prior.requiresAction && prior.clientSecret) {
+            const { error } = await handleNextAction(prior.clientSecret);
+            if (error) throw new Error(error.message);
+            const finalized = await api.wholesale.confirmIntent(prior.paymentIntentId);
+            if (!finalized.success) throw new Error('Payment authorization was not completed.');
+          } else if (!prior.success) {
+            if (prior.status === 'processing') throw new Error('Payment is processing. Please wait before retrying.');
+            pendingPayment.current = null;
+            if (user?.id) await AsyncStorage.removeItem(`${WS_PENDING_PAYMENT_KEY}:${user.id}`);
+            paymentAttempt.current = null;
+            if (user?.id) await AsyncStorage.removeItem(`${WS_PAYMENT_ATTEMPT_KEY}:${user.id}`);
+            throw new Error('Payment was not completed. Please check your card and try again.');
+          }
+          stripePaymentIntentId = prior.paymentIntentId;
+          paymentMethodType = pendingPayment.current.method;
+        } else if (paymentAttempt.current!.mode === 'selected_saved') {
           const savedPayment = await api.wholesale.confirmSavedMethod({
-            items: cart.map((e) => ({ productId: e.product.id, qty: e.quantity })),
-            deliveryType: orderType,
-            paymentMethodId: selectedSavedPaymentMethodId,
+            ...checkoutPaymentRequest(paymentAttempt.current!),
+            paymentMethodId: paymentAttempt.current!.cardId!,
           });
+          if (savedPayment.paymentIntentId) {
+            pendingPayment.current = { id: savedPayment.paymentIntentId, secret: savedPayment.clientSecret, method: 'saved_card', draft: paymentAttempt.current!.draft };
+            await AsyncStorage.setItem(`${WS_PENDING_PAYMENT_KEY}:${user!.id}`, JSON.stringify(pendingPayment.current));
+          }
           if (savedPayment.requiresAction && savedPayment.clientSecret && savedPayment.paymentIntentId) {
             const { error } = await handleNextAction(savedPayment.clientSecret);
             if (error) throw new Error(error.message);
@@ -307,25 +368,26 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
           stripePaymentIntentId = savedPayment.paymentIntentId ?? undefined;
           paymentMethodType = 'saved_card';
         } else {
-          if (saveCardForNextTime) {
-            const { paymentMethod, error: paymentMethodError } = await createPaymentMethod({
-              paymentMethodType: 'Card',
-            });
-            if (paymentMethodError) throw new Error(paymentMethodError.message);
-            if (!paymentMethod?.id) throw new Error('We could not save that card. Please try again.');
-
-            await api.wholesale.addCard({
-              paymentMethodId: paymentMethod.id,
-              isDefault: savedPaymentMethods.length === 0,
-            });
+          if (paymentAttempt.current!.mode === 'new_saved') {
+            if (!paymentAttempt.current!.cardId) {
+              const { paymentMethod, error: paymentMethodError } = await createPaymentMethod({ paymentMethodType: 'Card' });
+              if (paymentMethodError) throw new Error(paymentMethodError.message);
+              if (!paymentMethod?.id) throw new Error('We could not save that card. Please try again.');
+              await api.wholesale.addCard({ paymentMethodId: paymentMethod.id, isDefault: savedPaymentMethods.length === 0 });
+              paymentAttempt.current!.cardId = paymentMethod.id;
+              await AsyncStorage.setItem(`${WS_PAYMENT_ATTEMPT_KEY}:${user!.id}`, JSON.stringify(paymentAttempt.current));
+            }
             await qc.invalidateQueries({ queryKey: ['payment-methods'] });
             await qc.invalidateQueries({ queryKey: ['wholesale-cards'] });
 
             const savedPayment = await api.wholesale.confirmSavedMethod({
-              items: cart.map((e) => ({ productId: e.product.id, qty: e.quantity })),
-              deliveryType: orderType,
-              paymentMethodId: paymentMethod.id,
+              ...checkoutPaymentRequest(paymentAttempt.current!),
+              paymentMethodId: paymentAttempt.current!.cardId!,
             });
+            if (savedPayment.paymentIntentId) {
+              pendingPayment.current = { id: savedPayment.paymentIntentId, secret: savedPayment.clientSecret, method: 'saved_card', draft: paymentAttempt.current!.draft };
+              await AsyncStorage.setItem(`${WS_PENDING_PAYMENT_KEY}:${user!.id}`, JSON.stringify(pendingPayment.current));
+            }
             if (savedPayment.requiresAction && savedPayment.clientSecret && savedPayment.paymentIntentId) {
               const { error } = await handleNextAction(savedPayment.clientSecret);
               if (error) throw new Error(error.message);
@@ -340,11 +402,14 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
             paymentMethodType = 'saved_card';
           } else {
             const intent = await api.wholesale.createPaymentIntent({
-              items: cart.map((e) => ({ productId: e.product.id, qty: e.quantity })),
-              deliveryType: orderType,
+              ...checkoutPaymentRequest(paymentAttempt.current!),
               savePaymentMethod: false,
             });
             if (!intent.clientSecret) throw new Error('We could not prepare that payment.');
+            if (intent.paymentIntentId) {
+              pendingPayment.current = { id: intent.paymentIntentId, secret: intent.clientSecret, method: 'credit_card', draft: paymentAttempt.current!.draft };
+              await AsyncStorage.setItem(`${WS_PENDING_PAYMENT_KEY}:${user!.id}`, JSON.stringify(pendingPayment.current));
+            }
             const { error, paymentIntent } = await confirmPayment(intent.clientSecret, {
               paymentMethodType: 'Card',
             });
@@ -358,18 +423,19 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
         }
       }
 
+      const chargedDraft = pendingPayment.current?.draft ?? paymentAttempt.current?.draft ?? draft;
       await api.wholesale.createOrder({
-        items: cart.map(e => ({ productId: e.product.id, qty: e.quantity })),
-        poReference:   poRef.trim() || undefined,
-        notes:         [notes.trim(), contactName.trim(), contactPhone.trim()].filter(Boolean).join(' | ') || undefined,
-        deliveryType:  orderType,
-        scheduledDate: scheduledForDate?.toISOString(),
-        deliveryAddress,
+        ...chargedDraft,
         stripePaymentIntentId,
         paymentMethodType,
       });
       qc.invalidateQueries({ queryKey: ['wholesale-orders'] });
-      await saveCart([]);
+      const cartIsChargedDraft = JSON.stringify(draft.items) === JSON.stringify(chargedDraft.items);
+      if (cartIsChargedDraft) await saveCart([]);
+      pendingPayment.current = null;
+      if (user?.id) await AsyncStorage.removeItem(`${WS_PENDING_PAYMENT_KEY}:${user.id}`);
+      paymentAttempt.current = null;
+      if (user?.id) await AsyncStorage.removeItem(`${WS_PAYMENT_ATTEMPT_KEY}:${user.id}`);
       setPoRef(''); setNotes(''); setSelectedDate(null); setSelectedTimeMins(null);
       setStreet(''); setSuburb(''); setPostcode('');
       setShowCheckout(false); setCheckoutStep(0);
@@ -377,9 +443,27 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
         'Order Submitted!',
         isNetAccount
           ? 'Your order has been placed on account and will appear on your monthly statement.'
-          : 'Your wholesale order has been paid and submitted successfully.',
+          : cartIsChargedDraft
+            ? 'Your wholesale order has been paid and submitted successfully.'
+            : 'Your earlier paid order has been submitted. Changes you made to the cart have been kept.',
       );
     } catch (e: any) {
+      if (typeof e?.message === 'string' && e.message.includes('payment was refunded')) {
+        pendingPayment.current = null;
+        paymentAttempt.current = null;
+        if (user?.id) {
+          await AsyncStorage.multiRemove([
+            `${WS_PENDING_PAYMENT_KEY}:${user.id}`,
+            `${WS_PAYMENT_ATTEMPT_KEY}:${user.id}`,
+          ]);
+        }
+      }
+      if (!pendingPayment.current && e?.body?.noChargeConfirmed === true) {
+        paymentAttempt.current = null;
+        if (user?.id) await AsyncStorage.removeItem(`${WS_PAYMENT_ATTEMPT_KEY}:${user.id}`);
+      }
+      // A 400 can mean Stripe rejected changed idempotency parameters after an
+      // earlier charge succeeded. Never discard the original request on HTTP status alone.
       // Handle credit limit rejection from server (e.g. race where balance changed between client-check and submission)
       if (e.message === 'credit_limit_exceeded') {
         const body = e.body as any;
@@ -391,7 +475,7 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
         Alert.alert('Error', e.message);
       }
     }
-    finally { setSubmitting(false); }
+    finally { setSubmitting(false); paymentInFlight.current = false; }
   };
 
   const continueLabel = () => {
@@ -588,7 +672,7 @@ function WholesaleCartScreenInner({ stripeReady }: { stripeReady: boolean }) {
                 const active = checkoutStep === i;
                 const done   = checkoutStep > i;
                 return (
-                  <Pressable key={tab.label} style={cs.tabItem} onPress={() => { if (i <= checkoutStep) goToStep(i); }}>
+                 <Pressable key={tab.label} style={cs.tabItem} onPress={() => { if (!paymentInFlight.current && i <= checkoutStep) goToStep(i); }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <Feather name={tab.icon as any} size={13} color={active || done ? BLUE : MUTED} />
                       <Text style={{ fontSize: 11, letterSpacing: 0.5, color: active ? TEXT : done ? BLUE : MUTED, fontWeight: active ? '600' : '400' }}>
@@ -996,7 +1080,7 @@ export default function WholesaleCartScreen() {
 
   if (stripePublishableKey) {
     return (
-      <StripeProvider publishableKey={stripePublishableKey}>
+      <StripeProvider publishableKey={stripePublishableKey} urlScheme="butterfield">
         <WholesaleCartScreenInner stripeReady />
       </StripeProvider>
     );

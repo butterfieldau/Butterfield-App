@@ -29,6 +29,7 @@ import {
   priceAndValidateOrder,
 } from '../lib/wholesalePricing.js';
 import { calculateCardProcessingFeeCents } from '../lib/stripeFees.js';
+import { invoiceIntentDecision, invoiceIntentKey } from '../lib/wholesaleInvoicePaymentDecision.js';
 import { sendEmail, buildPaymentReceiptEmail } from '../lib/emailService.js';
 
 const router = Router();
@@ -310,6 +311,14 @@ router.post('/orders', async (req, res) => {
     const priced = await priceAndValidateOrder(req.user!.id, items, { allowOverrides: false });
     const [account] = await db.select().from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.userId, req.user!.id));
     if (!account) return res.status(404).json({ error: 'Account not found' });
+    if (stripePaymentIntentId) {
+      const [existing] = await db.select().from(wholesaleOrdersTable)
+        .where(eq(wholesaleOrdersTable.stripePaymentIntentId, String(stripePaymentIntentId)));
+      if (existing) {
+        if (existing.accountId !== account.id || existing.userId !== req.user!.id) return res.status(403).json({ error: 'Payment belongs to another account.' });
+        return res.json({ data: existing });
+      }
+    }
     const isNetAccount = Boolean(account.creditEnabled) && (account.paymentTerms ?? 'pay_on_order') !== 'pay_on_order';
 
     const itemsWithNames = await Promise.all(priced.lines.map(async (l) => {
@@ -346,6 +355,17 @@ router.post('/orders', async (req, res) => {
       }
       if (pi.status !== 'succeeded') {
         return res.status(400).json({ error: `Payment has not been completed (status: ${pi.status})` });
+      }
+      if (pi.metadata?.orderSource !== 'wholesale' || pi.metadata?.accountId !== account.id ||
+          pi.metadata?.userId !== req.user!.id) {
+        return res.status(403).json({ error: 'Payment intent is not for this wholesale order.' });
+      }
+      const chargeId = typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id;
+      if (chargeId) {
+        const charge = await stripe.charges.retrieve(chargeId);
+        if (charge.refunded || charge.amount_refunded > 0) {
+          return res.status(400).json({ error: 'This payment was refunded. Please start a new payment before placing the order.' });
+        }
       }
       if (pi.currency !== 'aud') {
         return res.status(400).json({ error: 'Payment currency is not AUD.' });
@@ -412,8 +432,19 @@ router.post('/orders', async (req, res) => {
       });
     } else {
       try {
-        [order] = await db.insert(wholesaleOrdersTable).values(orderValues).returning();
+        [order] = await db.transaction(async (tx) => {
+          // Serialize duplicate submissions of the same charged intent across devices/retries.
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${String(stripePaymentIntentId)}, 0))`);
+          const [existing] = await tx.select().from(wholesaleOrdersTable)
+            .where(eq(wholesaleOrdersTable.stripePaymentIntentId, String(stripePaymentIntentId)));
+          if (existing) {
+            if (existing.accountId !== account.id || existing.userId !== req.user!.id) throw new Error('Payment belongs to another account.');
+            return [existing];
+          }
+          return tx.insert(wholesaleOrdersTable).values(orderValues).returning();
+        });
       } catch (insertError: any) {
+        if (insertError.message === 'Payment belongs to another account.') return res.status(403).json({ error: insertError.message });
         if (isPaid && stripePaymentIntentId) {
           try {
             const { getUncachableStripeClient } = await import('../stripeClient.js');
@@ -449,6 +480,9 @@ router.post('/orders', async (req, res) => {
       }
     }
 
+    // A replay must not send another notification or generate another invoice.
+    if (order.id !== orderValues.id) return res.json({ data: order });
+
     const itemCount = Array.isArray(itemsWithNames) ? itemsWithNames.reduce((sum, item) => sum + Math.max(1, Number(item.qty ?? 1) || 1), 0) : 1;
     void sendNotification({
       roles: ['manager', 'director', 'master'],
@@ -478,7 +512,9 @@ router.post('/orders', async (req, res) => {
 
 router.post('/payment-intent', async (req, res) => {
   await ensureWholesalePaymentSchemaReady();
-  const { items, deliveryType, savePaymentMethod } = req.body ?? {};
+  const { items, deliveryType, savePaymentMethod, requestId } = req.body ?? {};
+  if (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{10,100}$/.test(requestId))
+    return res.status(400).json({ error: 'Payment request ID is required.' });
   const [account] = await db.select().from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.userId, req.user!.id));
   if (!account) return res.status(404).json({ error: 'Account not found' });
   const isNetAccount = Boolean(account.creditEnabled) && (account.paymentTerms ?? 'pay_on_order') !== 'pay_on_order';
@@ -516,7 +552,7 @@ router.post('/payment-intent', async (req, res) => {
         orderSource: 'wholesale',
         computedAmountCents: String(totalCents),
       },
-    });
+    }, { idempotencyKey: `wholesale-checkout-${account.id}-${requestId}` });
     return res.json({
       paymentRequired: true,
       clientSecret: intent.client_secret,
@@ -533,8 +569,10 @@ router.post('/payment-intent', async (req, res) => {
 
 router.post('/confirm-saved-method', async (req, res) => {
   await ensureWholesalePaymentSchemaReady();
-  const { items, deliveryType, paymentMethodId } = req.body ?? {};
+  const { items, deliveryType, paymentMethodId, requestId } = req.body ?? {};
   if (!paymentMethodId) return res.status(400).json({ error: 'paymentMethodId is required.' });
+  if (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{10,100}$/.test(requestId))
+    return res.status(400).json({ error: 'Payment request ID is required.' });
 
   const [account] = await db.select().from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.userId, req.user!.id));
   if (!account) return res.status(404).json({ error: 'Account not found' });
@@ -552,6 +590,8 @@ router.post('/confirm-saved-method', async (req, res) => {
     const customerId = await getOrCreateStripeCustomer(req.user!.id, req.user!.email, req.user!.name);
     const { getUncachableStripeClient } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
+    const method = await stripe.paymentMethods.retrieve(String(paymentMethodId));
+    if (method.customer !== customerId) return res.status(403).json({ error: 'Card does not belong to this account.' });
     const billingEmail = getWholesaleBillingEmail(account, req.user!.email);
     await stripe.customers.update(customerId, {
       email: billingEmail,
@@ -573,7 +613,7 @@ router.post('/confirm-saved-method', async (req, res) => {
         orderSource: 'wholesale',
         computedAmountCents: String(totalCents),
       },
-    });
+    }, { idempotencyKey: `wholesale-checkout-${account.id}-${requestId}` });
     return res.json({
       paymentRequired: true,
       paymentIntentId: intent.id,
@@ -586,7 +626,12 @@ router.post('/confirm-saved-method', async (req, res) => {
     });
   } catch (err: any) {
     req.log.error({ err }, 'Wholesale saved-card confirmation failed');
-    return res.status(400).json({ error: err?.message ?? 'Could not charge saved wholesale card' });
+    // Only a definite card decline may release the checkout request. A generic
+    // 400 (including Stripe's idempotency mismatch) may hide a prior charge.
+    return res.status(400).json({
+      error: err?.message ?? 'Could not charge saved wholesale card',
+      noChargeConfirmed: err?.type === 'StripeCardError' && err?.code !== 'idempotency_error',
+    });
   }
 });
 
@@ -597,6 +642,12 @@ router.post('/confirm-intent', async (req, res) => {
     const { getUncachableStripeClient } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
     let intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const account = await getAccountForUser(req.user!.id);
+    if (!account || intent.customer !== await getOrCreateStripeCustomer(req.user!.id, req.user!.email, req.user!.name) ||
+        intent.metadata?.accountId !== account.id || intent.metadata?.userId !== req.user!.id ||
+        !['wholesale', 'wholesale_invoice'].includes(intent.metadata?.orderSource ?? '')) {
+      return res.status(403).json({ error: 'Payment intent does not belong to this account.' });
+    }
     if (intent.status === 'requires_confirmation') {
       intent = await stripe.paymentIntents.confirm(paymentIntentId);
     }
@@ -605,6 +656,7 @@ router.post('/confirm-intent', async (req, res) => {
       requiresAction: intent.status === 'requires_action',
       paymentIntentId: intent.id,
       clientSecret: intent.client_secret,
+      status: intent.status,
     });
   } catch (err: any) {
     req.log.error({ err }, 'Wholesale final payment confirmation failed');
@@ -867,7 +919,6 @@ router.get('/delivery-schedule', async (_req, res) => {
 router.post('/invoices/:orderId/payment-intent', async (req, res) => {
   const { orderId } = req.params;
   const { paymentMethodId } = req.body ?? {};
-  if (!paymentMethodId) return res.status(400).json({ error: 'paymentMethodId is required.' });
 
   const account = await getAccountForUser(req.user!.id);
   if (!account) return res.status(404).json({ error: 'Wholesale account not found.' });
@@ -906,15 +957,39 @@ router.post('/invoices/:orderId/payment-intent', async (req, res) => {
     const { getUncachableStripeClient } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
 
-    const intent = await stripe.paymentIntents.create({
+    // Lock the invoice while choosing/creating its intent. A slow authorization or
+    // lost HTTP response must never turn the next tap into a second charge.
+    const intent = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM wholesale_orders WHERE id = ${orderId} AND account_id = ${account.id} FOR UPDATE`);
+      const [latest] = await tx.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, orderId));
+      if (!latest || latest.isPaid || latest.stripePaymentStatus === 'paid' || latest.invoiceStatus === 'paid')
+        throw new Error('This invoice has already been paid.');
+      if (latest.status === 'cancelled' || ['voided', 'failed'].includes(latest.invoiceStatus ?? '') || latest.refundedCents > 0)
+        throw new Error('This invoice is not payable.');
+      if (latest.stripePaymentIntentId) {
+        const prior = await stripe.paymentIntents.retrieve(latest.stripePaymentIntentId);
+        const decision = invoiceIntentDecision(prior, paymentMethodId || undefined);
+        if (decision === 'confirm') return stripe.paymentIntents.confirm(prior.id);
+        if (decision === 'reuse') return prior;
+        if (decision === 'cancel') {
+          // Explicit card change after a cancelled challenge: cancel the old
+          // authorization first; never leave two chargeable intents alive.
+          await stripe.paymentIntents.cancel(prior.id);
+        }
+      }
+      if (paymentMethodId) {
+        const method = await stripe.paymentMethods.retrieve(String(paymentMethodId));
+        if (method.customer !== customerId) throw new Error('Card does not belong to this account.');
+      }
+      const created = await stripe.paymentIntents.create({
       amount:               totalWithFeeCents,
       currency:             'aud',
       customer:             customerId,
       receipt_email:        req.user!.email,
-      payment_method:       paymentMethodId,
+      payment_method:       paymentMethodId || undefined,
       payment_method_types: ['card'],
-      confirmation_method:  'manual',
-      confirm:              true,
+      confirmation_method:  paymentMethodId ? 'manual' : 'automatic',
+      confirm:              Boolean(paymentMethodId),
       metadata: {
         userId:               req.user!.id,
         accountId:            account.id,
@@ -923,6 +998,10 @@ router.post('/invoices/:orderId/payment-intent', async (req, res) => {
         invoiceAmountCents:   String(invoiceAmountCents),
         processingFeeCents:   String(processingFeeCents),
       },
+      }, { idempotencyKey: invoiceIntentKey(orderId, latest.stripePaymentIntentId, paymentMethodId || undefined) });
+      await tx.update(wholesaleOrdersTable).set({ stripePaymentIntentId: created.id, updatedAt: new Date() })
+        .where(eq(wholesaleOrdersTable.id, orderId));
+      return created;
     });
 
     return res.json({
@@ -933,6 +1012,7 @@ router.post('/invoices/:orderId/payment-intent', async (req, res) => {
       totalWithFeeCents,
       requiresAction:      intent.status === 'requires_action',
       success:             intent.status === 'succeeded',
+      status:              intent.status,
     });
   } catch (err: any) {
     req.log.error({ err }, 'Invoice payment intent creation failed');
@@ -1001,6 +1081,9 @@ router.post('/invoices/:orderId/confirm-payment', async (req, res) => {
       req.log.warn({ paymentIntentId, userId: req.user!.id, metaUserId: meta.userId }, 'Intent userId mismatch');
       return res.status(400).json({ error: 'Payment intent does not match this user.' });
     }
+    if (meta.orderSource !== 'wholesale_invoice' || intent.currency !== 'aud') {
+      return res.status(400).json({ error: 'Payment intent is not an AUD invoice payment.' });
+    }
 
     // Amount verification: intent amount must exactly equal invoice + fee
     const invoiceAmountCents = order.totalCents ?? 0;
@@ -1019,7 +1102,7 @@ router.post('/invoices/:orderId/confirm-payment', async (req, res) => {
     }
 
     // Mark invoice paid in DB
-    await db.update(wholesaleOrdersTable).set({
+    const [updated] = await db.update(wholesaleOrdersTable).set({
       isPaid:                true,
       paidAt:                new Date(),
       status:                'paid',
@@ -1027,7 +1110,17 @@ router.post('/invoices/:orderId/confirm-payment', async (req, res) => {
       stripePaymentStatus:   'paid',
       stripePaymentIntentId: paymentIntentId,
       updatedAt:             new Date(),
-    } as any).where(eq(wholesaleOrdersTable.id, orderId));
+    } as any).where(and(
+      eq(wholesaleOrdersTable.id, orderId),
+      eq(wholesaleOrdersTable.accountId, account.id),
+      eq(wholesaleOrdersTable.stripePaymentIntentId, paymentIntentId),
+      eq(wholesaleOrdersTable.isPaid, false),
+    )).returning();
+    if (!updated) {
+      const [current] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, orderId));
+      if (current?.stripePaymentIntentId === paymentIntentId && current.isPaid) return res.json({ success: true });
+      return res.status(409).json({ error: 'Invoice payment changed. Please refresh before retrying.' });
+    }
 
     // Reconcile Stripe invoice if one exists
     const stripeInvoiceId = (order as any).stripeInvoiceId ?? null;

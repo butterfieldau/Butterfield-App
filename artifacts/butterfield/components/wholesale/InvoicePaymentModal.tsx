@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Modal, Pressable,
   ScrollView, StyleSheet, Switch, Text, View,
@@ -34,7 +34,7 @@ interface Props {
 function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }: Props) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const { handleNextAction } = useStripe();
+  const { handleNextAction, confirmPayment } = useStripe();
 
   const { data: cardsData } = useQuery({
     queryKey: ['wholesale-cards'],
@@ -56,6 +56,8 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
   const [useNewCard, setUseNewCard] = useState(false);
   const [saveNewCard, setSaveNewCard] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const payingRef = useRef(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [feeInfo, setFeeInfo] = useState<{
     invoiceAmountCents: number;
     processingFeeCents: number;
@@ -71,6 +73,8 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
       setSaveNewCard(true);
       setFeeInfo(null);
       setSubmitting(false);
+      setPaymentError(null);
+      payingRef.current = false;
     }
   }, [visible]);
 
@@ -109,25 +113,28 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
   }, [visible, invoice?.id]);
 
   const handlePay = async () => {
-    if (!orderId || !invoice) return;
+    if (!orderId || !invoice || payingRef.current) return;
+    payingRef.current = true;
     setSubmitting(true);
+    setPaymentError(null);
     try {
-      let paymentMethodId: string;
+      let paymentMethodId: string | undefined;
 
       if (useNewCard) {
-        const { paymentMethod, error } = await createPaymentMethod({ paymentMethodType: 'Card' });
-        if (error) throw new Error(error.message);
-        if (!paymentMethod?.id) throw new Error('Could not read card details. Please try again.');
-
         if (saveNewCard) {
+          const { paymentMethod, error } = await createPaymentMethod({ paymentMethodType: 'Card' });
+          if (error) throw new Error(error.message);
+          if (!paymentMethod?.id) throw new Error('Could not read card details. Please try again.');
           await api.wholesale.addCard({
             paymentMethodId: paymentMethod.id,
             isDefault: cards.length === 0,
           });
           await qc.invalidateQueries({ queryKey: ['wholesale-cards'] });
           await qc.invalidateQueries({ queryKey: ['payment-methods'] });
+          paymentMethodId = paymentMethod.id;
+          setSelectedCardId(paymentMethod.id);
+          setUseNewCard(false);
         }
-        paymentMethodId = paymentMethod.id;
       } else {
         if (!selectedCardId) throw new Error('Please select a payment card.');
         paymentMethodId = selectedCardId;
@@ -140,7 +147,12 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
 
       let finalPaymentIntentId = intentData.paymentIntentId;
 
-      if (intentData.requiresAction && intentData.clientSecret) {
+      if (intentData.status === 'requires_payment_method' || intentData.status === 'requires_confirmation' && !paymentMethodId) {
+        if (!intentData.clientSecret) throw new Error('Payment cannot be completed right now.');
+        const { error, paymentIntent } = await confirmPayment(intentData.clientSecret, { paymentMethodType: 'Card' });
+        if (error) throw new Error(error.message);
+        if (paymentIntent?.status !== 'Succeeded') throw new Error('Payment was not completed. Please try again.');
+      } else if (intentData.requiresAction && intentData.clientSecret) {
         const { error } = await handleNextAction(intentData.clientSecret);
         if (error) throw new Error(error.message);
 
@@ -149,6 +161,8 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
           throw new Error('Payment authorization failed. Please try another card.');
         }
         finalPaymentIntentId = confirmed.paymentIntentId;
+      } else if (!intentData.success) {
+        throw new Error('Payment is still processing. Please wait before trying again.');
       }
 
       await api.wholesale.invoiceConfirmPayment(orderId, finalPaymentIntentId);
@@ -159,9 +173,10 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onPaid();
     } catch (err: any) {
-      Alert.alert('Payment Failed', err?.message ?? 'Could not process payment. Please try again.');
+      setPaymentError(err?.message ?? 'Could not process payment. Please try again.');
     } finally {
       setSubmitting(false);
+      payingRef.current = false;
     }
   };
 
@@ -177,12 +192,12 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={() => { if (!payingRef.current) onClose(); }}
     >
       <View style={{ flex: 1, backgroundColor: BG }}>
         {/* Header */}
         <View style={[st.header, { paddingTop: insets.top + 8 }]}>
-          <Pressable onPress={onClose} style={st.closeBtn}>
+          <Pressable onPress={() => { if (!payingRef.current) onClose(); }} style={st.closeBtn}>
             <Feather name="x" size={20} color={TEXT} />
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -306,6 +321,7 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
           </View>
 
           {/* Pay button */}
+          {!!paymentError && <Text style={{ color: '#DC2626', fontSize: 13 }}>{paymentError}</Text>}
           <Pressable
             onPress={handlePay}
             disabled={submitting || feeLoading || (!useNewCard && !selectedCardId)}
@@ -323,7 +339,7 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
             )}
           </Pressable>
 
-          <Pressable onPress={onClose} style={st.cancelBtn}>
+          <Pressable onPress={() => { if (!payingRef.current) onClose(); }} style={st.cancelBtn}>
             <Text style={st.cancelBtnText}>Cancel</Text>
           </Pressable>
         </ScrollView>
@@ -333,7 +349,7 @@ function InvoicePaymentModalInner({ visible, invoice, orderId, onClose, onPaid }
 }
 
 export function InvoicePaymentModal(props: Props) {
-  const { data: stripeConfigData } = useQuery({
+  const { data: stripeConfigData, isError: configError } = useQuery({
     queryKey: ['stripe-config'],
     queryFn:  api.payment.config,
     enabled:  props.visible,
@@ -350,8 +366,7 @@ export function InvoicePaymentModal(props: Props) {
         onRequestClose={props.onClose}
       >
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32, backgroundColor: BG }}>
-          <ActivityIndicator color={BLUE} />
-          <Text style={{ color: MUTED, fontSize: 14 }}>Loading payment…</Text>
+          {configError || stripeConfigData?.data ? <Text style={{ color: '#DC2626' }}>Payment is unavailable. Please try again later.</Text> : <><ActivityIndicator color={BLUE} /><Text style={{ color: MUTED, fontSize: 14 }}>Loading payment…</Text></>}
           <Pressable onPress={props.onClose} style={[st.cancelBtn, { marginTop: 8 }]}>
             <Text style={st.cancelBtnText}>Cancel</Text>
           </Pressable>
@@ -361,7 +376,7 @@ export function InvoicePaymentModal(props: Props) {
   }
 
   return (
-    <StripeProvider publishableKey={publishableKey}>
+    <StripeProvider publishableKey={publishableKey} urlScheme="butterfield">
       <InvoicePaymentModalInner {...props} />
     </StripeProvider>
   );

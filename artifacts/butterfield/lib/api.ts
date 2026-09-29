@@ -618,18 +618,18 @@ export const api = {
     updateCard:  (id: string, data: { nameOnCard?: string; isDefault?: boolean }) =>
       request<{ data: WholesaleCard }>(`/wholesale/cards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     deleteCard:  (id: string) => request<{ success: boolean }>(`/wholesale/cards/${id}`, { method: 'DELETE' }),
-    createPaymentIntent: (data: { items: { productId: string; qty: number }[]; deliveryType?: 'pickup' | 'delivery'; savePaymentMethod?: boolean }) =>
+    createPaymentIntent: (data: { items: { productId: string; qty: number }[]; deliveryType?: 'pickup' | 'delivery'; savePaymentMethod?: boolean; requestId: string }) =>
       request<{ paymentRequired?: boolean; clientSecret: string | null; paymentIntentId: string | null; baseAmountCents?: number; stripeFeeCents?: number; amountCents: number }>(
         '/wholesale/payment-intent',
         { method: 'POST', body: JSON.stringify(data) },
       ),
-    confirmSavedMethod: (data: { items: { productId: string; qty: number }[]; deliveryType?: 'pickup' | 'delivery'; paymentMethodId: string }) =>
+    confirmSavedMethod: (data: { items: { productId: string; qty: number }[]; deliveryType?: 'pickup' | 'delivery'; paymentMethodId: string; requestId: string }) =>
       request<{ paymentRequired?: boolean; paymentIntentId: string | null; clientSecret: string | null; baseAmountCents?: number; stripeFeeCents?: number; amountCents: number; requiresAction?: boolean; success?: boolean }>(
         '/wholesale/confirm-saved-method',
         { method: 'POST', body: JSON.stringify(data) },
       ),
     confirmIntent: (paymentIntentId: string) =>
-      request<{ success?: boolean; requiresAction?: boolean; paymentIntentId: string; clientSecret: string | null }>(
+      request<{ success?: boolean; requiresAction?: boolean; status: string; paymentIntentId: string; clientSecret: string | null }>(
         '/wholesale/confirm-intent',
         { method: 'POST', body: JSON.stringify({ paymentIntentId }) },
       ),
@@ -645,8 +645,8 @@ export const api = {
       request<{ success: boolean; termsVersion: string }>('/wholesale/terms/accept', { method: 'POST', body: JSON.stringify(data) }),
     logSecurityEvent: (data: { eventType: string; screenName: string; termsVersion?: string; pricingVersion?: string; devicePlatform?: string; appVersion?: string; metadata?: Record<string, unknown> }) =>
       request<{ success: boolean }>('/wholesale/security/event', { method: 'POST', body: JSON.stringify(data) }),
-    invoicePaymentIntent: (orderId: string, paymentMethodId: string) =>
-      request<{ clientSecret: string | null; paymentIntentId: string; invoiceAmountCents: number; processingFeeCents: number; totalWithFeeCents: number; requiresAction?: boolean; success?: boolean }>(
+    invoicePaymentIntent: (orderId: string, paymentMethodId?: string) =>
+      request<{ clientSecret: string | null; paymentIntentId: string; invoiceAmountCents: number; processingFeeCents: number; totalWithFeeCents: number; requiresAction?: boolean; success?: boolean; status: string }>(
         `/wholesale/invoices/${orderId}/payment-intent`,
         { method: 'POST', body: JSON.stringify({ paymentMethodId }) },
       ),
