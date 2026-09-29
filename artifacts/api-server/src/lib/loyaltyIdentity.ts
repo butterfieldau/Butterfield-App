@@ -423,6 +423,34 @@ export async function recordLoyaltyPoints(params: {
   });
 }
 
+/** Commit an order's wallet change and audit rows with the order itself. */
+export async function recordOrderPointChange(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  params: { userId: string; orderId: string; pointsDelta: number; description: string },
+) {
+  const points = Math.trunc(params.pointsDelta);
+  if (!points) return;
+  const updated = await tx.execute(sql`
+    UPDATE customer_profiles
+    SET loyalty_points = loyalty_points + ${points}, updated_at = now()
+    WHERE user_id = ${params.userId}
+      AND loyalty_points + ${points} >= 0
+    RETURNING user_id
+  `);
+  if (!updated.rows.length) throw new Error('LOYALTY_WALLET_UNAVAILABLE');
+  await tx.insert(loyaltyTransactionsTable).values({
+    id: randomUUID(), userId: params.userId, points,
+    type: points > 0 ? 'earn' : 'redeem',
+    description: params.description, referenceId: params.orderId,
+  });
+  await tx.insert(loyaltyActivityLogTable).values({
+    id: randomUUID(), customerId: params.userId, orderId: params.orderId,
+    activityType: points > 0 ? 'points_earn' : 'points_redeem',
+    pointsDelta: points, coffeeStampsDelta: 0, freeCoffeeRewardsDelta: 0,
+    description: params.description,
+  });
+}
+
 export async function syncLegacyLoyaltyBalance(userId: string) {
   const profile = await getOrCreateCustomerLoyaltyProfile(userId);
   const updates: Record<string, any> = {};

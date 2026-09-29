@@ -81,6 +81,27 @@ export function getTierConfig(tier: string, settings?: LoyaltyTierSettings | nul
   return toTierConfig(normalizeTierKey(tier), settings);
 }
 
+/** Colours and label shared by the Home chip and Rewards membership card. */
+export function getTierAppearance(tier: string, settings?: LoyaltyTierSettings | null) {
+  const config = getTierConfig(tier, settings);
+  return {
+    ...config,
+    gradients: (settings?.[config.key]?.gradient
+      ? [config.gradient[0], config.gradient[1], config.gradient[1]]
+      : null) as [string, string, string] | null,
+  };
+}
+
+export function getTierProgress(
+  spentCents: number,
+  current: Pick<TierConfig, 'key' | 'spendThreshold'>,
+  next: Pick<TierConfig, 'spendThreshold'> | null,
+): number {
+  if (!next) return 1;
+  const start = current.key === 'blue' ? 0 : current.spendThreshold;
+  return Math.max(0, Math.min(1, (spentCents - start) / Math.max(1, next.spendThreshold - start)));
+}
+
 /**
  * Compute the live loyalty tier from total cents spent.
  * Blue is the base member tier, while the progress milestones shown in UI are:

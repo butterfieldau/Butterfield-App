@@ -1976,6 +1976,8 @@ export interface LoyaltyProfile {
   /** Eligible spend in the rolling previous 12 months, used only for membership tiering. */
   annualTierSpendCents?: number;
   annualTierWindowStart?: string;
+  /** Lifetime ledger credits/debits; includes reversals and restored claims. */
+  pointHistory?: { totalPointsCredited: number; totalPointsDebited: number };
   referralCode: string;
   loyaltyQrToken?: string | null;
   qrPayload?: string | null;

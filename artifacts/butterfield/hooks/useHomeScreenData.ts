@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useStores } from '@/hooks/useStores';
 import { useFavouriteCategory } from '@/hooks/useFavouriteCategory';
@@ -38,12 +40,15 @@ export function useHomeScreenData() {
     staleTime: 5 * 60 * 1000,
     retry: 2,
   });
-  const { data: loyaltyData, refetch: refetchLoyalty, isRefetching: loyaltyRefreshing } = useQuery({
-    queryKey: ['loyalty-profile'],
+  const { data: loyaltyData, refetch: refetchLoyalty, isRefetching: loyaltyRefreshing, isError: loyaltyError } = useQuery({
+    queryKey: ['loyalty-profile', user?.id],
     queryFn: () => api.loyalty.profile(),
     enabled: !!user,
     retry: 1,
   });
+  useFocusEffect(useCallback(() => {
+    if (user) void refetchLoyalty();
+  }, [user?.id, refetchLoyalty]));
   const { data: rewardsData } = useQuery({
     queryKey: ['loyalty-rewards'],
     queryFn: () => api.loyalty.rewards(),
@@ -264,6 +269,8 @@ export function useHomeScreenData() {
     isRefetching,
     popular,
     loyaltyPoints,
+    loyaltyAvailable: !!user && !!loyaltyProfile,
+    loyaltyError,
     loyaltyTier,
     stampCount,
     stampGoal,

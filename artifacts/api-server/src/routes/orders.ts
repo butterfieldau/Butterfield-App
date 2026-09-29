@@ -5,7 +5,7 @@ import { eq, desc, sql, and, inArray, isNull } from 'drizzle-orm';
 import { requireAuth, requireRole } from '../middlewares/auth.js';
 import { sendNotification, notifyUser } from '../lib/notificationService.js';
 import { sendEmail, buildOrderConfirmationEmail, buildOrderReceiptEmail } from '../lib/emailService.js';
-import { applyCoffeeStamps, calculateLoyaltyPointsForEligibleSpend, ensureLoyaltySchemaReady, getOrCreateCustomerLoyaltyProfile, recordLoyaltyPoints, reverseCoffeeStamps } from '../lib/loyaltyIdentity.js';
+import { applyCoffeeStamps, calculateLoyaltyPointsForEligibleSpend, ensureLoyaltySchemaReady, getOrCreateCustomerLoyaltyProfile, recordLoyaltyPoints, recordOrderPointChange, reverseCoffeeStamps } from '../lib/loyaltyIdentity.js';
 import { countCoffeeItemsFromOrderItems, getOutstandingCoffeeStampsForOrder, hasAwardedCoffeeStampsForOrder } from '../lib/orderLoyaltyUtils.js';
 import { refreshCustomerAnnualLoyaltyTier } from '../lib/loyaltyTierSettings.js';
 import { prepareRetailCheckout } from '../lib/retailCheckout.js';
@@ -319,6 +319,7 @@ router.post('/', async (req, res) => {
   const pointsEarned = calculateLoyaltyPointsForEligibleSpend(tierEligibleSpendCents);
   let order!: typeof ordersTable.$inferSelect;
   const isPaid = stripePaymentStatus === 'paid' || stripePaymentStatus === 'free' || stripePaymentStatus === 'pay_at_pickup';
+  if (isPaid) await getOrCreateCustomerLoyaltyProfile(req.user!.id, req.user!.name);
 
   // An order requires acceptance (starts as 'scheduled') if:
   // - It is a delivery order (any delivery needs staff to confirm), or
@@ -361,6 +362,16 @@ router.post('/', async (req, res) => {
         tableNumber: resolvedOrderType === 'table' ? (tableNumber as string) : null,
       }).returning();
       order = inserted;
+      if (isPaid) {
+        await recordOrderPointChange(tx, {
+          userId: req.user!.id, orderId, pointsDelta: pointsEarned,
+          description: `Order #${orderId.slice(0, 8)} — fixed rewards earning`,
+        });
+        await recordOrderPointChange(tx, {
+          userId: req.user!.id, orderId, pointsDelta: -claimedLoyaltyPoints,
+          description: `Order #${orderId.slice(0, 8)} — points redeemed`,
+        });
+      }
 
       // Claim transition inside the same transaction — rolls back order if claim is gone
       if (claimedRewardData) {
@@ -439,20 +450,6 @@ router.post('/', async (req, res) => {
 
         // Earning and spending are distinct wallet transactions. Neither changes
         // annual tier qualification, which is rebuilt from eligible orders below.
-        await recordLoyaltyPoints({
-          userId: req.user!.id,
-          pointsDelta: pointsEarned,
-          orderId,
-          description: `Order #${orderId.slice(0, 8)} — fixed rewards earning`,
-        });
-        if (claimedLoyaltyPoints > 0) {
-          await recordLoyaltyPoints({
-            userId: req.user!.id,
-            pointsDelta: -claimedLoyaltyPoints,
-            orderId,
-            description: `Order #${orderId.slice(0, 8)} — points redeemed`,
-          });
-        }
         await refreshCustomerAnnualLoyaltyTier(req.user!.id);
       }
     } catch (err: any) {

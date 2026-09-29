@@ -219,5 +219,28 @@ describe.skipIf(!serverAvailable)(
 
       expect(body.data?.totalCents).toBe(productPriceCents);
     });
+
+    it('reports the persisted wallet once after an attached earning sale', async () => {
+      const quantity = Math.max(1, Math.ceil(10_000 / Number(productPriceCents || 1)));
+      const res = await createPosOrder({
+        items: [{ productId, quantity, selectedOptions: [] }],
+        orderType: 'pickup',
+        paymentMethod: 'eftpos',
+        customerId,
+      });
+      expect(res.status).toBe(201);
+      const body = await res.json() as {
+        data?: { id?: string };
+        loyaltyResult?: { pointsEarned: number; newBalance: number };
+      };
+      if (body.data?.id) createdOrderIds.push(body.data.id);
+      const rows = await db.execute(sql`
+        SELECT loyalty_points FROM customer_profiles WHERE user_id = ${customerId} LIMIT 1
+      `);
+      const persistedWallet = Number(rows.rows[0]?.loyalty_points);
+      expect(body.loyaltyResult?.pointsEarned).toBeGreaterThan(0);
+      // The POS completion modal and shop display both consume newBalance.
+      expect(body.loyaltyResult?.newBalance).toBe(persistedWallet);
+    });
   },
 );

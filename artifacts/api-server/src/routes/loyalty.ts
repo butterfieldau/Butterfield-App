@@ -32,6 +32,10 @@ router.get('/profile', requireAuth, async (req, res) => {
   // never on the points wallet or lifetime analytics total.
   const annualTier = await refreshCustomerAnnualLoyaltyTier(req.user!.id);
   const loyaltyTierSettings = await getLoyaltyTierSettings();
+  const [pointTotals] = await db.select({
+    totalPointsCredited: sql<number>`COALESCE(SUM(CASE WHEN ${loyaltyTransactionsTable.points} > 0 THEN ${loyaltyTransactionsTable.points} ELSE 0 END), 0)::int`,
+    totalPointsDebited: sql<number>`COALESCE(SUM(CASE WHEN ${loyaltyTransactionsTable.points} < 0 THEN -${loyaltyTransactionsTable.points} ELSE 0 END), 0)::int`,
+  }).from(loyaltyTransactionsTable).where(eq(loyaltyTransactionsTable.userId, req.user!.id));
 
   // ── Birthday cookie auto-grant ─────────────────────────────────────────────
   let birthdayRewardGranted = false;
@@ -165,6 +169,7 @@ router.get('/profile', requireAuth, async (req, res) => {
         loyaltyQrToken: profile.loyaltyQrToken ?? null,
         qrPayload: buildLoyaltyQrPayload(profile.loyaltyQrToken),
         loyaltyTierSettings,
+        pointHistory: pointTotals,
         recentActivity,
         birthdayRewardGranted,
         autoGrantedRewards,
@@ -194,6 +199,7 @@ router.get('/profile', requireAuth, async (req, res) => {
       loyaltyQrToken: profile.loyaltyQrToken ?? null,
       qrPayload: buildLoyaltyQrPayload(profile.loyaltyQrToken),
       loyaltyTierSettings,
+      pointHistory: pointTotals,
       recentActivity,
       birthdayRewardGranted,
       autoGrantedRewards,

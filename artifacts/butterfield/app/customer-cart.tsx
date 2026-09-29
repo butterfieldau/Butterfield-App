@@ -229,9 +229,11 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
         ...(orderType === 'table' ? { tableNumber } : {}),
       });
       clearCart();
-      qc.invalidateQueries({ queryKey: ['orders'] });
-      qc.invalidateQueries({ queryKey: ['loyalty-profile'] });
-      qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['orders'] }),
+        qc.invalidateQueries({ queryKey: ['loyalty-profile'] }),
+        qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] }),
+      ]);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onConfirm({
         orderId:                 order.data.id,

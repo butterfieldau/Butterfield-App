@@ -3,7 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollToTopCompat as useScrollToTop } from '@/hooks/useScrollToTopCompat';
 import { useScrollStatusBar } from '@/hooks/useScrollStatusBar';
@@ -35,7 +35,7 @@ import {
   type DisplayTier, type DisplayTierKey,
   DISPLAY_TIERS, REWARD_PRESETS,
   getBirthdayInfo, getClaimExpiryInfo, getDisplayTierByServerTier,
-  getNextDisplayTier, getNextTierBySpend, formatCurrency, getPointsDollarValue, rewardPresetForTitle,
+  getNextDisplayTier, getNextTierBySpend, getTierProgress, formatCurrency, getPointsDollarValue, rewardPresetForTitle,
 } from '@/constants/loyaltyTierConfig';
 import { TierCelebrateOverlay, StampCelebrateOverlay } from '@/components/customer/LoyaltyCelebration';
 
@@ -58,6 +58,7 @@ export default function LoyaltyScreen() {
 }
 
 function LoyaltyContent() {
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const STAMP_GAP     = screenWidth < 380 ? 4 : screenWidth < 430 ? 8 : 10;
@@ -89,7 +90,7 @@ function LoyaltyContent() {
   const stampScaleAnims = useRef<Animated.Value[]>([]).current;
 
   const { data: profileData, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['loyalty-profile'],
+    queryKey: ['loyalty-profile', user?.id],
     queryFn:  () => api.loyalty.profile(),
     staleTime: 60_000,
   });
@@ -99,18 +100,22 @@ function LoyaltyContent() {
     staleTime: 300_000,
   });
   const { data: claimedData, refetch: refetchClaimed } = useQuery({
-    queryKey: ['loyalty-claimed-rewards'],
+    queryKey: ['loyalty-claimed-rewards', user?.id],
     queryFn:  () => api.loyalty.claimedRewards(),
     staleTime: 30_000,
   });
   const { data: qrData, isRefetching: isQrRefetching, refetch: refetchQr } = useQuery({
-    queryKey: ['loyalty-qr-token'],
+    queryKey: ['loyalty-qr-token', user?.id],
     queryFn:  () => api.loyalty.ensureQr(),
     staleTime: 300_000,
     retry: 1,
   });
 
   const { refreshing, onRefresh } = useRefreshControl(refetch, refetchClaimed, refetchQr);
+  useFocusEffect(useCallback(() => {
+    void refetch();
+    void refetchClaimed();
+  }, [refetch, refetchClaimed]));
 
   const profile      = profileData?.data;
   const points       = profile?.loyaltyPoints ?? 0;
@@ -124,7 +129,7 @@ function LoyaltyContent() {
   }
   const freeCoffeeRewards = profile?.freeCoffeeRewards ?? 0;
   const tierSettings = profileData?.data?.loyaltyTierSettings ?? null;
-  const displayTier  = getDisplayTierByServerTier(profile?.loyaltyTier);
+  const displayTier  = getDisplayTierByServerTier(profile?.loyaltyTier, tierSettings);
   const nextTier     = getNextDisplayTier(annualTierSpendCents, tierSettings);
   const nextServerTier = nextTier ? getNextTierBySpend(annualTierSpendCents, tierSettings) : null;
   const spendRemaining  = nextServerTier ? Math.max(0, nextServerTier.spendThreshold - annualTierSpendCents) : 0;
@@ -155,9 +160,9 @@ function LoyaltyContent() {
 
   useEffect(() => {
     if (!profile) return;
-    const target = nextServerTier ? Math.min(annualTierSpendCents / nextServerTier.spendThreshold, 1) : 1;
+    const target = getTierProgress(annualTierSpendCents, displayTier, nextTier);
     Animated.timing(progressAnim, { toValue: target, duration: 1200, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [annualTierSpendCents, nextServerTier, progressAnim, profile]);
+  }, [annualTierSpendCents, nextTier?.spendThreshold, displayTier.key, displayTier.spendThreshold, progressAnim, profile]);
 
   useEffect(() => {
     if (prevFreeCoffeeRef.current !== null && freeCoffeeRewards > prevFreeCoffeeRef.current) {
@@ -189,7 +194,7 @@ function LoyaltyContent() {
 
   useEffect(() => {
     if (!profile) return;
-    const storageKey = `${CELEBRATION_KEY_PREFIX}_tier`;
+    const storageKey = `${CELEBRATION_KEY_PREFIX}_tier_${user?.id}`;
     AsyncStorage.getItem(storageKey)
       .then((stored) => {
         const current = displayTier.key;
@@ -202,7 +207,7 @@ function LoyaltyContent() {
       })
       .catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayTier.key, profile]);
+  }, [displayTier.key, profile, user?.id]);
 
   useEffect(() => {
     if (prevPointsRef.current === null) { prevPointsRef.current = points; setDisplayedPoints(points); pointsCountAnim.setValue(points); return; }
@@ -238,8 +243,10 @@ function LoyaltyContent() {
         try {
           await api.loyalty.redeem(reward.id);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          qc.invalidateQueries({ queryKey: ['loyalty-profile'] });
-          qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] });
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ['loyalty-profile'] }),
+            qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] }),
+          ]);
           Alert.alert('Claimed!', `"${title}" is ready. Go to checkout to apply it.`);
         } catch (e: any) {
           if (e?.status === 403) {
@@ -262,16 +269,24 @@ function LoyaltyContent() {
         try {
           await api.loyalty.cancelClaim(claim.id);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          qc.invalidateQueries({ queryKey: ['loyalty-profile'] });
-          qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] });
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ['loyalty-profile'] }),
+            qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] }),
+          ]);
         } catch (e: any) { Alert.alert('Error', e.message); }
         finally { setCancelling(null); }
       }},
     ]);
   };
 
-  if (isLoading) {
+  if (isLoading && !profile) {
     return <View style={styles.loadingWrap}><ActivityIndicator color={BRAND} size="large" /></View>;
+  }
+  if (!profile) {
+    return <View style={styles.loadingWrap}>
+      <Text style={{ color: TEXT, marginBottom: 16 }}>Rewards are unavailable right now.</Text>
+      <Pressable onPress={() => void refetch()}><Text style={{ color: BRAND }}>Retry</Text></Pressable>
+    </View>;
   }
 
   const birthdayInfo = (profile as any)?.birthday ? getBirthdayInfo((profile as any).birthday) : null;
@@ -307,6 +322,13 @@ function LoyaltyContent() {
             <Text style={styles.pageLabel}>REWARDS</Text>
             <Text style={styles.pageTitle}>Your loyalty card</Text>
           </View>
+          {profile.pointHistory && (
+            <View style={{ paddingHorizontal: 22, paddingTop: 8, paddingBottom: 6 }}>
+              <Text style={{ color: TEXT_MUTED, fontSize: 12 }}>
+                History: {profile.pointHistory.totalPointsCredited.toLocaleString()} points credited · {profile.pointHistory.totalPointsDebited.toLocaleString()} points spent or reversed
+              </Text>
+            </View>
+          )}
         </View>
 
         <Animated.View style={{ opacity: sectionFade, transform: [{ translateY: sectionFade.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }}>
@@ -331,7 +353,7 @@ function LoyaltyContent() {
                     Hi {profile?.customerName?.split(' ')[0] ?? 'there'}
                   </Text>
                   <Text style={[styles.pointsHeroValue, { color: displayTier.text }]}>{displayedPoints.toLocaleString()}</Text>
-                  <Text style={[styles.pointsHeroSub, { color: displayTier.text }]}>points · worth {formatCurrency(getPointsDollarValue(displayedPoints))}</Text>
+                  <Text style={[styles.pointsHeroSub, { color: displayTier.text }]}>spendable points · worth {formatCurrency(getPointsDollarValue(displayedPoints))}</Text>
                 </View>
                 <Pressable style={styles.qrTile} onPress={() => { Haptics.selectionAsync(); setShowQR(true); }}>
                   <Feather name="maximize" size={26} color="#405EFF" />
@@ -344,9 +366,9 @@ function LoyaltyContent() {
                   <Text style={styles.cardSpendMetaText}>{nextTier ? `${formatCurrency(annualTierSpendCents)} / ${formatCurrency(nextTier.spendThreshold)}` : formatCurrency(annualTierSpendCents)}</Text>
                 </View>
                 <View style={styles.cardProgressTrack}>
-                  <Animated.View style={[styles.cardProgressFill, { width: animatedWidth }]} />
+                  <Animated.View style={[styles.cardProgressFill, { width: animatedWidth, backgroundColor: displayTier.progressColor }]} />
                 </View>
-                <Text style={styles.cardAnnualSpendHint}>Annual tier spend · qualifying orders from the past 12 months</Text>
+                <Text style={styles.cardAnnualSpendHint}>Tier spend counts qualifying orders from the past 12 months. Points shown above are your current wallet, not all points ever earned; claims and purchases can change it.</Text>
               </View>
             </LinearGradient>
           </View>
@@ -452,7 +474,7 @@ function LoyaltyContent() {
                             setApplying(claim.id);
                             try {
                               await api.loyalty.applyClaim(claim.id);
-                              qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] });
+                              await qc.invalidateQueries({ queryKey: ['loyalty-claimed-rewards'] });
                               router.push('/customer-cart' as any);
                             } catch {
                               Alert.alert('Error', 'Could not apply reward — please try again');

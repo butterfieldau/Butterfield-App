@@ -95,6 +95,8 @@ export default function CustomerHome() {
     isOrdersError,
     refetchOrders,
     loyaltyPoints,
+    loyaltyAvailable,
+    loyaltyError,
     stampCount,
     stampGoal,
     tierCfg,
@@ -229,12 +231,14 @@ export default function CustomerHome() {
             onPress={() => { if (!user) { setLoginTarget('/(customer)/loyalty'); return; } router.push('/(customer)/loyalty'); }}
             style={{ alignSelf: 'flex-start', marginBottom: 20 }}
           >
-            <LinearGradient colors={tierCfg.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.loyaltyChip}>
+            {loyaltyAvailable ? <LinearGradient colors={tierCfg.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.loyaltyChip}>
               <Feather name="star" size={11} color="rgba(255,255,255,0.9)" />
-              <Text style={s.loyaltyPts}>{loyaltyPoints.toLocaleString()} pts</Text>
+               <Text style={s.loyaltyPts}>{loyaltyPoints.toLocaleString()} spendable pts</Text>
               <View style={s.tierDivider} />
               <Text style={s.loyaltyTier}>{tierCfg.label.toUpperCase()}</Text>
-            </LinearGradient>
+            </LinearGradient> : <View style={[s.loyaltyChip, { backgroundColor: '#26364F' }]}>
+              <Text style={s.loyaltyPts}>{user ? (loyaltyError ? 'Rewards unavailable · tap to retry' : 'Loading rewards…') : 'Explore rewards'}</Text>
+            </View>}
           </Pressable>
 
           {/* Order Now CTA */}

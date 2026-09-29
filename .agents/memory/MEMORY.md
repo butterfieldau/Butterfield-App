@@ -20,3 +20,4 @@
 - [Access token versioning](access-token-versioning.md) — mutable claims cannot revoke JWTs safely; use a monotonic per-account session version.
 - [Development auth schema drift](development-auth-schema-drift.md) — verify auth schema readiness before debugging protected routes or claiming end-to-end results.
 - [Refresh-family serialization](refresh-family-serialization.md) — rotation and every family revocation must share one family-level transaction lock.
+- [Legacy loyalty awards](legacy-loyalty-awards.md) — never reprice historical rewards with today's earning rule; reconcile owned orders against original awards and redemptions.

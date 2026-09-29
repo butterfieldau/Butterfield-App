@@ -63,6 +63,7 @@ import {
   getOrCreateCustomerLoyaltyProfile,
   parseLoyaltyQrPayload,
   recordLoyaltyPoints,
+  recordOrderPointChange,
   reverseCoffeeStamps,
   ensureLoyaltySchemaReady,
 } from '../lib/loyaltyIdentity.js';
@@ -1246,6 +1247,7 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   // Points are deliberately independent from membership tiers and checkout channel.
   // Surcharges and reward-funded discounts are not reductions to eligible spend.
   const pointsEarned = calculateLoyaltyPointsForEligibleSpend(subtotalCents);
+  if (customerId) await getOrCreateCustomerLoyaltyProfile(customerId);
 
   // Store a human-readable discount label as discount_code
   // For manual % discounts and free coffee we use a descriptive label
@@ -1294,6 +1296,12 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
           now()
         )
       `);
+      if (customerId) {
+        await recordOrderPointChange(tx, {
+          userId: customerId, orderId, pointsDelta: pointsEarned,
+          description: `POS order #${orderNumber ?? orderId.slice(0, 8)} — fixed rewards earning`,
+        });
+      }
 
       // Stamp-based free coffee — decrement counter atomically with order insert
       if (freeCoffeeRedeemed && customerId) {
@@ -1450,15 +1458,11 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
     try {
       const profile = await getOrCreateCustomerLoyaltyProfile(customerId);
 
-      await recordLoyaltyPoints({
-        userId: customerId,
-        pointsDelta: pointsEarned,
-        orderId,
-        description: `POS order #${orderNumber ?? orderId.slice(0, 8)} — fixed rewards earning`,
-      });
       await refreshCustomerAnnualLoyaltyTier(customerId);
 
-      const newBalance = (profile.loyaltyPoints ?? 0) + pointsEarned;
+      // The order transaction already credited the wallet. This fresh profile
+      // is the post-commit balance used by the POS modal and shop display.
+      const newBalance = Number(profile.loyaltyPoints ?? 0);
       const detectedCoffeeStampCount = items.reduce((sum: number, item: any) => {
         if ((item as any)?.freeCoffeeItem === true || (item as any)?.isFreeReward === true) return sum;
         if (String(item?.category ?? '').toLowerCase() !== 'coffee') return sum;

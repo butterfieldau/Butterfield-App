@@ -1,5 +1,6 @@
 import { Feather } from '@expo/vector-icons';
-import { getNextTierBySpend as _getNextTierBySpend, type TierKey } from '@/constants/tierConfig';
+import { getNextTierBySpend as _getNextTierBySpend, getTierAppearance, normalizeTierKey, type TierKey } from '@/constants/tierConfig';
+export { getTierProgress } from '@/constants/tierConfig';
 import type { LoyaltyTierSettings } from '@/lib/api';
 
 export type DisplayTierKey = 'blue' | 'silver' | 'gold' | 'black';
@@ -18,6 +19,7 @@ export type DisplayTier = {
   gradients: [string, string, string];
   edge: string;
   shadow: string;
+  progressColor?: string;
 };
 
 export const DISPLAY_TIERS: DisplayTier[] = [
@@ -77,8 +79,18 @@ export function getClaimExpiryInfo(expiresAt: string | null) {
   return { label: `Expires ${expiry.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` };
 }
 
-export function getDisplayTierByServerTier(serverTier?: string | null): DisplayTier {
-  return DISPLAY_TIERS.find((t) => t.serverKey === serverTier) ?? DISPLAY_TIERS[0];
+export function getDisplayTierByServerTier(serverTier?: string | null, settings?: LoyaltyTierSettings | null): DisplayTier {
+  const key = normalizeTierKey(serverTier);
+  const base = DISPLAY_TIERS.find((t) => t.serverKey === key) ?? DISPLAY_TIERS[0];
+  const config = getTierAppearance(key, settings);
+  return {
+    ...base,
+    label: config.label,
+    spendThreshold: config.spendThreshold,
+    accent: config.accent,
+    gradients: config.gradients ?? base.gradients,
+    progressColor: config.progressColor,
+  };
 }
 
 export function getNextTierBySpend(spentCents: number, settings?: LoyaltyTierSettings | null) {
@@ -87,8 +99,9 @@ export function getNextTierBySpend(spentCents: number, settings?: LoyaltyTierSet
 
 export function getNextDisplayTier(spentCents: number, settings?: LoyaltyTierSettings | null): DisplayTier | null {
   const next = _getNextTierBySpend(spentCents, settings);
-  return next ? getDisplayTierByServerTier(next.key) : null;
+  return next ? getDisplayTierByServerTier(next.key, settings) : null;
 }
+
 
 export function formatCurrency(cents: number) {
   const hasCents = cents % 100 !== 0;

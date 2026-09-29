@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   api,
   clearToken,
@@ -48,11 +49,18 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const USER_KEY = '@butterfield_user';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
+  const clearAccountQueries = useCallback(async () => {
+    const prefixes = ['loyalty-profile', 'loyalty-claimed-rewards', 'loyalty-qr-token', 'loyalty-transactions', 'orders', 'me'];
+    await Promise.all(prefixes.map((key) => queryClient.cancelQueries({ queryKey: [key] })));
+    prefixes.forEach((key) => queryClient.removeQueries({ queryKey: [key] }));
+  }, [queryClient]);
   const [user, setUser] = useState<AuthContextUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const cacheAuthenticatedUser = useCallback(async (res: AuthSessionResponse): Promise<AuthContextUser> => {
     await saveSessionCredentials(res.token, res.refreshToken, res.user.id);
+    await clearAccountQueries();
     const authenticatedUser: AuthContextUser = {
       id: res.user.id,
       name: res.user.name,
@@ -63,7 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
     registerPushToken(res.token).catch(() => {});
     return authenticatedUser;
-  }, []);
+  }, [clearAccountQueries]);
 
   const updateAuthenticatedUser = useCallback(async (response: ProfileUpdateResponse): Promise<void> => {
     // Persist replacement credentials before exposing the new identity. If
@@ -85,8 +93,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => setSessionInvalidHandler(async () => {
     await AsyncStorage.removeItem(USER_KEY);
+    await clearAccountQueries();
     setUser(null);
-  }), []);
+  }), [clearAccountQueries]);
 
   // Restore session on app launch
   useEffect(() => {
@@ -233,10 +242,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await logoutCurrentSession().catch(() => {});
     await clearToken();
     await AsyncStorage.removeItem(USER_KEY);
+    await clearAccountQueries();
     setUser(null);
     // Vault session is in-memory only — cleared implicitly when user state resets.
     // VaultContext will lock on next auth check since vaultToken is not persisted.
-  }, []);
+  }, [clearAccountQueries]);
 
   const value = useMemo(
     () => ({
