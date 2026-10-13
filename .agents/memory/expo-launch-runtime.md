@@ -13,3 +13,13 @@ workspace had no ios directory.
 **How to apply:** Keep the explicit runtime version aligned when bumping the
 app version. Diagnose publishing through Expo Launch logs, not the presence or
 absence of a local native directory.
+
+Keep security overrides scoped to compatible dependency ranges; do not force
+every brace-expansion consumer onto the same major version.
+
+**Why:** Older consumers require a callable default export, while newer
+minimatch expects a named expand export. A blanket older-version override
+crashed Expo Launch fingerprint generation before compilation.
+
+**How to apply:** Preserve the major version required by newer build tooling
+and verify fingerprint generation locally after changing dependency overrides.
