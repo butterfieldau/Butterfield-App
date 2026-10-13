@@ -23,3 +23,13 @@ crashed Expo Launch fingerprint generation before compilation.
 
 **How to apply:** Preserve the major version required by newer build tooling
 and verify fingerprint generation locally after changing dependency overrides.
+
+Honor the user's specified iOS build number rather than relying on the managed
+Expo account's remote counter.
+
+**Why:** The user specified build 165 for version 1.4.6; the remote counter was
+producing single-digit build numbers instead.
+
+**How to apply:** Use local version sourcing and disable automatic increment
+when an exact build number is requested. Future releases must deliberately
+advance the build number rather than reuse the last submitted value.

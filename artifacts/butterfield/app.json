@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "au.com.butterfieldcookies.app",
-      "buildNumber": "10",
+      "buildNumber": "165",
       "entitlements": {
         "com.apple.developer.in-app-payments": ["merchant.au.com.butterfieldcookies.app"],
         "com.apple.developer.associated-domains": ["applinks:app.butterfieldcookies.com.au"]

@@ -2,7 +2,7 @@
   "cli": {
     "version": ">= 14.0.0",
     "requireCommit": false,
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -27,7 +27,7 @@
       }
     },
     "production": {
-      "autoIncrement": true,
+      "autoIncrement": false,
       "channel": "production",
       "env": {
         "EXPO_PUBLIC_DOMAIN": "app.butterfieldcookies.com.au",
@@ -39,7 +39,7 @@
       }
     },
     "production-pos": {
-      "autoIncrement": true,
+      "autoIncrement": false,
       "channel": "production-pos",
       "env": {
         "EXPO_PUBLIC_DOMAIN": "app.butterfieldcookies.com.au",
