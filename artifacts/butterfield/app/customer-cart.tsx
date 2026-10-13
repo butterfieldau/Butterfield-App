@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { specialScheduledFor } from '@/lib/specialFulfillment';
 import { useStores } from '@/hooks/useStores';
 import { useNearbyStore } from '@/hooks/useNearbyStore';
 import { LoggedOutAccountPrompt } from '@/components/LoggedOutAccountPrompt';
@@ -97,7 +98,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
     return () => { mounted = false; };
   }, []);
 
-  const { items, totalPriceCents, totalItems, addItemToCart, updateItemQuantity, removeCartItem, clearCart, cartRestoredFromSession, dismissCartRestoredBanner } = useCart();
+  const { items, totalPriceCents, totalItems, addItemToCart, updateItemQuantity, removeCartItem, clearCart, cartRestoredFromSession, dismissCartRestoredBanner, specialPriceMessage, acceptSpecialPriceChanges } = useCart();
   const qc = useQueryClient();
   const openSwipeableRef = useRef<Swipeable | null>(null);
 
@@ -155,6 +156,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
   }, [orderType, defaultAddress]);
 
   const handlePlaceOrder = async (opts: {
+    priceAgreementId?: string;
     stripePaymentIntentId?: string;
     paymentMethodType: string;
     discountCode?: string;
@@ -175,7 +177,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
         } else if (selectedDate && selectedTimeMins !== null) {
           const d = new Date(selectedDate);
           d.setHours(Math.floor(selectedTimeMins / 60), selectedTimeMins % 60, 0, 0);
-          scheduledForDate   = d;
+          scheduledForDate   = new Date(specialScheduledFor(orderType, pickupMode, selectedDate, selectedTimeMins) ?? d.toISOString());
           const part         = `${formatDateChip(sydNow, selectedDate)}, ${formatPickupMins(selectedTimeMins)}`;
           scheduledLabel     = `Pickup ${part}`;
           scheduledDateLabel = part;
@@ -192,6 +194,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
         : undefined;
       const order = await api.orders.create({
         items: items.map((i) => ({
+          special: i.special,
           productId:       i.productId,
           productName:     i.productName,
           variantId:       i.variantId,
@@ -203,6 +206,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
           totalCents:      i.unitPriceCents * i.quantity,
           category:        i.category,
         })),
+        priceAgreementId: opts.priceAgreementId,
         type:                  orderType === 'table' ? 'table' : orderType,
         scheduledFor:          orderType === 'table' ? undefined : scheduledForDate?.toISOString(),
         notes:                 checkout.notes.trim() || undefined,
@@ -220,7 +224,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
         discountCodeId:        opts.discountCodeId,
         paymentMethodType:     opts.paymentMethodType,
         claimedRewardId:       opts.claimedRewardId,
-        storeId:               orderType === 'pickup'
+        storeId:               orderType === 'pickup' || orderType === 'delivery'
           ? selectedStore?.id
           : orderType === 'table'
             ? nearbyStore?.id
@@ -356,7 +360,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
   );
 
   const checkoutStepProps = {
-    items:              items.map((i) => ({ productId: i.productId, variantId: i.variantId ?? null, quantity: i.quantity, selectedOptions: i.selectedOptions })),
+     items:              items.map((i) => ({ productId: i.productId, variantId: i.variantId ?? null, quantity: i.quantity, selectedOptions: i.selectedOptions, special: i.special })),
     orderType:          checkout.orderType,          setOrderType: checkout.setOrderType,
     tableNumber:        checkout.tableNumber,        setTableNumber: checkout.setTableNumber,
     nearbyStore:        nearbyStore ?? null,
@@ -395,6 +399,13 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
       <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      {specialPriceMessage && (
+        <View style={{ padding: 16, backgroundColor: CARD }}>
+          <Text>{specialPriceMessage}</Text>
+          <Pressable onPress={acceptSpecialPriceChanges}><Text style={{ color: BLUE, paddingTop: 8 }}>Review and accept updated prices</Text></Pressable>
+          <Text>Changed combinations must be removed or chosen again; they are never split into full-price items.</Text>
+        </View>
+      )}
 
       {/* ── WHITE HEADER ─────────────────────────────────────────────────── */}
       <View style={[styles.header, { paddingTop: insets.top, backgroundColor: CARD, borderBottomColor: BORDER }]}>

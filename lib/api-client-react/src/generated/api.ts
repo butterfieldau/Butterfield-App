@@ -5,24 +5,497 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
+  MutationFunction,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatus } from "./api.schemas";
+import type {
+  AppSpecial,
+  HealthStatus,
+  QuoteAppSpecials200,
+  QuoteAppSpecialsBody,
+  SetAppSpecialsEnablement200,
+  SetAppSpecialsEnablementBody,
+  SpecialList,
+} from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
-import type { ErrorType } from "../custom-fetch";
+import type { ErrorType, BodyType } from "../custom-fetch";
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getGetAppSpecialsUrl = () => {
+  return `/api/specials`;
+};
+
+export const getAppSpecials = async (
+  options?: RequestInit,
+): Promise<SpecialList> => {
+  return customFetch<SpecialList>(getGetAppSpecialsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAppSpecialsQueryKey = () => {
+  return [`/api/specials`] as const;
+};
+
+export const getGetAppSpecialsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAppSpecials>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAppSpecials>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAppSpecialsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppSpecials>>> = ({
+    signal,
+  }) => getAppSpecials({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAppSpecials>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAppSpecialsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAppSpecials>>
+>;
+export type GetAppSpecialsQueryError = ErrorType<unknown>;
+
+export function useGetAppSpecials<
+  TData = Awaited<ReturnType<typeof getAppSpecials>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAppSpecials>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAppSpecialsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getQuoteAppSpecialsUrl = () => {
+  return `/api/specials/quote`;
+};
+
+export const quoteAppSpecials = async (
+  quoteAppSpecialsBody: QuoteAppSpecialsBody,
+  options?: RequestInit,
+): Promise<QuoteAppSpecials200> => {
+  return customFetch<QuoteAppSpecials200>(getQuoteAppSpecialsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(quoteAppSpecialsBody),
+  });
+};
+
+export const getQuoteAppSpecialsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof quoteAppSpecials>>,
+    TError,
+    { data: BodyType<QuoteAppSpecialsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof quoteAppSpecials>>,
+  TError,
+  { data: BodyType<QuoteAppSpecialsBody> },
+  TContext
+> => {
+  const mutationKey = ["quoteAppSpecials"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof quoteAppSpecials>>,
+    { data: BodyType<QuoteAppSpecialsBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return quoteAppSpecials(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type QuoteAppSpecialsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof quoteAppSpecials>>
+>;
+export type QuoteAppSpecialsMutationBody = BodyType<QuoteAppSpecialsBody>;
+export type QuoteAppSpecialsMutationError = ErrorType<unknown>;
+
+export const useQuoteAppSpecials = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof quoteAppSpecials>>,
+    TError,
+    { data: BodyType<QuoteAppSpecialsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof quoteAppSpecials>>,
+  TError,
+  { data: BodyType<QuoteAppSpecialsBody> },
+  TContext
+> => {
+  return useMutation(getQuoteAppSpecialsMutationOptions(options));
+};
+
+export const getGetDirectorAppSpecialsUrl = () => {
+  return `/api/director/app-specials`;
+};
+
+export const getDirectorAppSpecials = async (
+  options?: RequestInit,
+): Promise<SpecialList> => {
+  return customFetch<SpecialList>(getGetDirectorAppSpecialsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetDirectorAppSpecialsQueryKey = () => {
+  return [`/api/director/app-specials`] as const;
+};
+
+export const getGetDirectorAppSpecialsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getDirectorAppSpecials>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDirectorAppSpecials>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetDirectorAppSpecialsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getDirectorAppSpecials>>
+  > = ({ signal }) => getDirectorAppSpecials({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getDirectorAppSpecials>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetDirectorAppSpecialsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getDirectorAppSpecials>>
+>;
+export type GetDirectorAppSpecialsQueryError = ErrorType<unknown>;
+
+export function useGetDirectorAppSpecials<
+  TData = Awaited<ReturnType<typeof getDirectorAppSpecials>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getDirectorAppSpecials>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetDirectorAppSpecialsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getCreateAppSpecialUrl = () => {
+  return `/api/director/app-specials`;
+};
+
+export const createAppSpecial = async (
+  appSpecial: AppSpecial,
+  options?: RequestInit,
+): Promise<AppSpecial> => {
+  return customFetch<AppSpecial>(getCreateAppSpecialUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(appSpecial),
+  });
+};
+
+export const getCreateAppSpecialMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAppSpecial>>,
+    TError,
+    { data: BodyType<AppSpecial> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createAppSpecial>>,
+  TError,
+  { data: BodyType<AppSpecial> },
+  TContext
+> => {
+  const mutationKey = ["createAppSpecial"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createAppSpecial>>,
+    { data: BodyType<AppSpecial> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createAppSpecial(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateAppSpecialMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createAppSpecial>>
+>;
+export type CreateAppSpecialMutationBody = BodyType<AppSpecial>;
+export type CreateAppSpecialMutationError = ErrorType<unknown>;
+
+export const useCreateAppSpecial = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAppSpecial>>,
+    TError,
+    { data: BodyType<AppSpecial> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createAppSpecial>>,
+  TError,
+  { data: BodyType<AppSpecial> },
+  TContext
+> => {
+  return useMutation(getCreateAppSpecialMutationOptions(options));
+};
+
+export const getUpdateAppSpecialUrl = (id: string) => {
+  return `/api/director/app-specials/${id}`;
+};
+
+export const updateAppSpecial = async (
+  id: string,
+  appSpecial: AppSpecial,
+  options?: RequestInit,
+): Promise<AppSpecial> => {
+  return customFetch<AppSpecial>(getUpdateAppSpecialUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(appSpecial),
+  });
+};
+
+export const getUpdateAppSpecialMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAppSpecial>>,
+    TError,
+    { id: string; data: BodyType<AppSpecial> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateAppSpecial>>,
+  TError,
+  { id: string; data: BodyType<AppSpecial> },
+  TContext
+> => {
+  const mutationKey = ["updateAppSpecial"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateAppSpecial>>,
+    { id: string; data: BodyType<AppSpecial> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateAppSpecial(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateAppSpecialMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateAppSpecial>>
+>;
+export type UpdateAppSpecialMutationBody = BodyType<AppSpecial>;
+export type UpdateAppSpecialMutationError = ErrorType<unknown>;
+
+export const useUpdateAppSpecial = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAppSpecial>>,
+    TError,
+    { id: string; data: BodyType<AppSpecial> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateAppSpecial>>,
+  TError,
+  { id: string; data: BodyType<AppSpecial> },
+  TContext
+> => {
+  return useMutation(getUpdateAppSpecialMutationOptions(options));
+};
+
+export const getSetAppSpecialsEnablementUrl = () => {
+  return `/api/director/app-specials/enablement`;
+};
+
+export const setAppSpecialsEnablement = async (
+  setAppSpecialsEnablementBody: SetAppSpecialsEnablementBody,
+  options?: RequestInit,
+): Promise<SetAppSpecialsEnablement200> => {
+  return customFetch<SetAppSpecialsEnablement200>(
+    getSetAppSpecialsEnablementUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(setAppSpecialsEnablementBody),
+    },
+  );
+};
+
+export const getSetAppSpecialsEnablementMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setAppSpecialsEnablement>>,
+    TError,
+    { data: BodyType<SetAppSpecialsEnablementBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setAppSpecialsEnablement>>,
+  TError,
+  { data: BodyType<SetAppSpecialsEnablementBody> },
+  TContext
+> => {
+  const mutationKey = ["setAppSpecialsEnablement"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setAppSpecialsEnablement>>,
+    { data: BodyType<SetAppSpecialsEnablementBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return setAppSpecialsEnablement(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetAppSpecialsEnablementMutationResult = NonNullable<
+  Awaited<ReturnType<typeof setAppSpecialsEnablement>>
+>;
+export type SetAppSpecialsEnablementMutationBody =
+  BodyType<SetAppSpecialsEnablementBody>;
+export type SetAppSpecialsEnablementMutationError = ErrorType<unknown>;
+
+export const useSetAppSpecialsEnablement = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setAppSpecialsEnablement>>,
+    TError,
+    { data: BodyType<SetAppSpecialsEnablementBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof setAppSpecialsEnablement>>,
+  TError,
+  { data: BodyType<SetAppSpecialsEnablementBody> },
+  TContext
+> => {
+  return useMutation(getSetAppSpecialsEnablementMutationOptions(options));
+};
 
 /**
  * Returns server health status

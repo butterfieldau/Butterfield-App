@@ -4,6 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { CartItem } from '@/types';
 import { getProductCategory } from '@/lib/productPairings';
 import { api, type ApiProduct } from '@/lib/api';
+import { AppState } from 'react-native';
+import { quoteAppSpecials } from '@workspace/api-client-react';
+import { useAuth } from '@/context/AuthContext';
 
 const CART_STORAGE_KEY = '@butterfield_cart';
 
@@ -24,6 +27,8 @@ interface CartContextValue {
   /** True when cart was rehydrated from a previous session on this device */
   cartRestoredFromSession: boolean;
   dismissCartRestoredBanner: () => void;
+  specialPriceMessage: string | null;
+  acceptSpecialPriceChanges: () => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -34,6 +39,55 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cartRestoredFromSession, setCartRestoredFromSession] = useState(false);
   const isFirstWrite = useRef(true);
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const [specialPriceMessage, setSpecialPriceMessage] = useState<string | null>(null);
+  const pendingPrices = useRef<CartItem[] | null>(null);
+  const currentItems = useRef(items);
+  currentItems.current = items;
+  // Revalidate restored/offline carts and on resume. Never silently increase a preview.
+  useEffect(() => {
+    if (!hydrated || user?.role !== 'customer') return;
+    let disposed = false;
+    const refresh = async () => {
+      const basket = currentItems.current;
+      if (!basket.length) { setSpecialPriceMessage(null); return; }
+      try {
+        const quote = await quoteAppSpecials({ items: basket as unknown as Record<string, unknown>[], storeId: '', orderType: 'pickup', paymentMethod: 'pay_at_pickup', previewOnly: true });
+        if (disposed || currentItems.current !== basket) return;
+        const updated = basket.map((item, n) => {
+          const priced = quote.items[n] as { unitCents?: number; specialSnapshot?: CartItem['specialSnapshot'] };
+          return { ...item, unitPriceCents: priced.unitCents ?? item.unitPriceCents, specialSnapshot: priced.specialSnapshot };
+        });
+        if (updated.some((i, n) => i.unitPriceCents > basket[n]!.unitPriceCents)) {
+          pendingPrices.current = updated;
+          const previous = basket.reduce((n, item) => n + item.unitPriceCents * item.quantity, 0);
+          const revised = updated.reduce((n, item) => n + item.unitPriceCents * item.quantity, 0);
+          setSpecialPriceMessage(`A special changed or ended. Merchandise was AUD ${(previous / 100).toFixed(2)}; the replacement total is AUD ${(revised / 100).toFixed(2)}. Review and accept before checkout.`);
+        } else {
+          pendingPrices.current = null;
+          setSpecialPriceMessage(null);
+          if (JSON.stringify(updated) !== JSON.stringify(basket)) setItems(updated);
+        }
+      } catch (error) {
+        if (!disposed) {
+          pendingPrices.current = null;
+          setSpecialPriceMessage((error as Error).message || 'Connect to check current special prices before paying.');
+        }
+      }
+    };
+    void refresh();
+    const interval = setInterval(refresh, 60_000);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        qc.invalidateQueries({ queryKey: ['/api/specials'] });
+        void refresh();
+      }
+    });
+    return () => { disposed = true; clearInterval(interval); subscription.remove(); };
+  }, [hydrated, user?.id, user?.role, items.map(i => `${i.cartItemId}:${i.quantity}`).join('|'), qc]);
+  const acceptSpecialPriceChanges = useCallback(() => {
+    if (pendingPrices.current) { setItems(pendingPrices.current); pendingPrices.current = null; setSpecialPriceMessage(null); }
+  }, []);
 
   // ── Rehydrate from AsyncStorage on mount ──────────────────────────────
   useEffect(() => {
@@ -124,6 +178,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const match = prev.find(i =>
         i.productId === raw.productId &&
         i.variantId === raw.variantId &&
+        JSON.stringify(i.special ?? null) === JSON.stringify(raw.special ?? null) &&
         JSON.stringify(i.selectedOptions) === JSON.stringify(raw.selectedOptions ?? [])
       );
       if (match) {
@@ -134,19 +189,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateItemQuantity = useCallback((cartItemId: string, quantity: number) => {
+    const groupId = currentItems.current.find(i => i.cartItemId === cartItemId)?.special?.groupId;
+    const matches = (i: CartItem) => groupId ? i.special?.groupId === groupId : i.cartItemId === cartItemId;
     if (quantity <= 0) {
-      setItems(prev => prev.filter(i => i.cartItemId !== cartItemId));
+      setItems(prev => prev.filter(i => !matches(i)));
     } else {
-      setItems(prev => prev.map(i => i.cartItemId === cartItemId ? { ...i, quantity } : i));
+      setItems(prev => prev.map(i => matches(i) ? { ...i, quantity } : i));
     }
   }, []);
 
   const removeCartItem = useCallback((cartItemId: string) => {
-    setItems(prev => prev.filter(i => i.cartItemId !== cartItemId));
+    setItems(prev => {
+      const groupId = prev.find(i => i.cartItemId === cartItemId)?.special?.groupId;
+      return prev.filter(i => groupId ? i.special?.groupId !== groupId : i.cartItemId !== cartItemId);
+    });
   }, []);
 
   const clearCart = useCallback(() => {
     setItems([]);
+    pendingPrices.current = null;
+    setSpecialPriceMessage(null);
     setCartRestoredFromSession(false);
     AsyncStorage.removeItem(CART_STORAGE_KEY).catch(() => {});
   }, []);
@@ -163,9 +225,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     items, totalItems, totalPriceCents, totalPrice,
     addItemToCart, updateItemQuantity, removeCartItem, clearCart,
     cartRestoredFromSession, dismissCartRestoredBanner,
+    specialPriceMessage, acceptSpecialPriceChanges,
   }), [items, totalItems, totalPriceCents, totalPrice,
     addItemToCart, updateItemQuantity, removeCartItem, clearCart,
-    cartRestoredFromSession, dismissCartRestoredBanner]);
+    cartRestoredFromSession, dismissCartRestoredBanner, specialPriceMessage, acceptSpecialPriceChanges]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

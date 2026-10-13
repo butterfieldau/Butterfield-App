@@ -108,6 +108,19 @@ export function setSessionInvalidHandler(handler: SessionInvalidHandler): () => 
 export async function getToken(): Promise<string | null> {
   return AsyncStorage.getItem(TOKEN_KEY);
 }
+/** Generated endpoint hooks use the same single-flight session renewal as the existing API. */
+export async function getFreshAccessToken(): Promise<string | null> {
+  const token = await getToken();
+  if (!token) return null;
+  let exp = 0;
+  try { exp = Number(JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))).exp ?? 0); }
+  catch { return token; } // The server, not this decoder, authenticates the token.
+  if (exp * 1000 <= Date.now() + 60_000) {
+    await refreshAccessToken();
+    return getToken();
+  }
+  return token;
+}
 export async function clearAccessToken(): Promise<void> {
   return AsyncStorage.removeItem(TOKEN_KEY);
 }
@@ -408,6 +421,7 @@ export const api = {
     approveModification: (id: string) => request<{ data: ApiOrder }>(`/orders/${id}/approve-modification`, { method: 'POST' }),
     declineModification: (id: string) => request<{ data: ApiOrder }>(`/orders/${id}/decline-modification`, { method: 'POST' }),
     create: (data: {
+      priceAgreementId?: string;
       items: ApiOrderItem[]; type: string; scheduledFor?: string; notes?: string;
       contactName?: string; contactPhone?: string; contactEmail?: string;
       totalCents: number; stripePaymentIntentId?: string;
@@ -731,6 +745,13 @@ export const api = {
     deleteMethod: (paymentMethodId: string) =>
       request<{ success: boolean }>(`/payment/methods/${paymentMethodId}`, { method: 'DELETE' }),
     createIntent: (data: {
+      paymentMethodId?: string;
+      priceAgreementId?: string;
+      storeId?: string;
+      scheduledFor?: string;
+      deliveryAddress?: string;
+      deliveryPostcode?: string;
+      deliveryState?: string;
       items: Array<{
         productId: string;
         variantId?: string | null;
@@ -750,12 +771,20 @@ export const api = {
         clientSecret: string | null;
         paymentIntentId: string | null;
         customerId?: string | null;
+        requiresServerConfirmation?: boolean;
+        paymentAlreadySucceeded?: boolean;
         customerEphemeralKeySecret?: string | null;
         amountCents: number;
         discountAmountCents?: number;
         rewardDiscountCents?: number;
       }>('/payment/payment-intent', { method: 'POST', body: JSON.stringify(data) }),
     confirmSavedMethod: (data: {
+      priceAgreementId?: string;
+      storeId?: string;
+      scheduledFor?: string;
+      deliveryAddress?: string;
+      deliveryPostcode?: string;
+      deliveryState?: string;
       items: Array<{
         productId: string;
         variantId?: string | null;
@@ -778,10 +807,10 @@ export const api = {
         requiresAction?: boolean;
         success?: boolean;
       }>('/payment/confirm-saved-method', { method: 'POST', body: JSON.stringify(data) }),
-    confirmIntent: (paymentIntentId: string) =>
+    confirmIntent: (paymentIntentId: string, paymentMethodId?: string) =>
       request<{ success?: boolean; requiresAction?: boolean; paymentIntentId: string; clientSecret: string | null }>(
         '/payment/confirm-intent',
-        { method: 'POST', body: JSON.stringify({ paymentIntentId }) },
+        { method: 'POST', body: JSON.stringify({ paymentIntentId, paymentMethodId }) },
       ),
     cancelIntent: (paymentIntentId: string) =>
       request<{ cancelled: boolean; paymentIntentId: string }>(
@@ -2687,6 +2716,7 @@ export interface ApiOrderItemOption {
 }
 
 export interface ApiOrderItem {
+  special?: { id: string; version: number; groupId: string; slotId: string };
   productId: string;
   variantId?: string | null;
   quantity: number;

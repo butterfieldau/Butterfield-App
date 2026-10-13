@@ -1,3 +1,4 @@
+import { priceSpecialOrderModification } from '../lib/specialOrderModification.js';
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -5504,7 +5505,7 @@ router.patch('/orders/:id/modify-items', async (req, res) => {
 
   // Re-price every item from the server-side catalog
   let newTotalCents = 0;
-  const pricedItems = modifiedItems.map((item: any) => {
+  let pricedItems = modifiedItems.map((item: any) => {
     const qty = Math.max(1, parseInt(String(item.quantity ?? 1), 10));
     const variant = item.variantId ? variantMap[String(item.variantId)] : null;
     const product = item.productId ? productMap[String(item.productId)] : null;
@@ -5520,6 +5521,18 @@ router.patch('/orders/:id/modify-items', async (req, res) => {
       totalPriceCents: lineCents,
     };
   });
+
+  const hasSpecials = Array.isArray(order.items) && (order.items as any[]).some(i => i.specialSnapshot);
+  if (hasSpecials) {
+    try {
+      pricedItems = await priceSpecialOrderModification(order.items as any[], modifiedItems);
+      const originalMerchandise = (order.items as any[]).reduce((n, i) => n + Number(i.lineCents ?? i.totalPriceCents ?? 0), 0);
+      newTotalCents = Math.max(0, order.totalCents + pricedItems.reduce((n, i) => n + i.lineCents, 0) - originalMerchandise);
+      if (newTotalCents > order.totalCents && order.stripePaymentIntentId) {
+        return res.status(400).json({ error: 'Changing a deal invalidates the whole combination. This replacement costs more than the paid amount; cancel/refund and ask the customer to place a newly approved order. No extra charge was made.' });
+      }
+    } catch (error) { return res.status(400).json({ error: (error as Error).message }); }
+  }
 
   const originalTotalCents = order.totalCents ?? 0;
   const deltacents = newTotalCents - originalTotalCents;

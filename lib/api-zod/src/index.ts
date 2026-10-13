@@ -1,2 +1,4 @@
 export * from "./generated/api";
-export * from "./generated/types";
+// Request validators also export their inferred types. Re-export only the
+// named model schemas here to avoid collisions with generated request types.
+export type { AppSpecial, SpecialList, HealthStatus } from "./generated/types";

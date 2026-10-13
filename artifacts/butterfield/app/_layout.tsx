@@ -1,3 +1,7 @@
+import { setBaseUrl, setAuthTokenGetter } from '@workspace/api-client-react';
+import { getFreshAccessToken as getSpecialsAuthToken } from '@/lib/api';
+setBaseUrl(process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : null);
+setAuthTokenGetter(getSpecialsAuthToken);
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import { handleURLCallback } from "@stripe/stripe-react-native";
@@ -314,6 +318,7 @@ function RootLayoutNav() {
       <Stack.Screen name="director-roster"           options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-settings-delivery" options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-build-a-box"      options={directorStandaloneScreenOptions} />
+      <Stack.Screen name="director-app-specials"     options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-settings"         options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-security-log"      options={directorStandaloneScreenOptions} />
       <Stack.Screen name="table" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />

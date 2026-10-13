@@ -37,6 +37,7 @@ import { setSelectedProduct } from '@/lib/selectedProduct';
 import { MenuShimmerGrid } from '@/components/customer/MenuShimmerGrid';
 import { DietaryTagFilter } from '@/components/customer/DietaryTagFilter';
 import { CategoryFilterBar } from '@/components/customer/CategoryFilterBar';
+import { AppSpecials } from '@/components/customer/AppSpecials';
 import BuildABoxBanner from '@/components/BuildABox/BuildABoxBanner';
 import { getProductCategory } from '@/lib/productPairings';
 
@@ -294,6 +295,7 @@ export default function MenuScreen() {
             refreshControl={<RefreshControl refreshing={refreshing && !isRefetching} onRefresh={onRefresh} tintColor={BLUE} />}
             ListHeaderComponent={
               <>
+                <AppSpecials />
                 {activeCategory === 'cookies' && <BuildABoxBanner />}
                 <Text style={[s.count, { fontWeight: '400' }]}>
                   {total} item{total !== 1 ? 's' : ''}

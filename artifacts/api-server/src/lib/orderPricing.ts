@@ -117,6 +117,7 @@ export async function computeOrderTotal(
   discountCents = 0,
   paymentMethod: PaymentMethod = 'card',
   deliveryFeeCents = DELIVERY_FEE_CENTS,
+  trustedSpecialPrices = false,
 ): Promise<ComputedOrderTotal> {
   if (!items?.length) throw new Error('No items provided');
 
@@ -165,6 +166,14 @@ export async function computeOrderTotal(
   const itemizedCents: ComputedOrderTotal['itemizedCents'] = [];
 
   for (const item of items) {
+    const snapshot = trustedSpecialPrices ? (item as OrderItemInput & { specialSnapshot?: { chargedUnitCents: number } }).specialSnapshot : undefined;
+    if (snapshot) {
+      const unitCents = snapshot.chargedUnitCents;
+      const lineCents = unitCents * item.quantity;
+      subtotalCents += lineCents;
+      itemizedCents.push({ productId: item.productId, variantId: item.variantId, unitCents, quantity: item.quantity, lineCents });
+      continue;
+    }
     // Free reward items bypass catalog pricing entirely
     if (item.isFreeReward) {
       const qty = Math.max(1, Math.floor(item.quantity));

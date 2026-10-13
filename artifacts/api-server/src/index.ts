@@ -1,3 +1,4 @@
+import { startSpecialAgreementExpiry } from './lib/specialAgreementExpiry.js';
 import app from "./app.js";
 import { logger } from "./lib/logger.js";
 import { ensureLoyaltySchemaReady } from "./lib/loyaltyIdentity.js";
@@ -133,6 +134,7 @@ app.listen(port, (err) => {
     process.exit(1);
   }
   logger.info({ port }, "Server listening");
+  startSpecialAgreementExpiry();
 });
 
 // Background init — errors are fully contained; the server is already up above

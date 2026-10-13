@@ -16,6 +16,8 @@ import {
 } from 'react-native';
 import { CardField, useStripe, usePlatformPay, PlatformPay, PlatformPayButton } from '@stripe/stripe-react-native';
 import { StableApplePayButton } from '@/components/checkout/StableApplePayButton';
+import { useSpecialCheckout, useSpecialCheckoutPreview } from '@/hooks/useSpecialCheckout';
+import { specialScheduledFor } from '@/lib/specialFulfillment';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCart } from '@/context/CartContext';
 import { api, type ClaimedReward, type SavedAddress } from '@/lib/api';
@@ -118,6 +120,7 @@ export interface CheckoutCombinedStepProps {
   stripeReady: boolean;
   applePaySupported: boolean | null;
   onSuccess: (opts: {
+    priceAgreementId?: string;
     stripePaymentIntentId?: string;
     paymentMethodType: string;
     discountCode?: string;
@@ -138,15 +141,29 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
     apt, setApt, selectedAddressId, setSelectedAddressId,
     contactName, setContactName, contactPhone, setContactPhone,
     contactEmail, setContactEmail, notes, setNotes,
-    subtotalCents, deliveryFeeCents, deliveryEnabled, showMixedDeliveryMessage,
+    subtotalCents: cartSubtotalCents, deliveryFeeCents, deliveryEnabled, showMixedDeliveryMessage,
     selectedStore, storeOpen, sydNow, deliveryDates, pickupDates, validSlots,
     savedAddresses, fillFromAddress,
-    canPayAtPickup, stripeReady, applePaySupported, onSuccess,
+    canPayAtPickup, stripeReady, applePaySupported, onSuccess: placeOrder,
   } = props;
+  const specialContext = {
+    storeId: orderType === 'table' ? nearbyStore?.id : selectedStore?.id,
+    scheduledFor: specialScheduledFor(orderType, pickupMode, selectedDate, selectedTimeMins),
+    deliveryAddress: orderType === 'delivery' ? `${apt.trim() ? `${apt.trim()}/` : ''}${street.trim()}, ${suburb.trim()} ${addrState} ${postcode.trim()}` : undefined,
+    deliveryPostcode: orderType === 'delivery' ? postcode.trim() : undefined,
+    deliveryState: orderType === 'delivery' ? addrState || 'NSW' : undefined,
+  };
+  const paymentApi = useSpecialCheckout(specialContext);
+  const onSuccess: CheckoutCombinedStepProps['onSuccess'] = async opts => {
+    if (!opts.stripePaymentIntentId && orderType !== 'table') {
+      await paymentApi.prepare({ items, orderType, paymentMethod: opts.paymentMethodType === 'pay_at_pickup' ? 'pay_at_pickup' : 'card', discountCode: opts.discountCode, claimedRewardId: opts.claimedRewardId, loyaltyPointsUsed: opts.loyaltyPointsUsed, useFreeCoffeeReward: opts.useFreeCoffeeReward });
+    }
+    await placeOrder({ ...opts, priceAgreementId: paymentApi.agreementId.current });
+  };
 
   // ── Stripe ────────────────────────────────────────────────────────────────
-  const { confirmPayment, createPaymentMethod } = useStripe();
-  const { isPlatformPaySupported, confirmPlatformPayPayment } = usePlatformPay();
+  const { confirmPayment, createPaymentMethod, handleNextAction } = useStripe();
+  const { isPlatformPaySupported, confirmPlatformPayPayment, createPlatformPayPaymentMethod } = usePlatformPay();
   const [internalApplePaySupported, setInternalApplePaySupported] = useState<boolean | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'ios' || !stripeReady) return;
@@ -212,6 +229,7 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
 
   const freeCoffeeRewards = (loyaltyProfileData?.data?.freeCoffeeRewards ?? 0) || (loyaltyProfileData?.data?.freeCoffeesEarned ?? 0);
   const { items: cartItemsWithPrices } = useCart();
+  const hasSpecialPrices = cartItemsWithPrices.some(i => i.special || i.specialSnapshot);
   const isCoffeeItem = (i: { category?: string | null; isCoffee?: boolean }) =>
     i.isCoffee === true || String(i.category ?? '').toLowerCase() === 'coffee';
   const hasCoffeeInCart = cartItemsWithPrices.some(isCoffeeItem);
@@ -313,10 +331,10 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
   const pointsToUseInput = usePoints ? String(pointsToUse) : '';
 
   const {
-    discountCents, deliveryCents, stripeFee, maxUsablePoints,
-    requestedPointsToUse, loyaltyPointsUsed, loyaltyPointsDiscountCents, totalCents, totalLabel,
+    discountCents: estimatedDiscountCents, deliveryCents: estimatedDeliveryCents, stripeFee: estimatedStripeFee, maxUsablePoints,
+    requestedPointsToUse, loyaltyPointsUsed, loyaltyPointsDiscountCents, totalCents: estimatedTotalCents, totalLabel: estimatedTotalLabel,
   } = useMemo(() => computeCheckoutTotals({
-    subtotalCents,
+    subtotalCents: cartSubtotalCents,
     discountAppliedCents: discountApplied?.discountAmountCents ?? 0,
     claimedRewardDiscountCents,
     cheapestCoffeePriceCents,
@@ -325,7 +343,18 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
     method,
     availableLoyaltyPoints,
     pointsToUseInput,
-  }), [discountApplied, claimedRewardDiscountCents, cheapestCoffeePriceCents, orderType, deliveryFeeCents, subtotalCents, method, availableLoyaltyPoints, pointsToUseInput]);
+  }), [discountApplied, claimedRewardDiscountCents, cheapestCoffeePriceCents, orderType, deliveryFeeCents, cartSubtotalCents, method, availableLoyaltyPoints, pointsToUseInput]);
+  const specialPreview = useSpecialCheckoutPreview(specialContext, {
+    items, orderType, paymentMethod: method === 'pay_at_pickup' ? 'pay_at_pickup' : 'card',
+    discountCode: discountApplied?.code, claimedRewardId: selectedClaimedRewardId ?? undefined,
+    loyaltyPointsUsed, useFreeCoffeeReward,
+  }, hasSpecialPrices);
+  const subtotalCents = specialPreview.preview?.subtotalCents ?? cartSubtotalCents;
+  const totalCents = specialPreview.preview?.totalCents ?? estimatedTotalCents;
+  const discountCents = specialPreview.preview?.discountCents ?? estimatedDiscountCents;
+  const deliveryCents = specialPreview.preview?.deliveryFeeCents ?? estimatedDeliveryCents;
+  const stripeFee = specialPreview.preview?.stripeFeeCents ?? estimatedStripeFee;
+  const totalLabel = specialPreview.preview ? `AUD ${(totalCents / 100).toFixed(2)}` : estimatedTotalLabel;
 
   // Clamp points display to max usable
   useEffect(() => {
@@ -350,7 +379,7 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
   // Pre-fetch Apple Pay intent
   useEffect(() => {
     const isIos = Platform.OS === 'ios';
-    if (!isIos || !stripeReady || effectiveApplePaySupported !== true || totalCents === 0) {
+    if (hasSpecialPrices || !isIos || !stripeReady || effectiveApplePaySupported !== true || totalCents === 0) {
       const stale = pendingIntentRef.current;
       if (stale) { pendingIntentRef.current = null; setApplePayClientSecret(null); api.payment.cancelIntent(stale.paymentIntentId).catch(() => {}); }
       return;
@@ -420,6 +449,30 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
   const isIosApplePay      = Platform.OS === 'ios' && effectiveApplePaySupported === true && stripeReady;
   const isAndroidGooglePay = Platform.OS === 'android' && platformPayAvailable === true && stripeReady && method === 'google_pay';
 
+  const processSpecialMethod = async (paymentMethodId: string, paymentMethodType: string, existingIntent?: Awaited<ReturnType<typeof paymentApi.createIntent>>) => {
+    const intent = existingIntent ?? await paymentApi.createIntent({
+      items: items as any[], orderType, paymentMethodId,
+      discountCode: discountApplied?.code, claimedRewardId: selectedClaimedRewardId ?? undefined,
+      loyaltyPointsUsed: loyaltyPointsUsed || undefined, savePaymentMethod: paymentMethodType === 'credit_card' && saveCardForNextTime,
+      useFreeCoffeeReward: useFreeCoffeeReward || undefined,
+    });
+    if (!intent.paymentAlreadySucceeded && intent.amountCents > 0 && intent.paymentIntentId) {
+      let confirmed = await api.payment.confirmIntent(intent.paymentIntentId, paymentMethodId);
+      if (confirmed.requiresAction && confirmed.clientSecret) {
+        const { error } = await handleNextAction(confirmed.clientSecret);
+        if (error) throw new Error(error.message);
+        confirmed = await api.payment.confirmIntent(intent.paymentIntentId);
+      }
+      if (!confirmed.success) throw new Error('Payment was not completed. Review the total and try again.');
+    }
+    await onSuccess({
+      stripePaymentIntentId: intent.paymentIntentId ?? undefined, paymentMethodType,
+      discountCode: discountApplied?.code, discountCodeId: discountApplied?.id,
+      discountAmountCents: discountApplied?.discountAmountCents, claimedRewardId: selectedClaimedRewardId ?? undefined,
+      loyaltyPointsUsed: loyaltyPointsUsed || undefined, useFreeCoffeeReward: useFreeCoffeeReward || undefined,
+    });
+  };
+
   const handleApplePay = async () => {
     if (applePayInFlightRef.current) return;
     setCancelMessage(null);
@@ -432,16 +485,38 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
     applePayInFlightRef.current = true;
     let usedIntentId: string | null = null;
     try {
+      if (hasSpecialPrices) {
+        const approved = await paymentApi.prepare({
+          items, orderType, paymentMethod: 'card', discountCode: discountApplied?.code,
+          claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed, useFreeCoffeeReward,
+        });
+        const token = await createPlatformPayPaymentMethod({
+          applePay: { cartItems: buildApplePayCartItems({ subtotalCents, deliveryCents, discountCents, totalCents: approved.agreedTotalCents }), merchantCountryCode: 'AU', currencyCode: 'AUD' },
+          googlePay: { testEnv: false, merchantName: 'Butterfield Cookies', merchantCountryCode: 'AU', currencyCode: 'AUD', amount: approved.agreedTotalCents },
+        } as any);
+        if (token.error || !token.paymentMethod?.id) throw new Error(token.error?.message ?? 'Wallet payment was cancelled.');
+        await processSpecialMethod(token.paymentMethod.id, method === 'google_pay' ? 'google_pay' : 'apple_pay');
+        return;
+      }
       const cached = pendingIntentRef.current;
       let intent: any;
       if (cached && cached.amountCents === totalCents) {
         pendingIntentRef.current = null; intent = cached;
       } else {
         if (cached) { pendingIntentRef.current = null; api.payment.cancelIntent(cached.paymentIntentId).catch(() => {}); }
-        intent = await api.payment.createIntent({ items: items as any[], orderType, discountCode: discountApplied?.code, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, savePaymentMethod: false, useFreeCoffeeReward: useFreeCoffeeReward || undefined });
+        intent = await paymentApi.createIntent({ items: items as any[], orderType, discountCode: discountApplied?.code, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, savePaymentMethod: false, useFreeCoffeeReward: useFreeCoffeeReward || undefined });
       }
       if (intent.amountCents === 0 || intent.paymentRequired === false) {
         await onSuccess({ paymentMethodType: 'free_reward', ...applePayParamsRef.current }); return;
+      }
+      if (intent.requiresServerConfirmation) {
+        const token = await createPlatformPayPaymentMethod({
+          applePay: { cartItems: buildApplePayCartItems({ subtotalCents, deliveryCents, discountCents, totalCents: intent.amountCents }), merchantCountryCode: 'AU', currencyCode: 'AUD' },
+          googlePay: { testEnv: false, merchantName: 'Butterfield Cookies', merchantCountryCode: 'AU', currencyCode: 'AUD', amount: intent.amountCents },
+        } as any);
+        if (token.error || !token.paymentMethod?.id) throw new Error(token.error?.message ?? 'Wallet payment cancelled.');
+        await processSpecialMethod(token.paymentMethod.id, method === 'google_pay' ? 'google_pay' : 'apple_pay', intent);
+        return;
       }
       usedIntentId = intent.paymentIntentId ?? null;
       const { error: ppError } = await confirmPlatformPayPayment(intent.clientSecret!, {
@@ -501,7 +576,18 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
         await onSuccess({ paymentMethodType: 'pay_at_pickup', discountCode: discountApplied?.code, discountCodeId: discountApplied?.id, discountAmountCents: discountApplied?.discountAmountCents, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, useFreeCoffeeReward: useFreeCoffeeReward || undefined }); return;
       }
       if (!stripeReady) { Alert.alert('Payment unavailable', 'Card payments are not available right now. Choose another method.'); return; }
-      const intent = await api.payment.createIntent({ items: items as any[], orderType, discountCode: discountApplied?.code, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, savePaymentMethod: saveCardForNextTime, useFreeCoffeeReward: useFreeCoffeeReward || undefined });
+      if (hasSpecialPrices) {
+        if (method === 'google_pay' || method === 'apple_pay') { await handleApplePay(); return; }
+        let specialMethodId = selectedSavedPaymentMethodId;
+        if (!specialMethodId) {
+          const token = await createPaymentMethod({ paymentMethodType: 'Card' });
+          if (token.error || !token.paymentMethod?.id) throw new Error(token.error?.message ?? 'Could not read card details.');
+          specialMethodId = token.paymentMethod.id;
+        }
+        await processSpecialMethod(specialMethodId, 'credit_card');
+        return;
+      }
+      const intent = await paymentApi.createIntent({ items: items as any[], orderType, discountCode: discountApplied?.code, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, savePaymentMethod: saveCardForNextTime, useFreeCoffeeReward: useFreeCoffeeReward || undefined });
       if (intent.amountCents === 0 || intent.paymentRequired === false) {
         await onSuccess({ paymentMethodType: 'free_reward', discountCode: discountApplied?.code, discountCodeId: discountApplied?.id, discountAmountCents: discountApplied?.discountAmountCents, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, useFreeCoffeeReward: useFreeCoffeeReward || undefined }); return;
       }
@@ -511,6 +597,7 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
         if (pmError || !paymentMethod) { Alert.alert('Card error', pmError?.message ?? 'Could not read card details. Please try again.'); return; }
         pmId = paymentMethod.id;
       }
+      if (intent.requiresServerConfirmation) { await processSpecialMethod(pmId, 'credit_card', intent); return; }
       const { error: confirmError } = await confirmPayment(intent.clientSecret!, { paymentMethodType: 'Card', paymentMethodData: { paymentMethodId: pmId } } as any);
       if (confirmError) { Alert.alert('Payment failed', confirmError.message ?? 'Please try again.'); return; }
       await onSuccess({ stripePaymentIntentId: intent.paymentIntentId ?? undefined, paymentMethodType: 'credit_card', discountCode: discountApplied?.code, discountCodeId: discountApplied?.id, discountAmountCents: discountApplied?.discountAmountCents, claimedRewardId: selectedClaimedRewardId ?? undefined, loyaltyPointsUsed: loyaltyPointsUsed || undefined, useFreeCoffeeReward: useFreeCoffeeReward || undefined });
@@ -519,7 +606,7 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
 
   // ── Computed for display ───────────────────────────────────────────────────
   const addressDisplay = street ? `${apt ? apt + '/' : ''}${street}, ${suburb} NSW ${postcode}`.trim() : '';
-  const totalSaved     = loyaltyPointsDiscountCents + claimedRewardDiscountCents + (discountApplied?.discountAmountCents ?? 0) + cheapestCoffeePriceCents;
+  const totalSaved     = specialPreview.preview ? specialPreview.preview.discountCents : loyaltyPointsDiscountCents + claimedRewardDiscountCents + (discountApplied?.discountAmountCents ?? 0) + cheapestCoffeePriceCents;
 
   // ── Delivery UI helpers ────────────────────────────────────────────────────
   const pickupDateChips = useMemo(() => pickupDates.slice(0, 7).map((d, i) => ({
@@ -1127,8 +1214,9 @@ export function CheckoutCombinedStep(props: CheckoutCombinedStepProps) {
 
       {/* ── CTA ──────────────────────────────────────────────────────────── */}
       <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40, gap: 10 }}>
+        {hasSpecialPrices && <Text>{specialPreview.error ?? (specialPreview.pending ? 'Checking special prices…' : 'Customer app special total checked online. Existing fees and selected extras are included above.')}</Text>}
         {isIosApplePay && method === 'apple_pay' ? (
-          applePayClientSecret ? (
+          applePayClientSecret && !hasSpecialPrices ? (
             <StableApplePayButton
               clientSecret={applePayClientSecret}
               totalAmount={totalCents / 100}

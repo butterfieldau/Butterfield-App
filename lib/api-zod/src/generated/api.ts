@@ -7,6 +7,173 @@
  */
 import * as zod from "zod";
 
+export const GetAppSpecialsResponse = zod.object({
+  enabled: zod.boolean(),
+  data: zod.array(
+    zod.object({
+      id: zod.string().optional(),
+      version: zod.number().optional(),
+      status: zod.string().optional(),
+      name: zod.string(),
+      kind: zod.enum(["markdown", "combination"]),
+      priceCents: zod.number(),
+      startsAt: zod.string(),
+      endsAt: zod.string(),
+      state: zod.enum(["draft", "published", "paused"]),
+      slots: zod.array(
+        zod.object({
+          id: zod.string(),
+          name: zod.string(),
+          selections: zod.array(
+            zod.object({
+              productId: zod.string(),
+              variantId: zod.string().nullable(),
+              includedOptionIds: zod.array(zod.string()),
+              extraOptionIds: zod.array(zod.string()),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const QuoteAppSpecialsBody = zod.object({
+  items: zod.array(zod.record(zod.string(), zod.unknown())),
+  storeId: zod.string(),
+  orderType: zod.string(),
+  paymentMethod: zod.string(),
+});
+
+export const QuoteAppSpecialsResponse = zod.object({
+  agreementId: zod.string().nullish(),
+  expiresAt: zod.string().nullish(),
+  totalCents: zod.number(),
+  subtotalCents: zod.number(),
+  items: zod.array(zod.record(zod.string(), zod.unknown())),
+});
+
+export const GetDirectorAppSpecialsResponse = zod.object({
+  enabled: zod.boolean(),
+  data: zod.array(
+    zod.object({
+      id: zod.string().optional(),
+      version: zod.number().optional(),
+      status: zod.string().optional(),
+      name: zod.string(),
+      kind: zod.enum(["markdown", "combination"]),
+      priceCents: zod.number(),
+      startsAt: zod.string(),
+      endsAt: zod.string(),
+      state: zod.enum(["draft", "published", "paused"]),
+      slots: zod.array(
+        zod.object({
+          id: zod.string(),
+          name: zod.string(),
+          selections: zod.array(
+            zod.object({
+              productId: zod.string(),
+              variantId: zod.string().nullable(),
+              includedOptionIds: zod.array(zod.string()),
+              extraOptionIds: zod.array(zod.string()),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const CreateAppSpecialBody = zod.object({
+  id: zod.string().optional(),
+  version: zod.number().optional(),
+  status: zod.string().optional(),
+  name: zod.string(),
+  kind: zod.enum(["markdown", "combination"]),
+  priceCents: zod.number(),
+  startsAt: zod.string(),
+  endsAt: zod.string(),
+  state: zod.enum(["draft", "published", "paused"]),
+  slots: zod.array(
+    zod.object({
+      id: zod.string(),
+      name: zod.string(),
+      selections: zod.array(
+        zod.object({
+          productId: zod.string(),
+          variantId: zod.string().nullable(),
+          includedOptionIds: zod.array(zod.string()),
+          extraOptionIds: zod.array(zod.string()),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const UpdateAppSpecialParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const UpdateAppSpecialBody = zod.object({
+  id: zod.string().optional(),
+  version: zod.number().optional(),
+  status: zod.string().optional(),
+  name: zod.string(),
+  kind: zod.enum(["markdown", "combination"]),
+  priceCents: zod.number(),
+  startsAt: zod.string(),
+  endsAt: zod.string(),
+  state: zod.enum(["draft", "published", "paused"]),
+  slots: zod.array(
+    zod.object({
+      id: zod.string(),
+      name: zod.string(),
+      selections: zod.array(
+        zod.object({
+          productId: zod.string(),
+          variantId: zod.string().nullable(),
+          includedOptionIds: zod.array(zod.string()),
+          extraOptionIds: zod.array(zod.string()),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const UpdateAppSpecialResponse = zod.object({
+  id: zod.string().optional(),
+  version: zod.number().optional(),
+  status: zod.string().optional(),
+  name: zod.string(),
+  kind: zod.enum(["markdown", "combination"]),
+  priceCents: zod.number(),
+  startsAt: zod.string(),
+  endsAt: zod.string(),
+  state: zod.enum(["draft", "published", "paused"]),
+  slots: zod.array(
+    zod.object({
+      id: zod.string(),
+      name: zod.string(),
+      selections: zod.array(
+        zod.object({
+          productId: zod.string(),
+          variantId: zod.string().nullable(),
+          includedOptionIds: zod.array(zod.string()),
+          extraOptionIds: zod.array(zod.string()),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const SetAppSpecialsEnablementBody = zod.object({
+  enabled: zod.boolean(),
+});
+
+export const SetAppSpecialsEnablementResponse = zod.object({
+  enabled: zod.boolean(),
+});
+
 /**
  * Returns server health status
  * @summary Health check

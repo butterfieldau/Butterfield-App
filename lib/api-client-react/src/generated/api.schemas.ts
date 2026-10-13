@@ -5,6 +5,86 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type AppSpecialKind =
+  (typeof AppSpecialKind)[keyof typeof AppSpecialKind];
+
+export const AppSpecialKind = {
+  markdown: "markdown",
+  combination: "combination",
+} as const;
+
+export type AppSpecialState =
+  (typeof AppSpecialState)[keyof typeof AppSpecialState];
+
+export const AppSpecialState = {
+  draft: "draft",
+  published: "published",
+  paused: "paused",
+} as const;
+
+export type AppSpecialSlotsItemSelectionsItem = {
+  productId: string;
+  /** @nullable */
+  variantId: string | null;
+  includedOptionIds: string[];
+  extraOptionIds: string[];
+};
+
+export type AppSpecialSlotsItem = {
+  id: string;
+  name: string;
+  selections: AppSpecialSlotsItemSelectionsItem[];
+};
+
+export interface AppSpecial {
+  id?: string;
+  version?: number;
+  status?: string;
+  name: string;
+  kind: AppSpecialKind;
+  priceCents: number;
+  startsAt: string;
+  endsAt: string;
+  state: AppSpecialState;
+  slots: AppSpecialSlotsItem[];
+}
+
+export interface SpecialList {
+  enabled: boolean;
+  data: AppSpecial[];
+}
+
 export interface HealthStatus {
   status: string;
 }
+
+export type QuoteAppSpecialsBodyItemsItem = { [key: string]: unknown };
+
+export type QuoteAppSpecialsBody = {
+  items: QuoteAppSpecialsBodyItemsItem[];
+  storeId: string;
+  orderType: string;
+  paymentMethod: string;
+  [key: string]: unknown;
+};
+
+export type QuoteAppSpecials200ItemsItem = { [key: string]: unknown };
+
+export type QuoteAppSpecials200 = {
+  /** @nullable */
+  agreementId?: string | null;
+  /** @nullable */
+  expiresAt?: string | null;
+  totalCents: number;
+  subtotalCents: number;
+  items: QuoteAppSpecials200ItemsItem[];
+  [key: string]: unknown;
+};
+
+export type SetAppSpecialsEnablementBody = {
+  enabled: boolean;
+};
+
+export type SetAppSpecialsEnablement200 = {
+  enabled: boolean;
+};

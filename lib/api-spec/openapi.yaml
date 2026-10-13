@@ -11,6 +11,120 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /specials:
+    get:
+      operationId: getAppSpecials
+      responses:
+        "200":
+          description: Live customer-only offers, empty when disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpecialList"
+  /specials/quote:
+    post:
+      operationId: quoteAppSpecials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [items, storeId, orderType, paymentMethod]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                storeId: { type: string }
+                orderType: { type: string }
+                paymentMethod: { type: string }
+      responses:
+        "200":
+          description: Authoritative quote and optional ten-minute agreement
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                required: [totalCents, subtotalCents, items]
+                properties:
+                  agreementId: { type: [string, "null"] }
+                  expiresAt: { type: [string, "null"] }
+                  totalCents: { type: integer }
+                  subtotalCents: { type: integer }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /director/app-specials:
+    get:
+      operationId: getDirectorAppSpecials
+      responses:
+        "200":
+          description: Director offer list and server enablement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpecialList"
+    post:
+      operationId: createAppSpecial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppSpecial"
+      responses:
+        "201":
+          description: Created offer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppSpecial"
+  /director/app-specials/{id}:
+    put:
+      operationId: updateAppSpecial
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppSpecial"
+      responses:
+        "200":
+          description: Updated version, including publish or immediate pause
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppSpecial"
+  /director/app-specials/enablement:
+    post:
+      operationId: setAppSpecialsEnablement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: New purchase enablement; existing agreements remain honored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +140,50 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    SpecialList:
+      type: object
+      required: [data, enabled]
+      properties:
+        enabled: { type: boolean }
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppSpecial"
+    AppSpecial:
+      type: object
+      required: [name, kind, priceCents, startsAt, endsAt, state, slots]
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        status: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [markdown, combination] }
+        priceCents: { type: integer }
+        startsAt: { type: string }
+        endsAt: { type: string }
+        state: { type: string, enum: [draft, published, paused] }
+        slots:
+          type: array
+          items:
+            type: object
+            required: [id, name, selections]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              selections:
+                type: array
+                items:
+                  type: object
+                  required: [productId, variantId, includedOptionIds, extraOptionIds]
+                  properties:
+                    productId: { type: string }
+                    variantId: { type: [string, "null"] }
+                    includedOptionIds:
+                      type: array
+                      items: { type: string }
+                    extraOptionIds:
+                      type: array
+                      items: { type: string }
     HealthStatus:
       type: object
       properties:

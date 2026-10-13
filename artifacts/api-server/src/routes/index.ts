@@ -32,12 +32,15 @@ import linklyNotificationsRouter from "./linkly-notifications.js";
 import vaultRouter from "./vault.js";
 import { wholesaleTermsRouter, directorWholesaleSecurityRouter } from "./wholesale-terms.js";
 import tableRouter from "./table.js";
+import { customerSpecialsRouter, directorSpecialsRouter } from "./app-specials.js";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use("/auth", authRouter);
 router.use("/products", productsRouter);
+router.use("/specials", customerSpecialsRouter);
+router.use("/director", directorSpecialsRouter);
 router.use("/orders", ordersRouter);
 router.use("/loyalty", loyaltyRouter);
 router.use("/staff", staffRouter);

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db, usersTable } from '@workspace/db';
 import { eq } from 'drizzle-orm';
 import { requireAuth } from '../middlewares/auth.js';
-import { prepareRetailCheckout } from '../lib/retailCheckout.js';
+import { resolveAppCheckout, bindAgreementPayment, loadAgreement, agreementValid } from '../lib/appPriceAgreement.js';
 
 const router = Router();
 
@@ -183,18 +183,7 @@ router.post('/payment-intent', async (req, res) => {
       claimedRewardDiscountCents: rewardDiscountCents,
       totalDiscountCents,
       computed,
-    } = await prepareRetailCheckout({
-      userId: req.user!.id,
-      userRole: req.user!.role,
-      rawItems,
-      orderType,
-      paymentMethod: 'card',
-      discountCode,
-      claimedRewardId,
-      loyaltyPointsUsed,
-      markClaimAppliedToCart: true,
-      useFreeCoffeeReward: useFreeCoffeeReward === true,
-    }));
+    } = (await resolveAppCheckout(req.user!, { ...req.body, paymentMethod: 'card' }, 'payment')).prepared);
   } catch (err: any) {
     return res.status(400).json({ error: err.message ?? 'Could not validate discount code' });
   }
@@ -222,12 +211,15 @@ router.post('/payment-intent', async (req, res) => {
       amount: computed.totalCents,
       currency: 'aud',
       customer: customerId,
-      automatic_payment_methods: {
+      confirmation_method: req.body.priceAgreementId ? 'manual' : undefined,
+      payment_method_types: req.body.priceAgreementId ? ['card'] : undefined,
+      automatic_payment_methods: req.body.priceAgreementId ? undefined : {
         enabled: true,
         allow_redirects: 'never',
       },
       setup_future_usage: savePaymentMethod ? 'off_session' : undefined,
       metadata: {
+        priceAgreementId: req.body.priceAgreementId ?? '',
         userId: req.user!.id,
         computedAmountCents: String(computed.totalCents),
         discountCode: validatedDiscountCode ?? '',
@@ -236,7 +228,8 @@ router.post('/payment-intent', async (req, res) => {
         claimedRewardId: claimedRewardId ?? '',
         rewardDiscountCents: String(rewardDiscountCents),
       },
-    });
+    }, req.body.priceAgreementId ? { idempotencyKey: `app-special:${req.body.priceAgreementId}` } : undefined);
+    if (req.body.priceAgreementId) await bindAgreementPayment(req.body.priceAgreementId, intent.id);
     const ephemeralKey = await stripe.ephemeralKeys.create(
       { customer: customerId },
       { apiVersion: '2026-04-22.dahlia' },
@@ -248,6 +241,7 @@ router.post('/payment-intent', async (req, res) => {
       customerEphemeralKeySecret: ephemeralKey.secret,
       amountCents: computed.totalCents,
       discountAmountCents: totalDiscountCents,
+      requiresServerConfirmation: !!req.body.priceAgreementId,
     });
   } catch (err: any) {
     req.log.error({ err }, 'Payment intent creation failed');
@@ -282,18 +276,7 @@ router.post('/confirm-saved-method', async (req, res) => {
       claimedRewardDiscountCents: rewardDiscountCents,
       totalDiscountCents,
       computed,
-    } = await prepareRetailCheckout({
-      userId: req.user!.id,
-      userRole: req.user!.role,
-      rawItems,
-      orderType,
-      paymentMethod: 'card',
-      discountCode,
-      claimedRewardId,
-      loyaltyPointsUsed,
-      markClaimAppliedToCart: true,
-      useFreeCoffeeReward: useFreeCoffeeReward === true,
-    }));
+    } = (await resolveAppCheckout(req.user!, { ...req.body, paymentMethod: 'card' }, 'payment')).prepared);
   } catch (err: any) {
     return res.status(400).json({ error: err.message ?? 'Could not validate checkout' });
   }
@@ -312,6 +295,8 @@ router.post('/confirm-saved-method', async (req, res) => {
     const customerId = await getOrCreateStripeCustomer(req.user!.id, req.user!.email, req.user!.name);
     const { getUncachableStripeClient } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
+    const savedMethod = await stripe.paymentMethods.retrieve(paymentMethodId);
+    if (savedMethod.customer !== customerId) return res.status(403).json({ error: 'Saved payment method does not belong to this customer.' });
     const intent = await stripe.paymentIntents.create({
       amount: computed.totalCents,
       currency: 'aud',
@@ -321,6 +306,7 @@ router.post('/confirm-saved-method', async (req, res) => {
       confirmation_method: 'manual',
       confirm: true,
       metadata: {
+        priceAgreementId: req.body.priceAgreementId ?? '',
         userId: req.user!.id,
         computedAmountCents: String(computed.totalCents),
         discountCode: validatedDiscountCode ?? '',
@@ -329,7 +315,8 @@ router.post('/confirm-saved-method', async (req, res) => {
         claimedRewardId: claimedRewardId ?? '',
         rewardDiscountCents: String(rewardDiscountCents),
       },
-    });
+    }, req.body.priceAgreementId ? { idempotencyKey: `app-special:${req.body.priceAgreementId}` } : undefined);
+    if (req.body.priceAgreementId) await bindAgreementPayment(req.body.priceAgreementId, intent.id);
 
     return res.json({
       paymentIntentId: intent.id,
@@ -346,7 +333,7 @@ router.post('/confirm-saved-method', async (req, res) => {
 });
 
 router.post('/confirm-intent', async (req, res) => {
-  const { paymentIntentId } = req.body ?? {};
+    const { paymentIntentId, paymentMethodId } = req.body ?? {};
   if (!paymentIntentId) {
     return res.status(400).json({ error: 'paymentIntentId is required.' });
   }
@@ -354,7 +341,19 @@ router.post('/confirm-intent', async (req, res) => {
   try {
     const { getUncachableStripeClient } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
-    const intent = await stripe.paymentIntents.confirm(paymentIntentId);
+    const pending = await stripe.paymentIntents.retrieve(paymentIntentId);
+    if (pending.metadata.userId !== req.user!.id) return res.status(403).json({ error: 'Payment does not belong to this customer.' });
+    if (pending.metadata.priceAgreementId) {
+      const agreement = await loadAgreement(pending.metadata.priceAgreementId, req.user!.id);
+      if (!agreementValid(agreement.expiresAt) && pending.status !== 'succeeded') return res.status(400).json({ error: 'Price agreement expired. Review a new total.' });
+      const snapshot = agreement.snapshot as { context: { paymentMethodId?: string | null } };
+      if (paymentMethodId && snapshot.context.paymentMethodId && snapshot.context.paymentMethodId !== paymentMethodId) return res.status(400).json({ error: 'Payment method does not match the price agreement.' });
+      if (paymentMethodId) {
+        const method = await stripe.paymentMethods.retrieve(paymentMethodId);
+        if (method.customer && method.customer !== pending.customer) return res.status(403).json({ error: 'Payment method belongs to another customer.' });
+      }
+    }
+    const intent = pending.status === 'succeeded' ? pending : await stripe.paymentIntents.confirm(paymentIntentId, paymentMethodId ? { payment_method: paymentMethodId } : undefined);
     return res.json({
       success: intent.status === 'succeeded',
       requiresAction: intent.status === 'requires_action',
@@ -376,6 +375,8 @@ router.post('/cancel-intent', async (req, res) => {
   try {
     const { getUncachableStripeClient } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
+    const pending = await stripe.paymentIntents.retrieve(paymentIntentId);
+    if (pending.metadata.userId !== req.user!.id) return res.status(403).json({ error: 'Payment does not belong to this customer.' });
     const intent = await stripe.paymentIntents.cancel(paymentIntentId);
     return res.json({ cancelled: intent.status === 'canceled', paymentIntentId: intent.id });
   } catch (err: any) {

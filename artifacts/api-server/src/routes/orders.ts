@@ -1,3 +1,4 @@
+import { assertSpecialResources } from '../lib/specialResources.js';
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import { db, ordersTable, customerProfilesTable, storeSettingsTable, discountCodesTable, discountCodeUsagesTable, claimedRewardsTable, storesTable, usersTable, staffProfilesTable } from '@workspace/db';
@@ -8,14 +9,15 @@ import { sendEmail, buildOrderConfirmationEmail, buildOrderReceiptEmail } from '
 import { applyCoffeeStamps, calculateLoyaltyPointsForEligibleSpend, ensureLoyaltySchemaReady, getOrCreateCustomerLoyaltyProfile, recordLoyaltyPoints, recordOrderPointChange, reverseCoffeeStamps } from '../lib/loyaltyIdentity.js';
 import { countCoffeeItemsFromOrderItems, getOutstandingCoffeeStampsForOrder, hasAwardedCoffeeStampsForOrder } from '../lib/orderLoyaltyUtils.js';
 import { refreshCustomerAnnualLoyaltyTier } from '../lib/loyaltyTierSettings.js';
-import { prepareRetailCheckout } from '../lib/retailCheckout.js';
+import { resolveAppCheckout } from '../lib/appPriceAgreement.js';
+import { appPriceAgreementsTable } from '@workspace/db';
 import { ensureStoreConfigSchemaReady } from '../lib/ensureStoreConfigSchemaReady.js';
 import { refundOrderStripePayment, refundStripePaymentIntentAmount } from '../lib/stripeRefunds.js';
 import { notifyRole } from '../lib/notificationService.js';
 import { generateOrderNumber } from '../lib/orderNumber.js';
 import { getAllowedNextStatuses, getStatusMessage } from '../lib/orderStatusTransitions.js';
 import { buildConfirmationSavings } from '../lib/orderConfirmationSavings.js';
-import { getSydneyNow } from '../lib/sydneyTime.js';
+import { getSydneyNow, sydneyDateParts } from '../lib/sydneyTime.js';
 
 const router = Router();
 
@@ -125,11 +127,19 @@ router.post('/', async (req, res) => {
   let claimedRewardDiscountCents = 0;
   let freeCoffeeDiscountCents = 0;
   let birthdayCookieDiscountCents = 0;
+  let priceAgreement: typeof appPriceAgreementsTable.$inferSelect | undefined;
   try {
     // Table orders are priced identically to pickup (no delivery fee).
     // We pass the resolved checkout type ('pickup') separately from the DB order type ('table')
     // so prepareRetailCheckout applies the right fee logic without overwriting resolvedOrderType.
     const checkoutOrderType = resolvedOrderType === 'table' ? 'pickup' : resolvedOrderType;
+    const resolved = await resolveAppCheckout(req.user!, { ...req.body, orderType: resolvedOrderType }, 'order');
+    priceAgreement = resolved.agreement;
+    if (priceAgreement?.orderId) {
+      const [accepted] = await db.select().from(ordersTable).where(eq(ordersTable.id, priceAgreement.orderId));
+      if (accepted?.userId === req.user!.id) return res.json({ data: accepted });
+      throw new Error('Price agreement has already been accepted.');
+    }
     ({
       items,
       resolvedPaymentMethod,
@@ -145,18 +155,7 @@ router.post('/', async (req, res) => {
       claimedRewardDiscountCents,
       freeCoffeeDiscountCents,
       birthdayCookieDiscountCents,
-    } = await prepareRetailCheckout({
-      userId: req.user!.id,
-      userRole: req.user!.role,
-      rawItems,
-      orderType: checkoutOrderType,
-      paymentMethod,
-      discountCode,
-      claimedRewardId,
-      loyaltyPointsUsed,
-      markClaimAppliedToCart: false,
-      useFreeCoffeeReward: useFreeCoffeeReward === true,
-    }));
+    } = resolved.prepared);
     // Qualifying spend is the gross catalog subtotal, excluding delivery and
     // payment fees. Reward-funded free items remain qualifying purchases.
     tierEligibleSpendCents = Math.max(
@@ -180,6 +179,7 @@ router.post('/', async (req, res) => {
       lineCents: priced.lineCents,
       unitPriceCents: priced.unitCents,
       totalPriceCents: priced.lineCents,
+      totalCents: priced.lineCents,
     };
   });
 
@@ -244,10 +244,10 @@ router.post('/', async (req, res) => {
     if (!selectedStore) {
       return res.status(400).json({ error: 'Selected store could not be found.' });
     }
-    if (resolvedOrderType === 'pickup' && !selectedStore.pickupAvailable) {
+    if (!priceAgreement?.paymentIntentId && resolvedOrderType === 'pickup' && !selectedStore.pickupAvailable) {
       return res.status(400).json({ error: 'This store is not currently accepting pickup orders.' });
     }
-    if (resolvedOrderType === 'pickup' && selectedStore.status !== 'open') {
+    if (!priceAgreement?.paymentIntentId && resolvedOrderType === 'pickup' && selectedStore.status !== 'open') {
       return res.status(400).json({ error: 'This store is not currently open for pickup orders.' });
     }
   }
@@ -256,9 +256,10 @@ router.post('/', async (req, res) => {
   const settingsRows = await db.select().from(storeSettingsTable);
   const settings = Object.fromEntries(settingsRows.map(r => [r.key, r.value]));
   const cutoffTime = selectedStore?.orderCutoffTime ?? settings['order_cutoff_time'] ?? '';
-  if (cutoffTime) {
+  if (cutoffTime && !priceAgreement?.paymentIntentId) {
     const syd  = getSydneyNow();
-    const mins = syd.getHours() * 60 + syd.getMinutes();
+    const currentParts = priceAgreement ? sydneyDateParts() : null;
+    const mins = currentParts ? currentParts.hour * 60 + currentParts.minute : syd.getHours() * 60 + syd.getMinutes();
     const [ch, cm] = cutoffTime.split(':').map(Number);
     if (!isNaN(ch) && !isNaN(cm) && mins >= ch * 60 + cm) {
       const h12 = ch > 12 ? ch - 12 : ch === 0 ? 12 : ch;
@@ -284,6 +285,10 @@ router.post('/', async (req, res) => {
       .select({ id: ordersTable.id })
       .from(ordersTable)
       .where(eq(ordersTable.stripePaymentIntentId, stripePaymentIntentId as string));
+    if (existingOrder && priceAgreement) {
+      const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, existingOrder.id));
+      if (existing?.userId === req.user!.id) return res.json({ data: existing });
+    }
     if (existingOrder) {
       return res.status(409).json({ error: 'Payment intent has already been used' });
     }
@@ -334,6 +339,14 @@ router.post('/', async (req, res) => {
 
   try {
     await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'app-resources:' + req.user!.id}, 0))`);
+      await assertSpecialResources(req.user!.id, { claimedLoyaltyPoints, freeCoffeeRewardUsed, claimedRewardData }, priceAgreement?.id, tx);
+      if (priceAgreement) {
+        const locked = await tx.execute(sql`SELECT order_id FROM app_price_agreements WHERE id=${priceAgreement.id} FOR UPDATE`);
+        if ((locked.rows[0] as { order_id?: string })?.order_id) throw new Error('Price agreement already accepted.');
+        if (!stripePaymentIntentId && priceAgreement.expiresAt.getTime() <= Date.now()) throw new Error('Price agreement expired before acceptance. Review a new quote.');
+        await tx.update(appPriceAgreementsTable).set({ orderId, paymentIntentId: stripePaymentIntentId ?? null }).where(eq(appPriceAgreementsTable.id, priceAgreement.id));
+      }
       const [inserted] = await tx.insert(ordersTable).values({
         id: orderId,
         orderNumber,
@@ -348,7 +361,7 @@ router.post('/', async (req, res) => {
         stripePaymentStatus,
         items,
         loyaltyPointsEarned: isPaid ? pointsEarned : 0,
-        loyaltyPointsUsed: isPaid ? claimedLoyaltyPoints : 0,
+        loyaltyPointsUsed: isPaid || priceAgreement ? claimedLoyaltyPoints : 0,
         discountCents: authorativeDiscountCents,
         tierEligibleSpendCents,
         discountCode: validatedDiscountCode,
@@ -367,6 +380,14 @@ router.post('/', async (req, res) => {
           userId: req.user!.id, orderId, pointsDelta: pointsEarned,
           description: `Order #${orderId.slice(0, 8)} — fixed rewards earning`,
         });
+        await recordOrderPointChange(tx, {
+          userId: req.user!.id, orderId, pointsDelta: -claimedLoyaltyPoints,
+          description: `Order #${orderId.slice(0, 8)} — points redeemed`,
+        });
+      }
+      if (!isPaid && priceAgreement && claimedLoyaltyPoints > 0) {
+        // Wallet funding is spent when the accepted pickup balance locks.
+        // Earning remains deferred until payment under the existing policy.
         await recordOrderPointChange(tx, {
           userId: req.user!.id, orderId, pointsDelta: -claimedLoyaltyPoints,
           description: `Order #${orderId.slice(0, 8)} — points redeemed`,
@@ -406,6 +427,9 @@ router.post('/', async (req, res) => {
       }
     });
   } catch (err: any) {
+    if (typeof err?.message === 'string' && (err.message.includes('reserved by another checkout') || err.message.startsWith('Price agreement'))) {
+      return res.status(409).json({ error: err.message });
+    }
     if (err?.code === '23505' && err?.constraint_name?.includes('stripe_payment_intent_id')) {
       return res.status(409).json({ error: 'Payment intent has already been used' });
     }
@@ -784,7 +808,7 @@ router.post(
   '/:id/approve-modification',
   requireAuth,
   async (req, res) => {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const userId = (req as any).user?.id as string;
 
     const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
@@ -803,7 +827,8 @@ router.post(
     if (!modifiedItems) return res.status(400).json({ error: 'No modified items found.' });
 
     // Calculate new total from the server-stored re-priced items
-    const newTotalCents = Array.isArray(modifiedItems)
+    const hadSpecials = Array.isArray(order.originalItems ?? order.items) && ((order.originalItems ?? order.items) as any[]).some(i => i.specialSnapshot);
+    const newTotalCents = hadSpecials ? Math.max(0, order.totalCents + (order.modificationTotalDeltaCents ?? 0)) : Array.isArray(modifiedItems)
       ? (modifiedItems as any[]).reduce((sum: number, i: any) => sum + (Number(i.lineCents ?? i.totalPriceCents ?? 0)), 0)
       : order.totalCents;
     // Approved changes replace the basket used for annual tier qualification.
@@ -819,14 +844,16 @@ router.post(
     const deltaCents: number = order.modificationTotalDeltaCents ?? 0;
 
     // Issue partial Stripe refund if the new total is lower
-    if (deltaCents < 0 && order.stripePaymentStatus === 'succeeded' && order.stripePaymentIntentId) {
+    if (deltaCents < 0 && ['succeeded', 'paid'].includes(order.stripePaymentStatus ?? '') && order.stripePaymentIntentId) {
       try {
         await refundStripePaymentIntentAmount({
-          stripePaymentIntentId: order.stripePaymentIntentId,
+          paymentIntentId: order.stripePaymentIntentId,
           amountCents: Math.abs(deltaCents),
+          idempotencyKey: `modification:${order.id}:${order.modificationExpiresAt?.toISOString()}`,
         });
       } catch (err: any) {
         req.log.warn({ err, orderId: id }, 'Partial Stripe refund failed on modification approval');
+        if (hadSpecials) return res.status(502).json({ error: 'Refund could not be completed. Your original order and price are unchanged; please retry.' });
       }
     }
 
@@ -865,7 +892,7 @@ router.post(
   '/:id/decline-modification',
   requireAuth,
   async (req, res) => {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const userId = (req as any).user?.id as string;
 
     const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));

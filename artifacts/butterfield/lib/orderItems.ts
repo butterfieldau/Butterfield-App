@@ -6,6 +6,7 @@ type RawOrderItemOption = {
 };
 
 type RawOrderItem = {
+  specialSnapshot?: { name: string };
   productName?: string | null;
   productNameSnapshot?: string | null;
   name?: string | null;
@@ -84,7 +85,9 @@ export function normalizeOrderItems(value: unknown): NormalizedOrderItem[] {
       const baristaNote = options.find((option) => option.textValue)?.textValue ?? undefined;
 
       return {
-        name: item.productName ?? item.productNameSnapshot ?? item.name ?? 'Item',
+        name: item.specialSnapshot && !(item.productName ?? item.name ?? '').startsWith(`${item.specialSnapshot.name} · `)
+          ? `${item.specialSnapshot.name} · ${item.productName ?? item.name ?? 'Item'}`
+          : item.productName ?? item.productNameSnapshot ?? item.name ?? 'Item',
         variantName: item.variantNameSnapshot ?? item.variantName ?? undefined,
         quantity,
         unitPriceCents,

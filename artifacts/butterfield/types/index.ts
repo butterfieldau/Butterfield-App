@@ -54,6 +54,8 @@ export interface CartItem {
   imageUrl?: string;
   category?: string;
   isCoffee?: boolean;
+  special?: { id: string; version: number; groupId: string; slotId: string };
+  specialSnapshot?: { id: string; version: number; groupId: string; slotId: string; name: string; originalUnitCents: number; chargedUnitCents: number; extrasCents: number };
 }
 
 // Legacy shape — kept for backwards-compat in components that haven't been updated

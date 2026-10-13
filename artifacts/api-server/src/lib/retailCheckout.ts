@@ -1,3 +1,4 @@
+import { getSpecialReservations } from './specialResources.js';
 import { db, claimedRewardsTable, customerProfilesTable, loyaltyRewardsTable, productsTable, productVariantsTable, productOptionsTable } from '@workspace/db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { computeOrderTotal, type OrderItemInput, type PaymentMethod } from './orderPricing.js';
@@ -5,10 +6,13 @@ import { validateDiscountCode } from './discountUtils.js';
 import { LOYALTY_POINT_VALUE_CENTS } from './loyaltyIdentity.js';
 import { refreshCustomerAnnualLoyaltyTier } from './loyaltyTierSettings.js';
 import { getRetailDeliverySettings } from './retailDelivery.js';
+import type { SpecialItem } from './specialPricing.js';
 
 export type RetailCheckoutItem = OrderItemInput & {
   name?: string;
   productName?: string;
+  specialSnapshot?: SpecialItem['specialSnapshot'];
+  special?: SpecialItem['special'];
 };
 
 export interface RetailCheckoutPreparationInput {
@@ -22,6 +26,9 @@ export interface RetailCheckoutPreparationInput {
   loyaltyPointsUsed?: unknown;
   markClaimAppliedToCart?: boolean;
   useFreeCoffeeReward?: boolean;
+  /** Internal server-only evaluated prices; never populated directly from request JSON. */
+  trustedSpecialItems?: RetailCheckoutItem[];
+  resourceCartHash?: string;
 }
 
 export interface PreparedClaimedReward {
@@ -56,13 +63,18 @@ export function stripClientRewardFlags(rawItems: unknown): RetailCheckoutItem[] 
   if (!Array.isArray(rawItems)) return [];
   return rawItems.map((item) => {
     if (!item || typeof item !== 'object') return item as unknown as RetailCheckoutItem;
-    const { isFreeReward: _a, freeCoffeeItem: _b, ...rest } = item as Record<string, unknown>;
+    const { isFreeReward: _a, freeCoffeeItem: _b, specialSnapshot: _s, special: _r, ...rest } = item as Record<string, unknown>;
     return rest as unknown as RetailCheckoutItem;
   });
 }
 
 export async function prepareRetailCheckout(input: RetailCheckoutPreparationInput): Promise<RetailCheckoutPreparationResult> {
-  const items = stripClientRewardFlags(input.rawItems);
+  const items = input.trustedSpecialItems ?? stripClientRewardFlags(input.rawItems);
+  const reservations = input.claimedRewardId || input.useFreeCoffeeReward || Number(input.loyaltyPointsUsed ?? 0) > 0
+    ? await getSpecialReservations(input.userId, undefined, input.resourceCartHash)
+    : { points: 0, coffees: 0, claims: new Set<string>() };
+  const price = (basket: OrderItemInput[], type: 'pickup' | 'delivery', discount = 0, method: PaymentMethod = 'card', fee = configuredDeliveryFeeCents) =>
+    computeOrderTotal(basket, type, discount, method, fee, !!input.trustedSpecialItems);
   let claimedLoyaltyPoints = Math.max(0, Math.floor(Number(input.loyaltyPointsUsed ?? 0)));
 
   // Fetch authoritative delivery fee once — this governs all pricing, not the client-supplied value.
@@ -77,7 +89,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
 
   if (claimedLoyaltyPoints > 0) {
     const [profile] = await db.select().from(customerProfilesTable).where(eq(customerProfilesTable.userId, input.userId));
-    if (!profile || profile.loyaltyPoints < claimedLoyaltyPoints) {
+    if (!profile || profile.loyaltyPoints - reservations.points < claimedLoyaltyPoints) {
       throw new Error('Insufficient loyalty points');
     }
   }
@@ -102,6 +114,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
     if (!claimedRow) {
       throw new Error('Claimed reward not found or already used');
     }
+    if (reservations.claims.has(claimedRow.id)) throw new Error('This reward is reserved by another checkout.');
 
     if (claimedRow.expiresAt && claimedRow.expiresAt < new Date()) {
       await db.execute(
@@ -139,7 +152,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
     // Enforce minimum order value — compute item subtotal server-side
     if (rewardRow?.minOrderValueCents && rewardRow.minOrderValueCents > 0) {
       const resolvedType: 'pickup' | 'delivery' = input.orderType === 'delivery' ? 'delivery' : 'pickup';
-      const baseComputed = await computeOrderTotal(items, resolvedType, 0, 'card', configuredDeliveryFeeCents);
+      const baseComputed = await price(items, resolvedType, 0, 'card', configuredDeliveryFeeCents);
       if (baseComputed.subtotalCents < rewardRow.minOrderValueCents) {
         throw new Error(
           `This reward requires a minimum order of $${(rewardRow.minOrderValueCents / 100).toFixed(2)}. ` +
@@ -178,7 +191,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
       }
 
       {
-        const cookieItems = items.filter((i) => cookieProductMap.has(i.productId) && !i.isFreeReward);
+        const cookieItems = items.filter((i) => cookieProductMap.has(i.productId) && !i.isFreeReward && !i.specialSnapshot);
         const cookieVariantIds = [...new Set(cookieItems.flatMap((i) => i.variantId ? [i.variantId] : []))];
         const cookieOptionIds  = [...new Set(
           cookieItems.flatMap((i) => (i.selectedOptions ?? []).map((o) => o.optionId).filter(Boolean) as string[]),
@@ -200,7 +213,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
         for (let i = 0; i < items.length; i++) {
           const item = items[i]!;
           const cp = cookieProductMap.get(item.productId);
-          if (!cp || item.isFreeReward) continue;
+          if (!cp || item.isFreeReward || item.specialSnapshot) continue;
           let unitCents: number;
           if (item.variantId) {
             const variant = variantMap.get(item.variantId);
@@ -248,7 +261,10 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
           birthdayCookieDiscountCents = linkedProduct.salePriceCents ?? linkedProduct.priceCents ?? 0;
         }
 
-        const existingIdx = items.findIndex((item) => item.productId === linkedProductId && !item.isFreeReward);
+        const existingIdx = items.findIndex((item) => item.productId === linkedProductId && !item.isFreeReward && !item.specialSnapshot);
+        if (existingIdx < 0 && items.some(item => item.productId === linkedProductId && item.specialSnapshot)) {
+          throw new Error('This item reward cannot discount a special. Add an eligible regular item.');
+        }
         if (existingIdx >= 0) {
           const existingQty = Math.max(1, Math.floor(Number(items[existingIdx]?.quantity ?? 1)));
           if (existingQty === 1) {
@@ -292,7 +308,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
       freeCoffeeRewards: customerProfilesTable.freeCoffeeRewards,
     }).from(customerProfilesTable).where(eq(customerProfilesTable.userId, input.userId));
 
-    if (!profile || (profile.freeCoffeeRewards ?? 0) < 1) {
+    if (!profile || (profile.freeCoffeeRewards ?? 0) - reservations.coffees < 1) {
       throw new Error('No free coffee rewards available');
     }
 
@@ -318,7 +334,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
 
     // Compute authoritative unit prices for coffee items from server data only —
     // never trust client-supplied unitPriceCents for reward-selection decisions.
-    const coffeeItems = items.filter((i) => coffeeProductMap.has(i.productId) && !i.isFreeReward);
+    const coffeeItems = items.filter((i) => coffeeProductMap.has(i.productId) && !i.isFreeReward && !i.specialSnapshot);
     const coffeeVariantIds = [...new Set(coffeeItems.flatMap((i) => i.variantId ? [i.variantId] : []))];
     const coffeeOptionIds  = [...new Set(
       coffeeItems.flatMap((i) => (i.selectedOptions ?? []).map((o) => o.optionId).filter(Boolean) as string[]),
@@ -340,7 +356,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
     for (let i = 0; i < items.length; i++) {
       const item = items[i]!;
       const cp = coffeeProductMap.get(item.productId);
-      if (!cp || item.isFreeReward) continue;
+      if (!cp || item.isFreeReward || item.specialSnapshot) continue;
       // Skip the product already covered by a claimed catalog item_reward.
       // This prevents double-redemption when the stamp and the catalog reward
       // both target the same coffee product (e.g. two free Flat White lines).
@@ -394,12 +410,17 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
   let discountCodeAmountCents = 0;
   let validatedDiscountCodeId: string | null = null;
   let validatedDiscountCode: string | null = null;
+  let codeIsFreeDelivery = false;
 
   const resolvedOrderType: 'pickup' | 'delivery' = input.orderType === 'delivery' ? 'delivery' : 'pickup';
   const resolvedPaymentMethod: PaymentMethod = input.paymentMethod === 'pay_at_pickup' ? 'pay_at_pickup' : 'card';
 
   if (input.discountCode && typeof input.discountCode === 'string') {
-    const base = await computeOrderTotal(items, resolvedOrderType, 0, 'card', configuredDeliveryFeeCents);
+    const eligible = await price(items.filter(i => !i.specialSnapshot), resolvedOrderType, 0, 'card', configuredDeliveryFeeCents).catch(error => {
+      if (items.every(i => i.specialSnapshot)) return { subtotalCents: 0 };
+      throw error;
+    });
+    const base = input.trustedSpecialItems ? await price(items, resolvedOrderType, 0, 'card', configuredDeliveryFeeCents) : eligible;
     const validated = await validateDiscountCode(
       input.discountCode,
       input.userId,
@@ -407,14 +428,29 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
       base.subtotalCents,
       resolvedOrderType,
       configuredDeliveryFeeCents,
+      input.trustedSpecialItems ? eligible.subtotalCents : undefined,
     );
     discountCodeAmountCents = validated.discountAmountCents;
+    codeIsFreeDelivery = validated.discountType === 'free_delivery';
+    if (validated.discountType !== 'free_delivery' && eligible.subtotalCents === 0) throw new Error('This code cannot discount specials. Add an eligible regular item.');
     validatedDiscountCodeId = validated.id;
     validatedDiscountCode = validated.code;
   }
 
+  if (input.trustedSpecialItems && claimedRewardDiscountCents > 0) {
+    const regular = items.filter(i => !i.specialSnapshot);
+    const eligible = regular.length ? (await price(regular, resolvedOrderType, 0, resolvedPaymentMethod)).subtotalCents : 0;
+    if (!eligible) throw new Error('This voucher cannot discount specials. Add an eligible regular item.');
+    claimedRewardDiscountCents = Math.min(claimedRewardDiscountCents, eligible);
+  }
+  if (input.trustedSpecialItems) {
+    const regular = items.filter(i => !i.specialSnapshot);
+    const regularSubtotal = regular.length ? (await price(regular, resolvedOrderType, 0, resolvedPaymentMethod)).subtotalCents : 0;
+    const productCode = codeIsFreeDelivery ? 0 : discountCodeAmountCents;
+    claimedRewardDiscountCents = Math.min(claimedRewardDiscountCents, Math.max(0, regularSubtotal - productCode));
+  }
   const baseDiscountCents = discountCodeAmountCents + claimedRewardDiscountCents;
-  const previewWithoutPoints = await computeOrderTotal(
+  const previewWithoutPoints = await price(
     items,
     resolvedOrderType,
     baseDiscountCents,
@@ -429,7 +465,7 @@ export async function prepareRetailCheckout(input: RetailCheckoutPreparationInpu
 
   const loyaltyDiscountCents = claimedLoyaltyPoints * LOYALTY_POINT_VALUE_CENTS;
   const totalDiscountCents = loyaltyDiscountCents + baseDiscountCents;
-  const computed = await computeOrderTotal(
+  const computed = await price(
     items,
     resolvedOrderType,
     totalDiscountCents,

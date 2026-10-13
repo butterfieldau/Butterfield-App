@@ -48,6 +48,7 @@ const ALL_CATEGORIES: Category[] = [
         label: 'Catalogue & Menu',
         items: [
           { icon: 'package', label: 'Build a Box', sub: 'Box sizes, prices, exclusions & premium add-ons', color: BLUE, perm: 'products', onPress: () => router.push('/director-build-a-box' as any) },
+          { icon: 'zap', label: 'App Specials', sub: 'Customer-app markdowns & Cookie + Soft Serve combos', color: BLUE, directorOnly: true, onPress: () => router.push('/director-app-specials' as any) },
         ],
       },
       {

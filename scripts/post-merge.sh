@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
 pnpm install --frozen-lockfile
+pnpm --filter @workspace/scripts exec tsx -e "import('../artifacts/api-server/src/lib/ensureSpecialsSchemaReady.ts').then(m => m.ensureSpecialsSchemaReady()).then(() => process.exit(0)).catch(e => { console.error(e); process.exit(1); })"
 # Apply any raw SQL schema changes that drizzle-kit push would otherwise prompt
 # about interactively. Pre-applying them here means drizzle-kit sees no diff and
 # skips the prompt entirely. Add new IF NOT EXISTS statements below as needed.

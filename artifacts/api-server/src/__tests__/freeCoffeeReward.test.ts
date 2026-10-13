@@ -15,6 +15,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+vi.mock('../lib/specialResources.js', () => ({
+  getSpecialReservations: async () => ({ points: 0, coffees: 0, claims: new Set() }),
+}));
 
 // ── Hoisted shared state so vi.mock factories can reference it ────────────────
 const mocks = vi.hoisted(() => {

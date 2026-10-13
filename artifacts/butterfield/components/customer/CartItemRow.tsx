@@ -18,6 +18,7 @@ interface CartItemRowProps {
   item: {
     cartItemId: string;
     productName: string;
+    specialSnapshot?: { name: string; originalUnitCents: number };
     variantName?: string;
     category?: string;
     imageUrl?: string | null;
@@ -116,6 +117,7 @@ export function CartItemRow({ item, onRemove, updateItemQuantity, openSwipeableR
                 {item.productName}{item.variantName ? ` · ${item.variantName}` : ''}
               </Text>
               <Text style={s.price}>AUD {((item.unitPriceCents * item.quantity) / 100).toFixed(2)}</Text>
+              {item.specialSnapshot && <Text style={{ color: '#0D8FC4', fontSize: 12 }}>{item.specialSnapshot.name} · App exclusive{item.specialSnapshot.originalUnitCents > item.unitPriceCents ? ` · Normally AUD ${(item.specialSnapshot.originalUnitCents / 100).toFixed(2)} each` : ''}</Text>}
             </View>
 
             {/* Options */}

@@ -18,6 +18,7 @@ export async function validateDiscountCode(
   subtotalCents: number,
   orderType: 'pickup' | 'delivery',
   deliveryFeeCents = DELIVERY_FEE_CENTS,
+  eligibleProductSubtotalCents?: number,
 ): Promise<ValidatedDiscount> {
   const [dc] = await db
     .select()
@@ -69,7 +70,7 @@ export async function validateDiscountCode(
 
   let discountAmountCents: number;
   if (dc.discountType === 'percentage') {
-    discountAmountCents = Math.round(subtotalCents * (dc.discountValue / 100));
+    discountAmountCents = Math.round((eligibleProductSubtotalCents ?? subtotalCents) * (dc.discountValue / 100));
     if (dc.maxDiscountCents) {
       discountAmountCents = Math.min(discountAmountCents, dc.maxDiscountCents);
     }
@@ -82,7 +83,8 @@ export async function validateDiscountCode(
     discountAmountCents = 0;
   }
 
-  discountAmountCents = Math.min(discountAmountCents, subtotalCents);
+  discountAmountCents = Math.min(discountAmountCents,
+    eligibleProductSubtotalCents !== undefined && dc.discountType === 'free_delivery' ? deliveryFeeCents : eligibleProductSubtotalCents ?? subtotalCents);
 
   return {
     id: dc.id,

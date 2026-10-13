@@ -65,13 +65,14 @@ export async function refundOrderStripePayment({
     limit: 1,
   });
 
-  if (existingRefunds.data.length > 0) {
+  const paymentIntent = await stripe.paymentIntents.retrieve(stripePaymentIntentId, { expand: ['latest_charge'] });
+  const charge = typeof paymentIntent.latest_charge === 'object' ? paymentIntent.latest_charge : null;
+  if (charge && charge.amount_refunded >= charge.amount) {
     await markOrderRefunded(orderId);
     log?.info?.({ orderId, paymentIntentId: stripePaymentIntentId }, 'Stripe refund already exists for order');
     return 'already_refunded';
   }
 
-  const paymentIntent = await stripe.paymentIntents.retrieve(stripePaymentIntentId);
   if (paymentIntent.status !== 'succeeded') {
     log?.warn?.(
       { orderId, paymentIntentId: stripePaymentIntentId, paymentIntentStatus: paymentIntent.status },
@@ -80,7 +81,7 @@ export async function refundOrderStripePayment({
     return 'skipped';
   }
 
-  await stripe.refunds.create({ payment_intent: stripePaymentIntentId });
+  await stripe.refunds.create({ payment_intent: stripePaymentIntentId }, { idempotencyKey: `order-full-refund:${orderId}` });
   await markOrderRefunded(orderId);
   log?.info?.({ orderId, paymentIntentId: stripePaymentIntentId }, 'Stripe refund issued for order');
   return 'refunded';
@@ -137,16 +138,23 @@ export async function refundWholesaleOrderStripePayment({
 export async function refundStripePaymentIntentAmount({
   paymentIntentId,
   amountCents,
+  idempotencyKey,
   log,
 }: {
   paymentIntentId: string;
   amountCents: number;
+  idempotencyKey?: string;
   log?: RefundLogger;
 }) {
   if (!paymentIntentId || amountCents <= 0) return 'skipped' as const;
 
   const stripe = await getUncachableStripeClient();
-  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  if (!Number.isSafeInteger(amountCents)) throw new Error('Refund must be an integer-cent amount.');
+  if (idempotencyKey) {
+    const existing = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+    if (existing.data.some(r => r.metadata?.operationKey === idempotencyKey)) return 'refunded' as const;
+  }
+  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] });
   if (paymentIntent.status !== 'succeeded') {
     log?.warn?.(
       { paymentIntentId, paymentIntentStatus: paymentIntent.status, amountCents },
@@ -155,10 +163,13 @@ export async function refundStripePaymentIntentAmount({
     return 'skipped' as const;
   }
 
+  const charge = typeof paymentIntent.latest_charge === 'object' ? paymentIntent.latest_charge : null;
+  if (!charge || amountCents > charge.amount - charge.amount_refunded) throw new Error('Refund exceeds the remaining amount actually paid.');
   await stripe.refunds.create({
     payment_intent: paymentIntentId,
     amount: amountCents,
-  });
+    metadata: idempotencyKey ? { operationKey: idempotencyKey } : undefined,
+  }, idempotencyKey ? { idempotencyKey } : undefined);
   log?.info?.({ paymentIntentId, amountCents }, 'Issued partial Stripe refund');
   return 'refunded' as const;
 }

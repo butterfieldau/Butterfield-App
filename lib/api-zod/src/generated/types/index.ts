@@ -6,4 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./appSpecial";
+export * from "./appSpecialKind";
+export * from "./appSpecialSlotsItem";
+export * from "./appSpecialSlotsItemSelectionsItem";
+export * from "./appSpecialState";
 export * from "./healthStatus";
+export * from "./quoteAppSpecials200";
+export * from "./quoteAppSpecials200ItemsItem";
+export * from "./quoteAppSpecialsBody";
+export * from "./quoteAppSpecialsBodyItemsItem";
+export * from "./setAppSpecialsEnablement200";
+export * from "./setAppSpecialsEnablementBody";
+export * from "./specialList";
