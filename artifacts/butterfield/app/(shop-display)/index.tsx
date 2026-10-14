@@ -27,6 +27,7 @@ import { getShopDisplayIdle } from '@/lib/shopDisplayMode';
 import { normalizeOrderItems } from '@/lib/orderItems';
 import { sendReceiptPrint, sendOpenDrawer, orderToPrintJob } from '@/lib/printer';
 import { isStoreOpenForAsap } from '@/lib/storeSchedule';
+import { matchesShopDisplayOrderDate } from '@/lib/shopDisplayOrderDates';
 
 const BG    = '#EFF6FF';
 const CARD  = '#FFFFFF';
@@ -125,34 +126,9 @@ function startOfSydneyDay(input: string | Date) {
   return new Date(year, month - 1, day);
 }
 
-function endOfSydneyDay(input: string | Date) {
-  const d = startOfSydneyDay(input);
-  d.setHours(23, 59, 59, 999);
-  return d;
-}
-
-function startOfSydneyWeek(input: string | Date) {
-  const d = startOfSydneyDay(input);
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  return d;
-}
-
-function endOfSydneyWeek(input: string | Date) {
-  const d = startOfSydneyWeek(input);
-  d.setDate(d.getDate() + 6);
-  d.setHours(23, 59, 59, 999);
-  return d;
-}
-
 function orderSortTime(order: ShopDisplayOrder) {
   const source = order.createdAt ?? order.scheduledFor ?? order.updatedAt ?? null;
   return source ? new Date(source).getTime() : 0;
-}
-
-function sameSydneyDay(left: string | Date, right: string | Date) {
-  return startOfSydneyDay(left).getTime() === startOfSydneyDay(right).getTime();
 }
 
 function toSydneyDateKey(input: string | Date) {
@@ -215,7 +191,7 @@ export default function ShopDisplayOrdersScreen() {
   });
   const allProducts: any[] = (productsData as any)?.data ?? [];
 
-  const { data, isLoading, isRefetching, refetch } = useQuery({
+  const { data, isLoading, isError, error, isRefetching, refetch } = useQuery({
     queryKey: ['shop-display-orders'],
     queryFn: () => api.shopDisplay.orders(),
     refetchInterval: () => getShopDisplayIdle() ? 60_000 : 10_000,
@@ -250,17 +226,12 @@ export default function ShopDisplayOrdersScreen() {
   const dateFilteredRows = useMemo(() => {
     const sorted = [...rows].sort((a, b) => orderSortTime(b) - orderSortTime(a));
     const now = new Date();
-    const dayStart = startOfSydneyDay(now);
-    const dayEnd = endOfSydneyDay(now);
-    const weekStart = startOfSydneyWeek(now);
-    const weekEnd = endOfSydneyWeek(now);
     return sorted.filter((order) => {
+      // Today's live queue must not hide unfinished orders after midnight.
+      if (filterMode === 'today' && ACTIVE_STATUSES.includes(order.status as (typeof ACTIVE_STATUSES)[number])) return true;
       const createdAt = order.createdAt ?? order.scheduledFor ?? order.updatedAt;
       if (!createdAt) return true;
-      const createdDate = new Date(createdAt);
-      if (filterMode === 'today') return createdDate >= dayStart && createdDate <= dayEnd;
-      if (filterMode === 'week') return createdDate >= weekStart && createdDate <= weekEnd;
-      return sameSydneyDay(createdDate, selectedDate);
+      return matchesShopDisplayOrderDate(createdAt, filterMode, now, selectedDate);
     });
   }, [filterMode, rows, selectedDate]);
 
@@ -642,6 +613,12 @@ export default function ShopDisplayOrdersScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
+      {isError && (
+        <Pressable accessibilityRole="button" onPress={() => void refetch()} style={{ padding: 16, backgroundColor: CARD }}>
+          <Text style={{ color: RED, fontWeight: '600' }}>Orders could not be refreshed. Tap to retry.</Text>
+          <Text style={{ color: MUTED }}>{error instanceof Error ? error.message : 'Please check your connection.'}</Text>
+        </Pressable>
+      )}
       {/* ── Compact control bar ───────────────────────────────────── */}
       <View style={s.controlCard}>
         {/* Row 1: queue mode */}

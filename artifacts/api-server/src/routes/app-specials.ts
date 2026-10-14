@@ -27,7 +27,9 @@ customerSpecialsRouter.post('/quote', async (req, res) => {
   catch (error) { return res.status(400).json({ error: (error as Error).message }); }
 });
 export const directorSpecialsRouter = Router();
-directorSpecialsRouter.use(requireRole('director', 'master'));
+// This router shares /director with the manager-enabled routers. Restrict
+// only specials paths; otherwise this guard blocks every manager endpoint.
+directorSpecialsRouter.use('/app-specials', requireRole('director', 'master'));
 directorSpecialsRouter.get('/app-specials', async (_req, res) => {
   const [offers, enabled] = await Promise.all([loadOffers(), specialsEnabled()]);
   return res.json({ enabled, data: offers.map(o => ({ ...o, status: offerStatus(o) })) });
