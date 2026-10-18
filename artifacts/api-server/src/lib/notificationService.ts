@@ -75,7 +75,7 @@ async function resolveTokens(opts: SendNotificationOptions): Promise<string[]> {
  * Send push notifications to one user or an entire role group.
  * Failures are soft — a log entry is always written.
  */
-export async function sendNotification(opts: SendNotificationOptions): Promise<void> {
+export async function sendNotification(opts: SendNotificationOptions): Promise<{ logId: string; successCount: number; failureCount: number }> {
   const targetRole = opts.logTargetLabel ?? opts.roles?.join(',') ?? opts.role ?? null;
 
   let successCount = 0;
@@ -122,8 +122,9 @@ export async function sendNotification(opts: SendNotificationOptions): Promise<v
   }
 
   // Always persist the log regardless of success
+  const logId = randomUUID();
   await db.insert(notificationLogsTable).values({
-    id: randomUUID(),
+    id: logId,
     targetUserId: opts.userId ?? null,
     targetRole,
     type: opts.type,
@@ -134,6 +135,7 @@ export async function sendNotification(opts: SendNotificationOptions): Promise<v
     successCount,
     failureCount,
   });
+  return { logId, successCount, failureCount };
 }
 
 /**
@@ -146,7 +148,7 @@ export async function notifyUser(
   body: string,
   data?: Record<string, unknown>,
 ): Promise<void> {
-  return sendNotification({ userId, type, title, body, data });
+  await sendNotification({ userId, type, title, body, data });
 }
 
 /**
@@ -159,5 +161,5 @@ export async function notifyRole(
   body: string,
   data?: Record<string, unknown>,
 ): Promise<void> {
-  return sendNotification({ role, type, title, body, data });
+  await sendNotification({ role, type, title, body, data });
 }

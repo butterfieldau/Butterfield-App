@@ -12,6 +12,7 @@ import {
 } from '../lib/scheduledNotifications.js';
 import { ensureScheduledNotificationSchemaReady } from '../lib/ensureScheduledNotificationSchemaReady.js';
 import Expo from 'expo-server-sdk';
+import { SendPushNotificationBody, SendPushNotificationResponse } from '@workspace/api-zod';
 
 const router = Router();
 // ── Register / update push token ──────────────────────────────────────────────
@@ -76,26 +77,33 @@ router.delete('/register-token', requireAuth, async (req, res) => {
 
 // ── Send notification (director/manager only) ─────────────────────────────────
 // Body: { type, title, body, targetRole?, targetUserId?, data? }
-router.post('/send', requireRole('director', 'manager', 'master'), requireManagerPermission('announcements'), async (req, res) => {
-  const { type, title, body, targetRole, targetUserId, data } = req.body ?? {};
-  if (!type || !title || !body) {
-    return res.status(400).json({ error: 'type, title, and body are required' });
+router.post('/send', requireRole('director', 'manager', 'master'), requireManagerPermission('announcements'), async (req, res): Promise<void> => {
+  const parsed = SendPushNotificationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide a valid audience, title (up to 120 characters) and message (up to 1,000 characters).' });
+    return;
   }
-  if (!targetRole && !targetUserId) {
-    return res.status(400).json({ error: 'targetRole or targetUserId is required' });
+  const { type, title, body, targetRole, targetUserId, data } = parsed.data;
+  if (!type.trim() || !title.trim() || !body.trim() || (targetUserId !== undefined && !targetUserId.trim())) {
+    res.status(400).json({ error: 'Notification fields must not be blank.' });
+    return;
+  }
+  if (Boolean(targetRole) === Boolean(targetUserId)) {
+    res.status(400).json({ error: 'Choose exactly one audience: a role or a user.' });
+    return;
   }
 
-  await sendNotification({
+  const result = await sendNotification({
     type,
-    title,
-    body,
+    title: title.trim(),
+    body: body.trim(),
     role: targetRole,
     userId: targetUserId,
     data,
     sentBy: req.user!.id,
   });
 
-  return res.json({ ok: true });
+  res.json(SendPushNotificationResponse.parse({ ok: true, ...result }));
 });
 
 // ── Notification history (director/manager) ───────────────────────────────────

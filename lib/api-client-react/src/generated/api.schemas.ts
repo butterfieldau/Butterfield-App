@@ -58,6 +58,52 @@ export interface HealthStatus {
   status: string;
 }
 
+export type SendPushNotificationBodyTargetRole =
+  (typeof SendPushNotificationBodyTargetRole)[keyof typeof SendPushNotificationBodyTargetRole];
+
+export const SendPushNotificationBodyTargetRole = {
+  customer: "customer",
+  wholesale: "wholesale",
+  staff: "staff",
+  manager: "manager",
+  director: "director",
+  master: "master",
+  shop_display: "shop_display",
+} as const;
+
+export type SendPushNotificationBodyData = { [key: string]: unknown };
+
+export type SendPushNotificationBody = {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  type: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  title: string;
+  /**
+   * @minLength 1
+   * @maxLength 1000
+   */
+  body: string;
+  targetRole?: SendPushNotificationBodyTargetRole;
+  /** @minLength 1 */
+  targetUserId?: string;
+  data?: SendPushNotificationBodyData;
+};
+
+export type SendPushNotification200 = {
+  ok: boolean;
+  logId: string;
+  /** @minimum 0 */
+  successCount: number;
+  /** @minimum 0 */
+  failureCount: number;
+};
+
 export type QuoteAppSpecialsBodyItemsItem = { [key: string]: unknown };
 
 export type QuoteAppSpecialsBody = {

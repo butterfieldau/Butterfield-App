@@ -11,6 +11,62 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /notifications/send:
+    post:
+      operationId: sendPushNotification
+      summary: Immediately send a push notification to a role or user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, title, body]
+              properties:
+                type:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                targetRole:
+                  type: string
+                  enum: [customer, wholesale, staff, manager, director, master, shop_display]
+                targetUserId:
+                  type: string
+                  minLength: 1
+                data:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200":
+          description: Expo acceptance counts, not confirmed device delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, logId, successCount, failureCount]
+                properties:
+                  ok:
+                    type: boolean
+                  logId:
+                    type: string
+                  successCount:
+                    type: integer
+                    minimum: 0
+                  failureCount:
+                    type: integer
+                    minimum: 0
+        "400":
+          description: Invalid message or audience
+        "403":
+          description: Not authorised to send notifications
   /specials:
     get:
       operationId: getAppSpecials

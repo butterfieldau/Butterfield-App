@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import type { DirectorAnnouncement } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import AnnouncementModal from './AnnouncementModal';
+import ImmediatePushComposer from './ImmediatePushComposer';
 import { styles } from './settingsStyles';
 
 const BLUE   = '#1493FF';
@@ -49,10 +50,6 @@ export function NotifyTab() {
   const openEdit = (a: DirectorAnnouncement) => { setEditing(a); setModal(true); };
   const openNew  = ()                          => { setEditing(null); setModal(true); };
 
-  if (isLoading) {
-    return <View style={styles.center}><ActivityIndicator color={BLUE} /></View>;
-  }
-
   return (
     <>
       <FlatList
@@ -63,10 +60,12 @@ export function NotifyTab() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
         ListHeaderComponent={
           <>
+            <ImmediatePushComposer />
+            <Text style={[styles.rowTitle, { marginBottom: 10 }]}>In-app announcements</Text>
             <View style={[styles.infoBanner, { backgroundColor: '#EBF8FF', borderColor: BLUE + '40', marginBottom: 10 }]}>
               <Feather name="bell" size={13} color={BLUE} />
               <Text style={[styles.infoBannerText, { color: BLUE }]}>
-                Announcements appear in the home feed for the selected audience. Pinned items appear at the top.
+                Announcements appear in the home feed only. They do not send a phone push. Use the composer above to send a push immediately.
               </Text>
             </View>
             <Pressable style={[styles.addBtn, { backgroundColor: BLUE }]} onPress={openNew}>
@@ -77,6 +76,7 @@ export function NotifyTab() {
         }
         ListEmptyComponent={
           <View style={styles.center}>
+            {isLoading && <ActivityIndicator color={BLUE} />}
             <Feather name="bell-off" size={32} color={MUTED} />
             <Text style={styles.emptyText}>No announcements yet</Text>
           </View>

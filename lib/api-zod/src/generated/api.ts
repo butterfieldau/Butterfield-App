@@ -7,6 +7,45 @@
  */
 import * as zod from "zod";
 
+/**
+ * @summary Immediately send a push notification to a role or user
+ */
+export const sendPushNotificationBodyTypeMax = 100;
+
+export const sendPushNotificationBodyTitleMax = 120;
+
+export const sendPushNotificationBodyBodyMax = 1000;
+
+export const SendPushNotificationBody = zod.object({
+  type: zod.string().min(1).max(sendPushNotificationBodyTypeMax),
+  title: zod.string().min(1).max(sendPushNotificationBodyTitleMax),
+  body: zod.string().min(1).max(sendPushNotificationBodyBodyMax),
+  targetRole: zod
+    .enum([
+      "customer",
+      "wholesale",
+      "staff",
+      "manager",
+      "director",
+      "master",
+      "shop_display",
+    ])
+    .optional(),
+  targetUserId: zod.string().min(1).optional(),
+  data: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+export const sendPushNotificationResponseSuccessCountMin = 0;
+
+export const sendPushNotificationResponseFailureCountMin = 0;
+
+export const SendPushNotificationResponse = zod.object({
+  ok: zod.boolean(),
+  logId: zod.string(),
+  successCount: zod.number().min(sendPushNotificationResponseSuccessCountMin),
+  failureCount: zod.number().min(sendPushNotificationResponseFailureCountMin),
+});
+
 export const GetAppSpecialsResponse = zod.object({
   enabled: zod.boolean(),
   data: zod.array(

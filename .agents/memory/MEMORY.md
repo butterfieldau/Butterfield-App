@@ -25,3 +25,4 @@
 - [In-app special boundaries](in-app-special-boundaries.md) — customer-app exclusivity means checkout-channel isolation, not proof of a physical device.
 - [Expo Launch runtime](expo-launch-runtime.md) — use an explicit runtime version; Launch detects native iOS even when no local ios directory exists.
 - [Shared router permissions](shared-router-permissions.md) — feature-specific guards must not intercept unrelated manager sales or order requests.
+- [Manual push semantics](manual-push-semantics.md) — confirmed one-time pushes stay separate from editable announcements; provider acceptance is not device delivery.

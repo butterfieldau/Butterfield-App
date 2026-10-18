@@ -703,7 +703,7 @@ export const api = {
       request<{ ok: boolean; data: Record<string, boolean> }>('/notifications/preferences', { method: 'PATCH', body: JSON.stringify(prefs) }),
     logs: () => request<{ data: NotificationLogRecord[] }>('/notifications/logs'),
     send: (data: { type: string; title: string; body: string; targetRole?: string; targetUserId?: string; data?: Record<string, unknown> }) =>
-      request<{ ok: true }>('/notifications/send', { method: 'POST', body: JSON.stringify(data) }),
+      request<{ ok: true; logId: string; successCount: number; failureCount: number }>('/notifications/send', { method: 'POST', body: JSON.stringify(data) }),
     scheduled: () => request<{ data: ScheduledNotificationRecord[] }>('/notifications/scheduled'),
     createScheduled: (data: {
       title: string;

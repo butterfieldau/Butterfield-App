@@ -21,6 +21,8 @@ import type {
   HealthStatus,
   QuoteAppSpecials200,
   QuoteAppSpecialsBody,
+  SendPushNotification200,
+  SendPushNotificationBody,
   SetAppSpecialsEnablement200,
   SetAppSpecialsEnablementBody,
   SpecialList,
@@ -34,6 +36,93 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Immediately send a push notification to a role or user
+ */
+export const getSendPushNotificationUrl = () => {
+  return `/api/notifications/send`;
+};
+
+export const sendPushNotification = async (
+  sendPushNotificationBody: SendPushNotificationBody,
+  options?: RequestInit,
+): Promise<SendPushNotification200> => {
+  return customFetch<SendPushNotification200>(getSendPushNotificationUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(sendPushNotificationBody),
+  });
+};
+
+export const getSendPushNotificationMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendPushNotification>>,
+    TError,
+    { data: BodyType<SendPushNotificationBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof sendPushNotification>>,
+  TError,
+  { data: BodyType<SendPushNotificationBody> },
+  TContext
+> => {
+  const mutationKey = ["sendPushNotification"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof sendPushNotification>>,
+    { data: BodyType<SendPushNotificationBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return sendPushNotification(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SendPushNotificationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof sendPushNotification>>
+>;
+export type SendPushNotificationMutationBody =
+  BodyType<SendPushNotificationBody>;
+export type SendPushNotificationMutationError = ErrorType<void>;
+
+/**
+ * @summary Immediately send a push notification to a role or user
+ */
+export const useSendPushNotification = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof sendPushNotification>>,
+    TError,
+    { data: BodyType<SendPushNotificationBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof sendPushNotification>>,
+  TError,
+  { data: BodyType<SendPushNotificationBody> },
+  TContext
+> => {
+  return useMutation(getSendPushNotificationMutationOptions(options));
+};
 
 export const getGetAppSpecialsUrl = () => {
   return `/api/specials`;
