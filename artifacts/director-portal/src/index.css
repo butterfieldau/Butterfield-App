@@ -1,0 +1,49 @@
+@import 'tailwindcss';
+
+:root {
+  --bg: #f2f2f7;
+  --card: #fbfbfd;
+  --blue: #007aff;
+  --navy: #1a2b4a;
+  --text: #1c1c1e;
+  --muted: #6b6b72;
+  --border: #e5e7eb;
+  color-scheme: light;
+}
+
+html, body, #root { min-height: 100dvh; margin: 0; }
+body {
+  background: radial-gradient(120% 80% at 50% 0%, #e8f2ff 0%, var(--bg) 60%);
+  color: var(--text);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.launch { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.launch-card {
+  width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 20px; padding: 36px 32px; box-shadow: 0 18px 40px -24px rgba(26, 43, 74, 0.35);
+  animation: rise 0.5s cubic-bezier(.2,.8,.2,1) both;
+}
+.launch-brand { margin: 0; font-size: 28px; font-weight: 800; color: var(--navy); letter-spacing: -0.03em; }
+.launch-kicker { margin: 2px 0 28px; font-size: 11px; font-weight: 700; color: var(--blue); letter-spacing: 0.16em; text-transform: uppercase; }
+.launch-title { margin: 0; font-size: 20px; font-weight: 700; }
+.launch-status { margin-top: 14px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.launch-status p { margin: 10px 0 0; }
+.launch-bar { display: block; height: 4px; border-radius: 4px; background: #e8f2ff; overflow: hidden; }
+.launch-bar span { display: block; height: 100%; width: 40%; background: var(--blue); border-radius: 4px; animation: slide 1.2s ease-in-out infinite; }
+.launch-link {
+  display: block; margin-top: 24px; text-align: center; background: var(--blue); color: #fbfbfd;
+  border-radius: 10px; padding: 12px; font-weight: 700; font-size: 15px; text-decoration: none;
+}
+.launch-link:hover { filter: brightness(1.06); }
+.launch-link:focus-visible, .launch-retry:focus-visible { outline: 3px solid rgba(0,122,255,.35); outline-offset: 2px; }
+.launch-retry {
+  display: block; width: 100%; margin-top: 10px; background: transparent; border: 1px solid var(--border);
+  border-radius: 10px; padding: 11px; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer;
+}
+.launch-noscript { text-align: center; color: var(--muted); }
+
+@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .launch-card, .launch-bar span { animation: none; } }

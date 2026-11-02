@@ -18,6 +18,10 @@ import type {
 
 import type {
   AppSpecial,
+  BrowserSessionRequest,
+  BrowserSignOutResult,
+  DirectorBrowserCredentials,
+  DirectorBrowserSession,
   HealthStatus,
   QuoteAppSpecials200,
   QuoteAppSpecialsBody,
@@ -36,6 +40,270 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Sign in an existing Director without location or device installation
+ */
+export const getSignInDirectorBrowserUrl = () => {
+  return `/api/auth/browser/staff-login`;
+};
+
+export const signInDirectorBrowser = async (
+  directorBrowserCredentials: DirectorBrowserCredentials,
+  options?: RequestInit,
+): Promise<DirectorBrowserSession> => {
+  return customFetch<DirectorBrowserSession>(getSignInDirectorBrowserUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(directorBrowserCredentials),
+  });
+};
+
+export const getSignInDirectorBrowserMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof signInDirectorBrowser>>,
+    TError,
+    { data: BodyType<DirectorBrowserCredentials> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof signInDirectorBrowser>>,
+  TError,
+  { data: BodyType<DirectorBrowserCredentials> },
+  TContext
+> => {
+  const mutationKey = ["signInDirectorBrowser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof signInDirectorBrowser>>,
+    { data: BodyType<DirectorBrowserCredentials> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return signInDirectorBrowser(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SignInDirectorBrowserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof signInDirectorBrowser>>
+>;
+export type SignInDirectorBrowserMutationBody =
+  BodyType<DirectorBrowserCredentials>;
+export type SignInDirectorBrowserMutationError = ErrorType<void>;
+
+/**
+ * @summary Sign in an existing Director without location or device installation
+ */
+export const useSignInDirectorBrowser = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof signInDirectorBrowser>>,
+    TError,
+    { data: BodyType<DirectorBrowserCredentials> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof signInDirectorBrowser>>,
+  TError,
+  { data: BodyType<DirectorBrowserCredentials> },
+  TContext
+> => {
+  return useMutation(getSignInDirectorBrowserMutationOptions(options));
+};
+
+/**
+ * @summary Rotate the HttpOnly cookie using the existing refresh-family lock
+ */
+export const getRenewDirectorBrowserSessionUrl = () => {
+  return `/api/auth/browser/refresh`;
+};
+
+export const renewDirectorBrowserSession = async (
+  browserSessionRequest: BrowserSessionRequest,
+  options?: RequestInit,
+): Promise<DirectorBrowserSession> => {
+  return customFetch<DirectorBrowserSession>(
+    getRenewDirectorBrowserSessionUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(browserSessionRequest),
+    },
+  );
+};
+
+export const getRenewDirectorBrowserSessionMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renewDirectorBrowserSession>>,
+    TError,
+    { data: BodyType<BrowserSessionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof renewDirectorBrowserSession>>,
+  TError,
+  { data: BodyType<BrowserSessionRequest> },
+  TContext
+> => {
+  const mutationKey = ["renewDirectorBrowserSession"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof renewDirectorBrowserSession>>,
+    { data: BodyType<BrowserSessionRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return renewDirectorBrowserSession(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RenewDirectorBrowserSessionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof renewDirectorBrowserSession>>
+>;
+export type RenewDirectorBrowserSessionMutationBody =
+  BodyType<BrowserSessionRequest>;
+export type RenewDirectorBrowserSessionMutationError = ErrorType<void>;
+
+/**
+ * @summary Rotate the HttpOnly cookie using the existing refresh-family lock
+ */
+export const useRenewDirectorBrowserSession = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renewDirectorBrowserSession>>,
+    TError,
+    { data: BodyType<BrowserSessionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof renewDirectorBrowserSession>>,
+  TError,
+  { data: BodyType<BrowserSessionRequest> },
+  TContext
+> => {
+  return useMutation(getRenewDirectorBrowserSessionMutationOptions(options));
+};
+
+/**
+ * @summary Revoke the cookie's family and immediately invalidate its browser access tokens
+ */
+export const getSignOutDirectorBrowserUrl = () => {
+  return `/api/auth/browser/logout`;
+};
+
+export const signOutDirectorBrowser = async (
+  browserSessionRequest: BrowserSessionRequest,
+  options?: RequestInit,
+): Promise<BrowserSignOutResult> => {
+  return customFetch<BrowserSignOutResult>(getSignOutDirectorBrowserUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(browserSessionRequest),
+  });
+};
+
+export const getSignOutDirectorBrowserMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof signOutDirectorBrowser>>,
+    TError,
+    { data: BodyType<BrowserSessionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof signOutDirectorBrowser>>,
+  TError,
+  { data: BodyType<BrowserSessionRequest> },
+  TContext
+> => {
+  const mutationKey = ["signOutDirectorBrowser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof signOutDirectorBrowser>>,
+    { data: BodyType<BrowserSessionRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return signOutDirectorBrowser(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SignOutDirectorBrowserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof signOutDirectorBrowser>>
+>;
+export type SignOutDirectorBrowserMutationBody =
+  BodyType<BrowserSessionRequest>;
+export type SignOutDirectorBrowserMutationError = ErrorType<void>;
+
+/**
+ * @summary Revoke the cookie's family and immediately invalidate its browser access tokens
+ */
+export const useSignOutDirectorBrowser = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof signOutDirectorBrowser>>,
+    TError,
+    { data: BodyType<BrowserSessionRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof signOutDirectorBrowser>>,
+  TError,
+  { data: BodyType<BrowserSessionRequest> },
+  TContext
+> => {
+  return useMutation(getSignOutDirectorBrowserMutationOptions(options));
+};
 
 /**
  * @summary Immediately send a push notification to a role or user

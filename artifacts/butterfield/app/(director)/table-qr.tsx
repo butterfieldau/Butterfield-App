@@ -13,7 +13,7 @@ import {
 import { Feather } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 import { BG, BLUE, NAVY, TEXT, MUTED, BORDER, CARD, GREEN } from '@/components/director/directorColors';
 
@@ -29,6 +29,19 @@ export function TableQrModal({ visible, onClose, tableLabel, qrUrl }: Props) {
   const [sharing, setSharing] = useState(false);
 
   const handleShare = async () => {
+    if (Platform.OS === 'web') {
+      // react-native-svg's native toDataURL method isn't available on web.
+      const svg = document.querySelector('#table-qr-image svg');
+      if (!svg) { Alert.alert('QR unavailable', 'Please reopen this table QR code.'); return; }
+      const data = new XMLSerializer().serializeToString(svg);
+      const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${tableLabel.replace(/[^a-z0-9]/gi, '-')}-qr.svg`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      return;
+    }
     if (!svgRef.current) {
       // Fallback: share the URL as text
       await Share.share({ message: `${tableLabel} QR code link:\n${qrUrl}` });
@@ -85,7 +98,7 @@ export function TableQrModal({ visible, onClose, tableLabel, qrUrl }: Props) {
         {/* Content */}
         <View style={st.body}>
           {/* QR card */}
-          <View style={st.qrCard}>
+          <View style={st.qrCard} nativeID="table-qr-image">
             <QRCode
               value={qrUrl || ' '}
               size={220}
@@ -118,12 +131,23 @@ export function TableQrModal({ visible, onClose, tableLabel, qrUrl }: Props) {
               ? <ActivityIndicator size="small" color="#fff" />
               : <Feather name="share-2" size={17} color="#fff" />
             }
-            <Text style={st.shareBtnText}>{sharing ? 'Preparing…' : 'Share QR Code'}</Text>
+            <Text style={st.shareBtnText}>{sharing ? 'Preparing…' : Platform.OS === 'web' ? 'Download QR (SVG)' : 'Share QR Code'}</Text>
           </Pressable>
 
           {/* Copy URL button */}
           <Pressable
-            onPress={() => Share.share({ message: qrUrl, title: `${tableLabel} table ordering link` })}
+            onPress={async () => {
+              if (Platform.OS !== 'web') {
+                await Share.share({ message: qrUrl, title: `${tableLabel} table ordering link` });
+                return;
+              }
+              try {
+                await navigator.clipboard.writeText(qrUrl);
+                Alert.alert('Link copied', 'The table ordering link has been copied to your clipboard.');
+              } catch {
+                Alert.alert('Table ordering link', qrUrl);
+              }
+            }}
             style={({ pressed }) => [st.copyBtn, pressed && { opacity: 0.7 }]}
           >
             <Feather name="link" size={15} color={BLUE} />

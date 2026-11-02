@@ -1176,7 +1176,7 @@ export default function ShopDisplayOrdersScreen() {
                           name: li.name,
                           variantName: li.variantName,
                           quantity: li.quantity,
-                          unitCents: li.unitCents ?? Math.round(li.lineTotalCents / li.quantity),
+                          unitCents: Math.round(li.lineTotalCents / li.quantity),
                         })));
                         setModifyReason('');
                         setProductPickerQuery('');

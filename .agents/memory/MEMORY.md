@@ -26,3 +26,4 @@
 - [Expo Launch runtime](expo-launch-runtime.md) — use an explicit runtime version; Launch detects native iOS even when no local ios directory exists.
 - [Shared router permissions](shared-router-permissions.md) — feature-specific guards must not intercept unrelated manager sales or order requests.
 - [Manual push semantics](manual-push-semantics.md) — confirmed one-time pushes stay separate from editable announcements; provider acceptance is not device delivery.
+- [Director portal separation](director-portal-separation.md) — separate web artifact and build; shared Director source, accounts, API and database, not a mobile-app feature.

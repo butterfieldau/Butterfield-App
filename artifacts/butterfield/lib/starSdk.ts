@@ -9,7 +9,10 @@
  * Star-only and should not be imported for Epson jobs.
  */
 
+import { Platform } from 'react-native';
+
 async function getStarApi() {
+  if (Platform.OS === 'web') throw new Error('Star printer and cash-drawer operations require the installed Butterfield app on the store network.');
   return import('react-native-star-io10');
 }
 

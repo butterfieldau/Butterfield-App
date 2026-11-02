@@ -52,16 +52,14 @@ describe('native credential protection', () => {
     nativeStore.failBiometricWrite = false;
   });
 
-  it('stores refresh credentials in the iOS keychain and biometric copy behind authentication', async () => {
+  it('keeps normal sessions durable and protects the optional biometric copy', async () => {
     await saveSessionCredentials('access-1', 'refresh-1', 'user-1');
     await enableBiometricSignIn('refresh-1', 'user-1');
     await expect(getBiometricRefreshToken()).resolves.toBe('refresh-1');
 
+    expect(nativeStore.async.get('butterfield_refresh_token')).toBe('refresh-1');
+    expect(nativeStore.secure.has('butterfield_refresh_token')).toBe(false);
     expect(nativeStore.secureSetCalls).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        key: 'butterfield_refresh_token',
-        options: expect.objectContaining({ keychainAccessible: 1 }),
-      }),
       expect.objectContaining({
         key: 'butterfield_biometric_refresh_token',
         options: expect.objectContaining({ requireAuthentication: true, keychainAccessible: 1 }),

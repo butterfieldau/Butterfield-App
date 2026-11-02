@@ -375,7 +375,7 @@ export default function DirectorProductsScreen() {
   );
 }
 
-const API_DOMAIN = process.env.EXPO_PUBLIC_DOMAIN ?? '';
+const API_DOMAIN = Platform.OS === 'web' ? '' : process.env.EXPO_PUBLIC_DOMAIN ?? '';
 function toDisplayUrl(url: string): string {
   if (!url) return '';
   if (url.startsWith('http://') || url.startsWith('https://')) return url;

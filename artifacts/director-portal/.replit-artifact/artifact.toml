@@ -1,0 +1,44 @@
+kind = "web"
+previewPath = "/director-portal/"
+title = "Butterfield Director Portal"
+description = "A separate browser portal for Butterfield Directors, reusing the existing Director screens, accounts, API, permissions and database."
+version = "1.0.0"
+id = "artifacts/director-portal"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/director-portal/" ]
+localPort = 25258
+
+[services.development]
+run = "pnpm --filter @workspace/director-portal run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/director-portal", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/director-portal/dist/public"
+
+[[services.production.rewrites]]
+from = "/director"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-*"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/notification-prefs"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/notifications"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/edit-details"
+to = "/portal.html"
+
+[services.env]
+PORT = "25258"
+BASE_PATH = "/director-portal/"

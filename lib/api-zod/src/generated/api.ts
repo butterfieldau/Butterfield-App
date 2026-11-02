@@ -8,6 +8,80 @@
 import * as zod from "zod";
 
 /**
+ * @summary Sign in an existing Director without location or device installation
+ */
+export const SignInDirectorBrowserHeader = zod.object({
+  "X-Browser-Session": zod
+    .enum(["1"])
+    .describe(
+      "Must accompany a same-origin HTTPS Origin; refresh-cookie scope is \/api\/auth\/browser.",
+    ),
+});
+
+export const SignInDirectorBrowserBody = zod.object({
+  email: zod.string().email(),
+  password: zod.string().min(1),
+});
+
+export const SignInDirectorBrowserResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.string(),
+    email: zod.string().nullable(),
+    name: zod.string(),
+    role: zod.enum(["director", "master"]),
+  }),
+});
+
+/**
+ * @summary Rotate the HttpOnly cookie using the existing refresh-family lock
+ */
+export const RenewDirectorBrowserSessionHeader = zod.object({
+  "X-Browser-Session": zod
+    .enum(["1"])
+    .describe(
+      "Must accompany a same-origin HTTPS Origin; refresh-cookie scope is \/api\/auth\/browser.",
+    ),
+});
+
+export const RenewDirectorBrowserSessionBody = zod
+  .object({})
+  .describe(
+    "Empty object; only the HttpOnly cookie is accepted as a refresh credential.",
+  );
+
+export const RenewDirectorBrowserSessionResponse = zod.object({
+  token: zod.string(),
+  user: zod.object({
+    id: zod.string(),
+    email: zod.string().nullable(),
+    name: zod.string(),
+    role: zod.enum(["director", "master"]),
+  }),
+});
+
+/**
+ * @summary Revoke the cookie's family and immediately invalidate its browser access tokens
+ */
+export const SignOutDirectorBrowserHeader = zod.object({
+  "X-Browser-Session": zod
+    .enum(["1"])
+    .describe(
+      "Must accompany a same-origin HTTPS Origin; refresh-cookie scope is \/api\/auth\/browser.",
+    ),
+});
+
+export const SignOutDirectorBrowserBody = zod
+  .object({})
+  .describe(
+    "Empty object; only the HttpOnly cookie is accepted as a refresh credential.",
+  );
+
+export const SignOutDirectorBrowserResponse = zod.object({
+  success: zod.boolean(),
+});
+
+/**
  * @summary Immediately send a push notification to a role or user
  */
 export const sendPushNotificationBodyTypeMax = 100;

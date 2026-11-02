@@ -1,5 +1,6 @@
 import { api, type ApiOrder, type ApiOrderItem } from './api';
 import { starOpenDrawer, starDirectSend } from './starSdk';
+import { Platform } from 'react-native';
 
 export interface PrintJob {
   orderId: string;
@@ -184,6 +185,7 @@ function base64ToUint8Array(base64: string): Uint8Array {
  * Epson printers use a raw TCP socket (react-native-tcp-socket).
  */
 async function sendPrinterBytes(printerIp: string, printerPort: number, result: { data: { bytes: string } }, printerBrand?: 'epson' | 'star'): Promise<void> {
+  if (Platform.OS === 'web') throw new Error('Receipt printer TCP commands require the installed Butterfield app on the store network. Browser Print / Save as PDF does not operate a receipt printer or cash drawer.');
   const bytes = base64ToUint8Array(result.data.bytes);
 
   if (printerBrand === 'star') {
@@ -202,6 +204,7 @@ async function sendPrinterBytes(printerIp: string, printerPort: number, result: 
  * error is surfaced only when the user actually taps Send Test Print.
  */
 async function sendViaTcp(printerIp: string, printerPort: number, bytes: Uint8Array): Promise<void> {
+  if (Platform.OS === 'web') throw new Error('Opening a cash drawer or sending receipt-printer commands requires the installed Butterfield app on the store network.');
   const port = isNaN(printerPort) || printerPort <= 0 ? 9100 : printerPort;
 
   let TcpSocket: Awaited<typeof import('react-native-tcp-socket')>['default'];

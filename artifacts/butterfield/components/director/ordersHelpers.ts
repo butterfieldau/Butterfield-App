@@ -3,7 +3,7 @@ import { Linking, Alert, Platform } from 'react-native';
 
 /** Returns YYYY-MM-DD for a date in the device's local timezone (for display grouping). */
 export function sydDate(d: Date | string): string {
-  return new Date(d).toLocaleDateString('en-CA');
+  return new Date(d).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
 }
 
 export function isSameDay(a: Date | string, b: Date | string): boolean {
@@ -21,7 +21,7 @@ export function isThisWeek(d: Date | string): boolean {
 
 export function fmtTime(iso: string | Date) {
   const d = typeof iso === 'string' ? new Date(iso) : iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+  return d.toLocaleTimeString('en-AU', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
 export function fmtDateChip(d: Date): string {
@@ -33,7 +33,7 @@ export function fmtDateChip(d: Date): string {
 }
 
 export function sydneyDateStr(): string {
-  return new Date().toLocaleDateString('en-CA');
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
 }
 
 export function shiftPosDate(dateStr: string, days: number): string {
@@ -125,7 +125,7 @@ export const ORDER_STATUS_SECTIONS = [
 ] as const;
 
 export function getWholesaleInvoiceUrl(orderId: string): string {
-  const base = process.env.EXPO_PUBLIC_DOMAIN
+  const base = Platform.OS === 'web' ? '/api' : process.env.EXPO_PUBLIC_DOMAIN
     ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/api`
     : 'http://localhost:80/api';
   return `${base}/wholesale/orders/${orderId}/invoice`;

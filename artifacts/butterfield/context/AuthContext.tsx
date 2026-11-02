@@ -1,9 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
+import { assertBrowserBoundary, BrowserBoundaryError, captureBrowserBoundary } from '@/lib/browserRequestBoundary';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   api,
   clearToken,
+  clearLegacyDirectorBrowserCredentials,
   getRefreshToken,
   getToken,
   logoutCurrentSession,
@@ -51,16 +55,47 @@ const USER_KEY = '@butterfield_user';
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const clearAccountQueries = useCallback(async () => {
+    if (isDirectorBrowserMode()) {
+      const boundary = captureBrowserBoundary();
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('butterfield-session-cleared'));
+      await queryClient.cancelQueries();
+      assertBrowserBoundary(boundary);
+      queryClient.clear();
+      return;
+    }
     const prefixes = ['loyalty-profile', 'loyalty-claimed-rewards', 'loyalty-qr-token', 'loyalty-transactions', 'orders', 'me'];
     await Promise.all(prefixes.map((key) => queryClient.cancelQueries({ queryKey: [key] })));
     prefixes.forEach((key) => queryClient.removeQueries({ queryKey: [key] }));
   }, [queryClient]);
   const [user, setUser] = useState<AuthContextUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const browserChannel = useMemo(() => isDirectorBrowserMode() && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('butterfield-director-session') : null, []);
+
+  useEffect(() => {
+    if (!browserChannel) return;
+    browserChannel.onmessage = () => {
+      // No credentials or account data are sent between tabs. Another tab's
+      // sign-in/out invalidates this tab rather than mixing two accounts.
+      void (async () => {
+        const boundary = await clearToken();
+        await clearAccountQueries();
+        assertBrowserBoundary(boundary);
+        setUser(null);
+      })().catch(error => {
+        if (!(error instanceof BrowserBoundaryError)) console.error('Could not clear the previous portal session', error);
+      });
+    };
+    return () => browserChannel.close();
+  }, [browserChannel, clearAccountQueries]);
 
   const cacheAuthenticatedUser = useCallback(async (res: AuthSessionResponse): Promise<AuthContextUser> => {
-    await saveSessionCredentials(res.token, res.refreshToken, res.user.id);
+    if (isDirectorBrowserMode() && !['director', 'master'].includes(res.user.role)) {
+      throw new Error('This account does not have Director portal access.');
+    }
+    const boundary = await saveSessionCredentials(res.token, res.refreshToken, res.user.id, isDirectorBrowserMode());
     await clearAccountQueries();
+    assertBrowserBoundary(boundary);
     const authenticatedUser: AuthContextUser = {
       id: res.user.id,
       name: res.user.name,
@@ -68,17 +103,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       role: res.user.role as UserRole,
     };
     setUser(authenticatedUser);
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
+    browserChannel?.postMessage('account-changed');
+    if (!isDirectorBrowserMode()) await AsyncStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
     registerPushToken(res.token).catch(() => {});
     return authenticatedUser;
-  }, [clearAccountQueries]);
+  }, [clearAccountQueries, browserChannel]);
 
   const updateAuthenticatedUser = useCallback(async (response: ProfileUpdateResponse): Promise<void> => {
+    let boundary = captureBrowserBoundary();
+    if (boundary?.accountId && response.user.id !== boundary.accountId) throw new BrowserBoundaryError();
     // Persist replacement credentials before exposing the new identity. If
     // storage fails, the old in-memory user and token remain untouched.
     if (response.token && response.refreshToken) {
-      await saveSessionCredentials(response.token, response.refreshToken, response.user.id);
+      boundary = await saveSessionCredentials(response.token, response.refreshToken, response.user.id, isDirectorBrowserMode()) ?? null;
     }
+    assertBrowserBoundary(boundary);
     const authenticatedUser: AuthContextUser = {
       id: response.user.id,
       name: response.user.name,
@@ -87,13 +126,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       phone: response.user.phone,
     };
     setUser(authenticatedUser);
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
+    if (!isDirectorBrowserMode()) await AsyncStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
     if (response.token) registerPushToken(response.token).catch(() => {});
   }, []);
 
-  useEffect(() => setSessionInvalidHandler(async () => {
-    await AsyncStorage.removeItem(USER_KEY);
+  useEffect(() => setSessionInvalidHandler(async (boundary) => {
+    assertBrowserBoundary(boundary);
+    if (!isDirectorBrowserMode()) await AsyncStorage.removeItem(USER_KEY);
     await clearAccountQueries();
+    assertBrowserBoundary(boundary);
     setUser(null);
   }), [clearAccountQueries]);
 
@@ -101,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
+        if (isDirectorBrowserMode()) await clearLegacyDirectorBrowserCredentials();
         let token = await getToken();
         const refreshToken = await getRefreshToken();
         if (!token && refreshToken) {
@@ -108,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           token = renewed.token;
         }
         if (token) {
-          const cached = await AsyncStorage.getItem(USER_KEY);
+          const cached = isDirectorBrowserMode() ? null : await AsyncStorage.getItem(USER_KEY);
           let cachedUser: AuthContextUser | null = null;
           if (cached) {
             try {
@@ -120,7 +162,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
 
           try {
+            const boundary = captureBrowserBoundary();
             const { user: fresh } = await api.auth.me();
+            assertBrowserBoundary(boundary);
             const u: AuthContextUser = {
               id: fresh.id,
               name: fresh.name,
@@ -129,11 +173,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               phone: fresh.phone,
             };
             setUser(u);
-            await AsyncStorage.setItem(USER_KEY, JSON.stringify(u));
+            if (!isDirectorBrowserMode()) await AsyncStorage.setItem(USER_KEY, JSON.stringify(u));
             // Re-register push token silently on app reopen
             const currentToken = await getToken();
             if (currentToken) registerPushToken(currentToken).catch(() => {});
           } catch (e: any) {
+            if (e instanceof BrowserBoundaryError) return;
             // The API layer clears only conclusive session/account rejections.
             // Network, proxy, and 5xx failures leave renewable credentials intact.
             if (!cachedUser) {
@@ -144,7 +189,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // else: transient error with a valid cached user — stay logged in.
           }
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof BrowserBoundaryError) return;
         // Let the app start even if session restore itself had a storage hiccup.
         // We only clear a session when the backend explicitly rejects it.
         setUser(null);
@@ -236,17 +282,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [cacheAuthenticatedUser]);
 
   const logout = useCallback(async () => {
+    const boundary = captureBrowserBoundary();
     // Best-effort: deregister push token before clearing session
     const token = await getToken();
+    assertBrowserBoundary(boundary);
     if (token) deregisterPushToken(token).catch(() => {});
-    await logoutCurrentSession().catch(() => {});
-    await clearToken();
-    await AsyncStorage.removeItem(USER_KEY);
+    if (isDirectorBrowserMode()) await logoutCurrentSession();
+    else await logoutCurrentSession().catch(() => {});
+    assertBrowserBoundary(boundary);
+    const clearedBoundary = await clearToken();
+    if (!isDirectorBrowserMode()) await AsyncStorage.removeItem(USER_KEY);
     await clearAccountQueries();
+    assertBrowserBoundary(clearedBoundary);
     setUser(null);
+    browserChannel?.postMessage('signed-out');
     // Vault session is in-memory only — cleared implicitly when user state resets.
     // VaultContext will lock on next auth check since vaultToken is not persisted.
-  }, [clearAccountQueries]);
+  }, [clearAccountQueries, browserChannel]);
 
   const value = useMemo(
     () => ({

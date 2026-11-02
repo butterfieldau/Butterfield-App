@@ -144,7 +144,7 @@ function getObjectPath(url: string): string | null {
 }
 
 // ─── Build displayable URL from stored image path ────────────────────────────
-const API_DOMAIN = process.env.EXPO_PUBLIC_DOMAIN
+const API_DOMAIN = Platform.OS === 'web' ? '' : process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
   : '';
 const CATEGORY_SORT_RECOMMENDATIONS: Array<{ key: string; label: string; sortOrder: number }> = [

@@ -7,7 +7,7 @@ import {
   ActivityIndicator, Alert, Platform, Pressable,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
-import { getToken } from '@/lib/api';
+import { getFreshAccessToken as getToken } from '@/lib/api';
 import {
   BG, CARD, BLUE, TEXT, MUTED, BORDER, GREEN, AMBER, PURPLE, PINK, TEAL,
   GLASS_SHADOW, RADIUS_MD, RADIUS_LG,
@@ -17,7 +17,7 @@ import ReportDateRangePicker, {
   type DateRange, type RangePreset, getPresetRange,
 } from './ReportDateRangePicker';
 
-const API_BASE = process.env.EXPO_PUBLIC_DOMAIN
+const API_BASE = Platform.OS === 'web' ? '/api' : process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/api`
   : 'http://localhost:80/api';
 

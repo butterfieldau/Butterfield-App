@@ -11,6 +11,71 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /auth/browser/staff-login:
+    post:
+      operationId: signInDirectorBrowser
+      summary: Sign in an existing Director without location or device installation
+      parameters:
+        - $ref: "#/components/parameters/BrowserSessionHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectorBrowserCredentials"
+      responses:
+        "200":
+          description: Memory-only access token; refresh credential is set only as a secure HttpOnly SameSite=Strict cookie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectorBrowserSession"
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Director role or same-origin request verification failed
+  /auth/browser/refresh:
+    post:
+      operationId: renewDirectorBrowserSession
+      summary: Rotate the HttpOnly cookie using the existing refresh-family lock
+      parameters:
+        - $ref: "#/components/parameters/BrowserSessionHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrowserSessionRequest"
+      responses:
+        "200":
+          description: New memory-only access token and rotated HttpOnly cookie; no JSON refresh credential
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectorBrowserSession"
+        "401":
+          description: Missing, expired or revoked cookie
+        "403":
+          description: Invalid same-origin request
+  /auth/browser/logout:
+    post:
+      operationId: signOutDirectorBrowser
+      summary: Revoke the cookie's family and immediately invalidate its browser access tokens
+      parameters:
+        - $ref: "#/components/parameters/BrowserSessionHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrowserSessionRequest"
+      responses:
+        "200":
+          description: Family revoked and cookie cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrowserSignOutResult"
+        "403":
+          description: Invalid same-origin request
   /notifications/send:
     post:
       operationId: sendPushNotification
@@ -195,7 +260,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 components:
+  parameters:
+    BrowserSessionHeader:
+      name: X-Browser-Session
+      in: header
+      required: true
+      schema: { type: string, enum: ["1"] }
+      description: Must accompany a same-origin HTTPS Origin; refresh-cookie scope is /api/auth/browser.
   schemas:
+    DirectorBrowserCredentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1 }
+    BrowserSessionRequest:
+      type: object
+      additionalProperties: false
+      description: Empty object; only the HttpOnly cookie is accepted as a refresh credential.
+    BrowserSignOutResult:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+    DirectorBrowserSession:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        user:
+          $ref: "#/components/schemas/DirectorBrowserAccount"
+    DirectorBrowserAccount:
+      type: object
+      additionalProperties: true
+      required: [id, email, name, role]
+      properties:
+        id: { type: string }
+        email: { type: [string, "null"] }
+        name: { type: string }
+        role: { type: string, enum: [director, master] }
     SpecialList:
       type: object
       required: [data, enabled]

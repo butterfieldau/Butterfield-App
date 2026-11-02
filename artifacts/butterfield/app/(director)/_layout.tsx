@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Href, Redirect, router, Tabs, usePathname } from 'expo-router';
 import React, { useMemo } from 'react';
-import { StatusBar, StyleSheet, View } from 'react-native';
+import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { getHomeRouteForRole, isInternalRole } from '@/lib/roleRoutes';
+import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 import { FloatingInternalTabBar } from '@/components/FloatingTabBar';
 import { LayoutSafeAreaContext } from '@/context/LayoutSafeAreaContext';
 import { BG, BLUE, NAVY } from '@/constants/directorColors';
@@ -43,7 +44,7 @@ export default function DirectorLayout() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
 
-  if (!user) return <Redirect href="/(customer)" />;
+  if (!user) return <Redirect href={(isDirectorBrowserMode() ? '/director' : '/(customer)') as any} />;
   if (!isInternalRole(user.role)) return <Redirect href={getHomeRouteForRole(user.role)} />;
   if (user.role === 'shop_display') return <Redirect href="/(shop-display)/pos" />;
 
@@ -236,7 +237,8 @@ export default function DirectorLayout() {
           headerShown: false,
           tabBarActiveTintColor:   BLUE,
           tabBarInactiveTintColor: '#111111',
-          tabBarStyle: {
+          // Web director portal: DirectorBrowserShell sidebar replaces the tab bar.
+          tabBarStyle: isDirectorBrowserMode() ? { display: 'none' } : {
             backgroundColor: '#FFFFFF',
             borderTopColor:  '#E5E7EB',
             borderTopWidth:  StyleSheet.hairlineWidth,

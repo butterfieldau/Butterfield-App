@@ -1,13 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { isDirectorBrowserMode } from './directorBrowserMode';
+import {
+  assertBrowserBoundary, BrowserBoundaryError, captureBrowserBoundary,
+  endBrowserSession, registerBrowserCredentials, type BrowserRequestBoundary,
+} from './browserRequestBoundary';
 
 const TOKEN_KEY = '@butterfield_token';
 const REFRESH_TOKEN_KEY = 'butterfield_refresh_token';
 const BIOMETRIC_REFRESH_TOKEN_KEY = 'butterfield_biometric_refresh_token';
 const BIOMETRIC_ACCOUNT_KEY = '@butterfield_biometric_account';
 
-const BASE = process.env.EXPO_PUBLIC_DOMAIN
+let browserAccessToken: string | null = null;
+const BASE = Platform.OS === 'web' && typeof window !== 'undefined'
+  ? `${window.location.origin}/api`
+  : process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/api`
   : '/api';
 
@@ -30,13 +38,13 @@ export function getWholesaleInvoiceUrl(orderId: string): string {
 
 export function getProductShareUrl(productId: string, slug?: string): string {
   const domain = process.env.EXPO_PUBLIC_DOMAIN;
-  const base = domain ? `https://${domain}` : '';
+  const base = isDirectorBrowserMode() && typeof window !== 'undefined' ? window.location.origin : domain ? `https://${domain}` : '';
   return `${base}/s/${slug ?? productId}`;
 }
 
 export function getTableQrUrl(storeId: string, tableNumber: string): string {
   const domain = process.env.EXPO_PUBLIC_DOMAIN;
-  const base = domain ? `https://${domain}` : '';
+  const base = isDirectorBrowserMode() && typeof window !== 'undefined' ? window.location.origin : domain ? `https://${domain}` : '';
   return `${base}/api/table/${encodeURIComponent(storeId)}/${encodeURIComponent(tableNumber)}`;
 }
 
@@ -65,7 +73,7 @@ export interface ProfileUpdateResponse {
   refreshToken?: string;
 }
 
-type SessionInvalidHandler = (() => void | Promise<void>) | null;
+type SessionInvalidHandler = ((boundary?: BrowserRequestBoundary | null | void) => void | Promise<void>) | null;
 let sessionInvalidHandler: SessionInvalidHandler = null;
 let refreshInFlight: Promise<AuthSessionResponse> | null = null;
 let logoutInFlight: Promise<void> | null = null;
@@ -106,6 +114,7 @@ export function setSessionInvalidHandler(handler: SessionInvalidHandler): () => 
 }
 
 export async function getToken(): Promise<string | null> {
+  if (isDirectorBrowserMode()) return browserAccessToken;
   return AsyncStorage.getItem(TOKEN_KEY);
 }
 /** Generated endpoint hooks use the same single-flight session renewal as the existing API. */
@@ -122,9 +131,12 @@ export async function getFreshAccessToken(): Promise<string | null> {
   return token;
 }
 export async function clearAccessToken(): Promise<void> {
+  if (isDirectorBrowserMode()) { browserAccessToken = null; return; }
   return AsyncStorage.removeItem(TOKEN_KEY);
 }
 export async function getRefreshToken(): Promise<string | null> {
+  // Sentinel only: the actual credential is an HttpOnly cookie.
+  if (isDirectorBrowserMode()) return 'browser-cookie';
   const persistedToken = await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
   if (persistedToken) return persistedToken;
 
@@ -152,6 +164,7 @@ async function getBiometricAccountId(): Promise<string | null> {
 }
 
 export async function isBiometricSignInEnabled(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
   return (await getBiometricAccountId()) !== null;
 }
 
@@ -163,6 +176,7 @@ export async function disableBiometricSignIn(): Promise<void> {
 }
 
 export async function enableBiometricSignIn(refreshToken: string, userId: string): Promise<void> {
+  if (Platform.OS === 'web') throw new Error('Biometric sign-in is only available in the installed Butterfield app.');
   await setDeviceCredential(BIOMETRIC_REFRESH_TOKEN_KEY, refreshToken, {
     requireAuthentication: true,
     authenticationPrompt: 'Enable biometric sign-in for Butterfield',
@@ -186,7 +200,15 @@ export async function saveSessionCredentials(
   token: string,
   refreshToken: string,
   userId?: string,
-): Promise<void> {
+  newSession = false,
+): Promise<BrowserRequestBoundary | null | void> {
+  if (isDirectorBrowserMode()) {
+    const boundary = registerBrowserCredentials(token, userId, newSession);
+    browserAccessToken = token;
+    await clearLegacyDirectorBrowserCredentials();
+    assertBrowserBoundary(boundary);
+    return boundary;
+  }
   // Persist the renewable credential first. If its write fails, the old access
   // and refresh pair remains retryable. If the later access-token write fails,
   // the successor refresh credential is already safe for the next retry.
@@ -211,7 +233,14 @@ export async function saveSessionCredentials(
   }
 }
 
-export async function clearToken(): Promise<void> {
+export async function clearToken(): Promise<BrowserRequestBoundary | null | void> {
+  browserAccessToken = null;
+  if (isDirectorBrowserMode()) {
+    const boundary = endBrowserSession();
+    await clearLegacyDirectorBrowserCredentials();
+    assertBrowserBoundary(boundary);
+    return boundary;
+  }
   await Promise.all([
     AsyncStorage.removeItem(TOKEN_KEY),
     AsyncStorage.removeItem(REFRESH_TOKEN_KEY),
@@ -219,14 +248,28 @@ export async function clearToken(): Promise<void> {
   ]);
 }
 
+/** Remove old Director credentials without signing a sibling customer/POS web app out. */
+export async function clearLegacyDirectorBrowserCredentials(): Promise<void> {
+  const stored = await AsyncStorage.getItem('@butterfield_user');
+  if (stored) {
+    try {
+      const role = JSON.parse(stored)?.role;
+      if (role && role !== 'director' && role !== 'master') return;
+    } catch { /* Malformed orphan credentials cannot be safely reused. */ }
+  }
+  await Promise.all([TOKEN_KEY, REFRESH_TOKEN_KEY, BIOMETRIC_ACCOUNT_KEY,
+    BIOMETRIC_REFRESH_TOKEN_KEY, '@butterfield_user'].map(key => AsyncStorage.removeItem(key)));
+}
+
 async function _vaultReq<T>(path: string, vaultToken: string, options: RequestInit = {}): Promise<T> {
+  const boundary = captureBrowserBoundary();
   return request<T>(path, {
     ...options,
     headers: {
       ...(options.headers as Record<string, string>),
       'X-Vault-Token': vaultToken,
     },
-  });
+  }, true, () => assertBrowserBoundary(boundary, true));
 }
 
 async function parseResponseBody(res: Response): Promise<any> {
@@ -243,27 +286,38 @@ function isTerminalSessionRejection(status: number, body: any): boolean {
   const code = body?.code;
   return (
     (status === 401 && code === 'SESSION_INVALID') ||
-    (status === 403 && ['ACCOUNT_INACTIVE', 'ACCOUNT_SUSPENDED', 'PENDING_SETUP', 'PROFILE_MISSING'].includes(code))
+    (status === 403 && ['SESSION_INVALID', 'ACCOUNT_INACTIVE', 'ACCOUNT_SUSPENDED', 'PENDING_SETUP', 'PROFILE_MISSING'].includes(code))
   );
 }
 
 async function invalidateLocalSession(): Promise<void> {
-  await clearToken();
-  await sessionInvalidHandler?.();
+  const boundary = await clearToken();
+  assertBrowserBoundary(boundary);
+  await sessionInvalidHandler?.(boundary);
 }
 
 async function performRefresh(refreshToken: string): Promise<AuthSessionResponse> {
-  const res = await fetch(`${BASE}/auth/refresh`, {
+  const boundary = captureBrowserBoundary();
+  const web = isDirectorBrowserMode();
+  const res = await fetch(`${BASE}/auth/${web ? 'browser/' : ''}refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
+    credentials: web ? 'same-origin' : 'omit',
+    headers: { 'Content-Type': 'application/json', ...(web ? { 'X-Browser-Session': '1' } : {}) },
+    body: JSON.stringify(web ? {} : { refreshToken }),
   });
   const body = await parseResponseBody(res);
+  assertBrowserBoundary(boundary);
   if (!res.ok) {
     if (isTerminalSessionRejection(res.status, body)) await invalidateLocalSession();
     throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status, body);
   }
   const session = body as AuthSessionResponse;
+  if (boundary?.accountId && session.user.id !== boundary.accountId) {
+    // A shared browser cookie changed in another tab. Never renew an existing
+    // account's action into the other account's identity.
+    await invalidateLocalSession();
+    throw new BrowserBoundaryError();
+  }
   await saveSessionCredentials(session.token, session.refreshToken, session.user.id);
   return session;
 }
@@ -275,8 +329,10 @@ export async function refreshAccessToken(refreshTokenOverride?: string): Promise
     throw new ApiError('Your session has ended. Please sign in again.', 401, { code: 'SESSION_INVALID' });
   }
 
+  const boundary = captureBrowserBoundary();
   refreshInFlight = (async () => {
     const refreshToken = refreshTokenOverride ?? await getRefreshToken();
+    assertBrowserBoundary(boundary);
     if (!refreshToken) {
       await invalidateLocalSession();
       throw new ApiError('Your session has expired. Please sign in again.', 401, { code: 'SESSION_INVALID' });
@@ -293,16 +349,18 @@ export async function refreshAccessToken(refreshTokenOverride?: string): Promise
 
 export function logoutCurrentSession(): Promise<void> {
   if (logoutInFlight) return logoutInFlight;
+  const boundary = captureBrowserBoundary();
   logoutInFlight = (async () => {
-    if (refreshInFlight) {
-      try {
-        await refreshInFlight;
-      } catch {
-        // A failed refresh cannot produce a successor credential to revoke.
-      }
-    }
-    const refreshToken = await getRefreshToken();
     try {
+      if (refreshInFlight) {
+        try {
+          await refreshInFlight;
+        } catch {
+          // A failed refresh cannot produce a successor credential to revoke.
+        }
+      }
+      const refreshToken = await getRefreshToken();
+      assertBrowserBoundary(boundary);
       await api.auth.logout(refreshToken);
     } finally {
       logoutInFlight = null;
@@ -311,28 +369,37 @@ export function logoutCurrentSession(): Promise<void> {
   return logoutInFlight;
 }
 
-async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, mayRefresh = true, guard?: () => void): Promise<T> {
+  const boundary = captureBrowserBoundary();
+  const check = () => { assertBrowserBoundary(boundary); guard?.(); };
   const token = await getToken();
+  check();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Session-Renewal': '1',
     ...(options.headers as Record<string, string>),
   };
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  const res = await fetch(`${BASE}${path}`, { ...options, headers });
+  if (isDirectorBrowserMode() && path === '/auth/staff-login') {
+    path = '/auth/browser/staff-login';
+    headers['X-Browser-Session'] = '1';
+  }
+  const res = await fetch(`${BASE}${path}`, { ...options, headers, credentials: isDirectorBrowserMode() ? 'same-origin' : 'omit' });
+  const body = await parseResponseBody(res);
+  check();
   if (!res.ok) {
-    const body = await parseResponseBody(res);
     const tokenRejected =
       res.status === 401 &&
       ['TOKEN_EXPIRED', 'TOKEN_INVALID'].includes(body?.code);
     if (mayRefresh && token && tokenRejected) {
       await refreshAccessToken();
-      return request<T>(path, options, false);
+      check();
+      return request<T>(path, options, false, guard);
     }
     if (isTerminalSessionRejection(res.status, body)) await invalidateLocalSession();
     throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status, body);
   }
-  return parseResponseBody(res) as Promise<T>;
+  return body as T;
 }
 
 export const api = {
@@ -351,12 +418,16 @@ export const api = {
       request<AuthSessionResponse>('/auth/social', { method: 'POST', body: JSON.stringify(data) }),
     refresh: (refreshToken?: string) => refreshAccessToken(refreshToken),
     logout: async (refreshToken: string | null) => {
-      const res = await fetch(`${BASE}/auth/logout`, {
+      const boundary = captureBrowserBoundary();
+      const web = isDirectorBrowserMode();
+      const res = await fetch(`${BASE}/auth/${web ? 'browser/' : ''}logout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        credentials: web ? 'same-origin' : 'omit',
+        headers: { 'Content-Type': 'application/json', ...(web ? { 'X-Browser-Session': '1' } : {}) },
+        body: JSON.stringify(web ? {} : { refreshToken }),
       });
       const body = await parseResponseBody(res);
+      assertBrowserBoundary(boundary);
       if (!res.ok) throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status, body);
       return body as { success: boolean };
     },
@@ -1364,9 +1435,13 @@ export const api = {
         method: 'POST', body: JSON.stringify(data),
       }),
     uploadFile: async (fileUri: string, filename: string, contentType: string): Promise<{ objectPath: string; servingUrl: string }> => {
-      const token = await getToken();
+      const token = await getFreshAccessToken();
       const formData = new FormData();
-      formData.append('file', { uri: fileUri, name: filename, type: contentType } as any);
+      if (Platform.OS === 'web') {
+        const file = await fetch(fileUri);
+        if (!file.ok) throw new Error('Could not read the selected file.');
+        formData.append('file', await file.blob(), filename);
+      } else formData.append('file', { uri: fileUri, name: filename, type: contentType } as any);
       const res = await fetch(`${BASE}/storage/uploads`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1386,9 +1461,13 @@ export const api = {
       fileUri: string, filename: string, contentType: string,
       category: string, productName: string
     ): Promise<{ objectPath: string; servingUrl: string }> => {
-      const token = await getToken();
+      const token = await getFreshAccessToken();
       const formData = new FormData();
-      formData.append('file', { uri: fileUri, name: filename, type: contentType } as any);
+      if (Platform.OS === 'web') {
+        const file = await fetch(fileUri);
+        if (!file.ok) throw new Error('Could not read the selected image.');
+        formData.append('file', await file.blob(), filename);
+      } else formData.append('file', { uri: fileUri, name: filename, type: contentType } as any);
       formData.append('category', category);
       formData.append('productName', productName);
       const res = await fetch(`${BASE}/storage/products/upload`, {

@@ -1,5 +1,6 @@
-import { router } from 'expo-router';
+import { router } from '@/lib/directorRouter';
 import { BLUE, GREEN, AMBER, PURPLE, RED, NAVY, TEAL, ROSE } from '@/constants/directorColors';
+import type { Href } from 'expo-router';
 
 export type RowItem = {
   icon: string;
@@ -10,6 +11,7 @@ export type RowItem = {
   directorOnly?: boolean;
   soon?: boolean;
   onPress?: () => void;
+  href?: Href;
 };
 
 export type RowGroup = {
@@ -40,21 +42,21 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Store Setup',
         items: [
-          { icon: 'map-pin', label: 'Store Locations',   sub: 'Open status, hours, printers, pickup, geofence and notes per store', color: BLUE, perm: 'settings', onPress: () => router.push('/director-store-locations' as any) },
-          { icon: 'truck',   label: 'Delivery Settings', sub: 'Slots, fee, blackout dates & category eligibility',                  color: BLUE, perm: 'settings', onPress: () => router.push('/director-settings-delivery' as any) },
+          { icon: 'map-pin', label: 'Store Locations',   sub: 'Open status, hours, printers, pickup, geofence and notes per store', color: BLUE, perm: 'settings', href: '/director-store-locations' as Href, onPress: () => router.push('/director-store-locations' as any) },
+          { icon: 'truck',   label: 'Delivery Settings', sub: 'Slots, fee, blackout dates & category eligibility',                  color: BLUE, perm: 'settings', href: '/director-settings-delivery' as Href, onPress: () => router.push('/director-settings-delivery' as any) },
         ],
       },
       {
         label: 'Catalogue & Menu',
         items: [
-          { icon: 'package', label: 'Build a Box', sub: 'Box sizes, prices, exclusions & premium add-ons', color: BLUE, perm: 'products', onPress: () => router.push('/director-build-a-box' as any) },
-          { icon: 'zap', label: 'App Specials', sub: 'Customer-app markdowns & Cookie + Soft Serve combos', color: BLUE, directorOnly: true, onPress: () => router.push('/director-app-specials' as any) },
+          { icon: 'package', label: 'Build a Box', sub: 'Box sizes, prices, exclusions & premium add-ons', color: BLUE, perm: 'products', href: '/director-build-a-box' as Href, onPress: () => router.push('/director-build-a-box' as any) },
+          { icon: 'zap', label: 'App Specials', sub: 'Customer-app markdowns & Cookie + Soft Serve combos', color: BLUE, directorOnly: true, href: '/director-app-specials' as Href, onPress: () => router.push('/director-app-specials' as any) },
         ],
       },
       {
         label: 'Stock & Inventory',
         items: [
-          { icon: 'archive',      label: 'Inventory',        sub: 'View & adjust stock on hand',          color: BLUE, perm: 'stock', onPress: () => router.push('/director-inventory' as any) },
+          { icon: 'archive',      label: 'Inventory',        sub: 'View & adjust stock on hand',          color: BLUE, perm: 'stock', href: '/director-inventory' as Href, onPress: () => router.push('/director-inventory' as any) },
           { icon: 'repeat',       label: 'Stock Movements',  sub: 'Receipts, write-offs & transfers',     color: BLUE, perm: 'stock', soon: true },
           { icon: 'alert-circle', label: 'Low Stock Alerts', sub: 'Reorder thresholds & email alerts',    color: BLUE, perm: 'stock', soon: true },
           { icon: 'dollar-sign',  label: 'Cost Tracking',    sub: 'COGS, margins & supplier pricing',     color: BLUE, perm: 'stock', soon: true },
@@ -63,7 +65,7 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Hardware & Devices',
         items: [
-          { icon: 'monitor', label: 'POS Devices',      sub: 'Counter iPad logins, store assignments & permissions', color: BLUE, directorOnly: true, onPress: () => router.push({ pathname: '/(director)/users', params: { mode: 'pos' } } as any) },
+          { icon: 'monitor', label: 'POS Devices',      sub: 'Counter iPad logins, store assignments & permissions', color: BLUE, directorOnly: true, href: { pathname: '/director-users', params: { mode: 'pos' } } as unknown as Href, onPress: () => router.push({ pathname: '/(director)/users', params: { mode: 'pos' } } as any) },
           { icon: 'server',  label: 'Kitchen Printers', sub: 'Kitchen display & order tickets',                      color: BLUE, directorOnly: true, soon: true },
         ],
       },
@@ -81,27 +83,27 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Accounts',
         items: [
-          { icon: 'briefcase', label: 'Wholesale Accounts', sub: 'B2B customers, account status & credit setup', color: BLUE, perm: 'users', onPress: () => router.push('/director-wholesale-accounts' as any) },
-          { icon: 'file-text', label: 'Invoice Management', sub: 'View unpaid & overdue invoices, mark as paid',  color: BLUE, perm: 'users', onPress: () => router.push('/director-wholesale-invoices' as any) },
+          { icon: 'briefcase', label: 'Wholesale Accounts', sub: 'B2B customers, account status & credit setup', color: BLUE, perm: 'users', href: '/director-wholesale-accounts' as Href, onPress: () => router.push('/director-wholesale-accounts' as any) },
+          { icon: 'file-text', label: 'Invoice Management', sub: 'View unpaid & overdue invoices, mark as paid',  color: BLUE, perm: 'users', href: '/director-wholesale-invoices' as Href, onPress: () => router.push('/director-wholesale-invoices' as any) },
         ],
       },
       {
         label: 'Pricing & Tiers',
         items: [
-          { icon: 'tag',         label: 'Pricing Tiers', sub: 'Tier names, discounts, qty breaks & customer assignments', color: BLUE, perm: 'pricing', onPress: () => router.push('/director-pricing' as any) },
+          { icon: 'tag',         label: 'Pricing Tiers', sub: 'Tier names, discounts, qty breaks & customer assignments', color: BLUE, perm: 'pricing', href: '/director-pricing' as Href, onPress: () => router.push('/director-pricing' as any) },
           { icon: 'credit-card', label: 'Credit Limits', sub: 'Enable credit & set limits per client',                   color: BLUE, perm: 'users',   soon: true },
         ],
       },
       {
         label: 'Delivery',
         items: [
-          { icon: 'truck', label: 'Delivery Settings', sub: 'Cutoff times, delivery windows & order reminders', color: BLUE, directorOnly: true, onPress: () => router.push('/director-wholesale-delivery' as any) },
+          { icon: 'truck', label: 'Delivery Settings', sub: 'Cutoff times, delivery windows & order reminders', color: BLUE, directorOnly: true, href: '/director-wholesale-delivery' as Href, onPress: () => router.push('/director-wholesale-delivery' as any) },
         ],
       },
       {
         label: 'Security & Compliance',
         items: [
-          { icon: 'shield', label: 'Wholesale Security Logs', sub: 'Pricing views, screenshots & terms acceptances', color: BLUE, perm: 'users', onPress: () => router.push('/director-wholesale-security' as any) },
+          { icon: 'shield', label: 'Wholesale Security Logs', sub: 'Pricing views, screenshots & terms acceptances', color: BLUE, perm: 'users', href: '/director-wholesale-security' as Href, onPress: () => router.push('/director-wholesale-security' as any) },
         ],
       },
     ],
@@ -118,14 +120,14 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Analytics',
         items: [
-          { icon: 'percent', label: 'Discount Codes', sub: 'Coupons, promotions & campaigns', color: BLUE, perm: 'pricing', onPress: () => router.push('/director-discounts' as any) },
+          { icon: 'percent', label: 'Discount Codes', sub: 'Coupons, promotions & campaigns', color: BLUE, perm: 'pricing', href: '/director-discounts' as Href, onPress: () => router.push('/director-discounts' as any) },
         ],
       },
       {
         label: 'Rewards & Loyalty',
         items: [
-          { icon: 'gift',    label: 'Loyalty Tiers',         sub: 'Blue, Silver, Gold & Black tiers',       color: BLUE, perm: 'rewards', onPress: () => router.push('/director-settings-loyalty-tiers' as any) },
-          { icon: 'star',    label: 'Reward Catalogue',      sub: 'Points redemption rewards & vouchers',   color: BLUE, perm: 'rewards', onPress: () => router.push('/director-settings-rewards' as any) },
+          { icon: 'gift',    label: 'Loyalty Tiers',         sub: 'Blue, Silver, Gold & Black tiers',       color: BLUE, perm: 'rewards', href: '/director-settings-loyalty-tiers' as Href, onPress: () => router.push('/director-settings-loyalty-tiers' as any) },
+          { icon: 'star',    label: 'Reward Catalogue',      sub: 'Points redemption rewards & vouchers',   color: BLUE, perm: 'rewards', href: '/director-settings-rewards' as Href, onPress: () => router.push('/director-settings-rewards' as any) },
           { icon: 'coffee',  label: 'Coffee Stamp Settings', sub: 'Stamp card thresholds & rewards',        color: BLUE, perm: 'rewards', soon: true },
           { icon: 'share-2', label: 'Referral Program',      sub: 'Referral codes & incentives',            color: BLUE, perm: 'rewards', soon: true },
           { icon: 'zap',     label: 'Points Rules',          sub: 'Earn rates, bonuses & expiry rules',     color: BLUE, perm: 'rewards', soon: true },
@@ -134,7 +136,7 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Marketing',
         items: [
-          { icon: 'image',   label: 'Banners',             sub: 'Homepage banners & hero images',         color: BLUE, perm: 'banners', onPress: () => router.push('/director-settings-banner' as any) },
+          { icon: 'image',   label: 'Banners',             sub: 'Homepage banners & hero images',         color: BLUE, perm: 'banners', href: '/director-settings-banner' as Href, onPress: () => router.push('/director-settings-banner' as any) },
           { icon: 'package', label: 'Featured Products',   sub: 'Highlight products on the home screen',  color: BLUE, perm: 'banners', soon: true },
           { icon: 'layout',  label: 'Homepage Promotions', sub: 'Banners, callouts & promo tiles',        color: BLUE, perm: 'banners', soon: true },
           { icon: 'sun',     label: 'Seasonal Campaigns',  sub: 'Holiday & event promotions',             color: BLUE, perm: 'banners', soon: true },
@@ -143,16 +145,16 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Announcements',
         items: [
-          { icon: 'bell',     label: 'Push Notifications',      sub: 'Send to all or segmented customers',     color: BLUE, perm: 'announcements', onPress: () => router.push('/director-settings-notify' as any) },
-          { icon: 'clock',    label: 'Scheduled Notifications', sub: 'Queue messages for later',               color: BLUE, perm: 'announcements', onPress: () => router.push('/director-settings-scheduled-notifications' as any) },
-          { icon: 'users',    label: 'Customer Segments',       sub: 'Target by tier, location or behaviour',  color: BLUE, perm: 'announcements', onPress: () => router.push('/director-customer-segments' as any) },
+          { icon: 'bell',     label: 'Push Notifications',      sub: 'Send to all or segmented customers',     color: BLUE, perm: 'announcements', href: '/director-settings-notify' as Href, onPress: () => router.push('/director-settings-notify' as any) },
+          { icon: 'clock',    label: 'Scheduled Notifications', sub: 'Queue messages for later',               color: BLUE, perm: 'announcements', href: '/director-settings-scheduled-notifications' as Href, onPress: () => router.push('/director-settings-scheduled-notifications' as any) },
+          { icon: 'users',    label: 'Customer Segments',       sub: 'Target by tier, location or behaviour',  color: BLUE, perm: 'announcements', href: '/director-customer-segments' as Href, onPress: () => router.push('/director-customer-segments' as any) },
           { icon: 'list',     label: 'Announcement History',    sub: 'Past sends & open rates',                color: BLUE, perm: 'announcements', soon: true },
         ],
       },
       {
         label: 'Customer Feedback',
         items: [
-          { icon: 'message-square', label: 'Feedback Inbox', sub: 'Star ratings, comments & order reviews', color: BLUE, perm: 'announcements', onPress: () => router.push('/director-feedback' as any) },
+          { icon: 'message-square', label: 'Feedback Inbox', sub: 'Star ratings, comments & order reviews', color: BLUE, perm: 'announcements', href: '/director-feedback' as Href, onPress: () => router.push('/director-feedback' as any) },
         ],
       },
     ],
@@ -169,27 +171,27 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'General',
         items: [
-          { icon: 'settings', label: 'Settings', sub: 'Store open toggle, daily special, geo-fence & demo accounts', color: BLUE, onPress: () => router.push('/director-settings' as any) },
+          { icon: 'settings', label: 'Settings', sub: 'Store open toggle, daily special, geo-fence & demo accounts', color: BLUE, href: '/director-settings' as Href, onPress: () => router.push('/director-settings' as any) },
         ],
       },
       {
         label: 'Notification Preferences',
         items: [
-          { icon: 'bell',     label: 'My Notifications', sub: 'Control what you get notified about',       color: BLUE,                     onPress: () => router.push('/notification-prefs' as any) },
+          { icon: 'bell',     label: 'My Notifications', sub: 'Control what you get notified about',       color: BLUE, href: '/notification-prefs' as Href, onPress: () => router.push('/notification-prefs' as any) },
           { icon: 'calendar', label: 'Scheduled Sends',  sub: 'Automate notification delivery times',       color: BLUE, directorOnly: true, soon: true },
         ],
       },
       {
         label: 'POS',
         items: [
-          { icon: 'lock',         label: 'POS Thresholds',   sub: 'Require manager PIN for refunds & large discounts', color: BLUE, directorOnly: true, onPress: () => router.push('/director-pos-thresholds' as any) },
-          { icon: 'shopping-bag', label: 'POS Transactions', sub: 'Read-only terminal sales history',                  color: BLUE, directorOnly: true, onPress: () => router.push('/director-pos-orders' as any) },
+          { icon: 'lock',         label: 'POS Thresholds',   sub: 'Require manager PIN for refunds & large discounts', color: BLUE, directorOnly: true, href: '/director-pos-thresholds' as Href, onPress: () => router.push('/director-pos-thresholds' as any) },
+          { icon: 'shopping-bag', label: 'POS Transactions', sub: 'Read-only terminal sales history',                  color: BLUE, directorOnly: true, href: '/director-pos-orders' as Href, onPress: () => router.push('/director-pos-orders' as any) },
         ],
       },
       {
         label: 'Security & Audit',
         items: [
-          { icon: 'shield', label: 'Security Log', sub: 'Audit events, login attempts, POS actions & director changes', color: BLUE, directorOnly: true, onPress: () => router.push('/director-security-log' as any) },
+          { icon: 'shield', label: 'Security Log', sub: 'Audit events, login attempts, POS actions & director changes', color: BLUE, directorOnly: true, href: '/director-security-log' as Href, onPress: () => router.push('/director-security-log' as any) },
         ],
       },
       {

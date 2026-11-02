@@ -1062,7 +1062,7 @@ function StoreEditorModal({
                               {table.tableNumber}
                             </Text>
                           </View>
-                          <Feather name="qr-code" size={14} color={MUTED} />
+                          <Feather name="grid" size={14} color={MUTED} />
                         </View>
                         {/* Label */}
                         <Text style={{ fontSize: 12, fontWeight: '600', color: TEXT }} numberOfLines={1}>

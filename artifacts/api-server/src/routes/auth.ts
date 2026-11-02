@@ -16,6 +16,7 @@ import { ensureStoreConfigSchemaReady } from '../lib/ensureStoreConfigSchemaRead
 import { getOrCreateCustomerLoyaltyProfile, ensureLoyaltySchemaReady } from '../lib/loyaltyIdentity.js';
 import { recordAuditLog } from '../lib/auditLog.js';
 import { sydneyDateParts } from '../lib/sydneyTime.js';
+import { browserSessionTransport } from '../middlewares/browserSession.js';
 
 const DEMO_EMAILS = ['customer@demo.com', 'staff@demo.com', 'wholesale@demo.com', 'director@demo.com', 'manager@demo.com', 'loyalty9@demo.com'];
 const REFRESH_SESSION_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
@@ -31,6 +32,7 @@ function getCoffeeStampGoalForNewUser(): number {
 }
 
 const router = Router();
+router.use(browserSessionTransport);
 
 type SessionUser = Pick<typeof usersTable.$inferSelect, 'id' | 'email' | 'role' | 'name' | 'authVersion'>;
 
@@ -58,6 +60,7 @@ function accessTokenTtlForRequest(req: { get(name: string): string | undefined }
 async function issueSessionCredentials(
   user: SessionUser,
   accessTokenTtl: Parameters<typeof signToken>[1] = ACCESS_TOKEN_TTL,
+  browser = false,
 ): Promise<{ token: string; refreshToken: string }> {
   await ensureMobileSessionSchemaReady();
   const refreshToken = newRefreshToken();
@@ -76,6 +79,7 @@ async function issueSessionCredentials(
       role: user.role,
       name: user.name,
       authVersion: user.authVersion,
+      ...(browser ? { browserFamilyId: sessionId } : {}),
     }, accessTokenTtl),
     refreshToken,
   };
@@ -457,6 +461,9 @@ router.post('/staff-login', loginRateLimit, async (req, res) => {
   }
 
   // Only internal roles past this point: staff | director | manager | master
+  if (res.locals.browserSession && !['director', 'master'].includes(user.role)) {
+    return res.status(403).json({ error: 'A Director account is required for the browser portal.', code: 'WRONG_PORTAL' });
+  }
   if (!['staff', 'director', 'manager', 'master', 'shop_display'].includes(user.role)) {
     recordLoginHistory({ email: email.toLowerCase().trim(), success: false, failReason: 'ACCOUNT_NOT_FOUND', req });
     return res.status(401).json({ error: 'No internal account found with that email address.', code: 'ACCOUNT_NOT_FOUND' });
@@ -508,7 +515,7 @@ router.post('/staff-login', loginRateLimit, async (req, res) => {
   if (user.role !== 'shop_display') {
     sendLoginAlertEmail({ email: user.email, name: user.name, role: user.role, req });
   }
-  const credentials = await issueSessionCredentials(sessionUser(user), accessTokenTtlForRequest(req));
+  const credentials = await issueSessionCredentials(sessionUser(user), accessTokenTtlForRequest(req), res.locals.browserSession === true);
   return res.json({ token: credentials.token, refreshToken: credentials.refreshToken, user: { id: user.id, email: user.email, role: user.role, name: user.name } });
 });
 
@@ -550,6 +557,11 @@ router.post('/refresh', refreshRateLimit, async (req, res) => {
       return { kind: 'rejected' as const, status: 401, code: 'SESSION_INVALID', reason: 'user_missing' };
     }
     const accountError = accountSessionError(user);
+    if (res.locals.browserSession && !['director', 'master'].includes(user.role)) {
+      await tx.update(mobileSessionsTable).set({ revokedAt: now, lastUsedAt: now, revocationReason: 'role_rejected' })
+        .where(eq(mobileSessionsTable.familyId, session.family_id));
+      return { kind: 'rejected' as const, status: 403, code: 'SESSION_INVALID', reason: 'role_rejected' };
+    }
     if (accountError) {
       await tx.update(mobileSessionsTable).set({ revokedAt: now, lastUsedAt: now, revocationReason: 'account_rejected' })
         .where(eq(mobileSessionsTable.familyId, session.family_id));
@@ -582,6 +594,7 @@ router.post('/refresh', refreshRateLimit, async (req, res) => {
       return {
         kind: 'success' as const,
         recovery: false,
+        familyId: session.family_id,
         user,
         refreshToken: nextRefreshToken,
         accessIssuedAt: Math.floor(now.getTime() / 1000),
@@ -601,7 +614,7 @@ router.post('/refresh', refreshRateLimit, async (req, res) => {
       ));
       if (successor && successor.expiresAt > now) {
         return {
-          kind: 'success' as const, recovery: true, user,
+          kind: 'success' as const, recovery: true, user, familyId: session.family_id,
           refreshToken: successorRefreshToken(refreshToken, session.successor_session_id),
           accessIssuedAt: Math.floor(new Date(session.revoked_at!).getTime() / 1000),
         };
@@ -645,6 +658,7 @@ router.post('/refresh', refreshRateLimit, async (req, res) => {
     name: user.name,
     authVersion: user.authVersion,
     iat: result.accessIssuedAt,
+    ...(res.locals.browserSession ? { browserFamilyId: result.familyId } : {}),
   });
   return res.json({
     token,

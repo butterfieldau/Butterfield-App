@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 vi.mock('../api', () => ({
   api: { director: { printerBytes: vi.fn() } },

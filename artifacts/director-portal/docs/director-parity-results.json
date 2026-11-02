@@ -1,0 +1,14 @@
+{
+  "route:/director": {
+    "status": "PARTIAL",
+    "evidence": "Chromium 1280×720: real fixture Director sign-in, logout and protected-route denial verified. WebKit, other roles in browser and remaining account/session journeys NOT_RUN; see browser-test-results.md."
+  },
+  "route:/director-dashboard": {
+    "status": "PARTIAL",
+    "evidence": "Desktop sidebar and dashboard observed after real sign-in in Chromium 1280×720. Metrics, trends, drilldowns and every dashboard action NOT_RUN."
+  },
+  "route:/director-orders": {
+    "status": "PARTIAL",
+    "evidence": "Direct bookmark and full reload retained authenticated Orders screen in Chromium 1280×720; logout then direct access/reload denied. Channel workflows and management actions NOT_RUN."
+  }
+}

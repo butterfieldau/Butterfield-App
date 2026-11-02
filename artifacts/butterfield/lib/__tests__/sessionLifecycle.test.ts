@@ -22,7 +22,9 @@ vi.mock('expo-secure-store', () => ({
 }));
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'web' },
+  // These cases exercise installed native bearer/refresh clients. Browser
+  // cookie transport is covered separately in browserSession.test.ts.
+  Platform: { OS: 'ios' },
 }));
 
 import {

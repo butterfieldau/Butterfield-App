@@ -1,8 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { randomBytes } from 'crypto';
-import { db, usersTable } from '@workspace/db';
-import { eq } from 'drizzle-orm';
+import { db, usersTable, mobileSessionsTable } from '@workspace/db';
+import { eq, and, isNull, gt } from 'drizzle-orm';
 
 export interface AuthUser {
   id: string;
@@ -13,6 +13,7 @@ export interface AuthUser {
 
 export interface AuthTokenPayload extends AuthUser {
   authVersion: number;
+  browserFamilyId?: string;
   iat?: number;
 }
 
@@ -73,6 +74,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const [currentUser] = await db.select({
       email: usersTable.email,
       authVersion: usersTable.authVersion,
+      role: usersTable.role,
+      status: usersTable.status,
+      isActive: usersTable.isActive,
     })
       .from(usersTable)
       .where(eq(usersTable.id, payload.id));
@@ -83,6 +87,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     ) {
       res.status(401).json({ error: 'Your session has been replaced. Please sign in again.', code: 'SESSION_INVALID' });
       return;
+    }
+    if (payload.browserFamilyId) {
+      const [activeSession] = await db.select({ id: mobileSessionsTable.id }).from(mobileSessionsTable).where(and(
+        eq(mobileSessionsTable.familyId, payload.browserFamilyId),
+        eq(mobileSessionsTable.userId, payload.id),
+        isNull(mobileSessionsTable.revokedAt),
+        gt(mobileSessionsTable.expiresAt, new Date()),
+      )).limit(1);
+      if (!activeSession || !['director', 'master'].includes(currentUser.role) ||
+          currentUser.role !== payload.role || currentUser.isActive === 'false' ||
+          ['inactive', 'suspended', 'pending'].includes(currentUser.status)) {
+        res.status(401).json({ error: 'Your browser session has ended. Please sign in again.', code: 'SESSION_INVALID' });
+        return;
+      }
     }
     req.user = payload;
     next();

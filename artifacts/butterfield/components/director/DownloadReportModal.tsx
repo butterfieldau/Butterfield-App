@@ -7,12 +7,12 @@ import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
-import { getToken } from '@/lib/api';
+import { getFreshAccessToken as getToken } from '@/lib/api';
 import { dl } from './reportStyles';
 import { BLUE, BORDER, MUTED } from './directorColors';
 import { toYMD, fmtDisplayDate } from './reportHelpers';
 
-const API_BASE = process.env.EXPO_PUBLIC_DOMAIN
+const API_BASE = Platform.OS === 'web' ? '/api' : process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/api`
   : 'http://localhost:80/api';
 

@@ -5,7 +5,9 @@ import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  ActivityIndicator,
   Alert,
+  Platform,
   Animated,
   Modal,
   Pressable,
@@ -110,7 +112,7 @@ function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { unlock, getBiometricPin } = useVault();
-  const [statusData, setStatusData] = useState<{ hasPinSet: boolean } | null>(null);
+  const [statusData, setStatusData] = useState<{ isPinSet: boolean } | null>(null);
   const [mode, setMode]     = useState<PinMode>('lock');
   const [pin, setPin]       = useState('');
   const [confirm, setConfirm] = useState('');
@@ -123,21 +125,25 @@ function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
   // potentially stale closure value of `pin` state.
   const createPinRef = useRef('');
 
-  useEffect(() => {
+  const loadStatus = () => {
     if (!user || (user.role !== 'director' && user.role !== 'manager' && user.role !== 'master')) return;
-    api.vault.status().then(r => {
+    setError('');
+    return api.vault.status().then(r => {
       const data = r.data as unknown as { isPinSet: boolean };
-      setStatusData(data as any);
+      setStatusData(data);
       setMode(data.isPinSet ? 'lock' : 'create');
     }).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 403) {
         setError('Access denied — director account required');
         return;
       }
-      setMode('create');
+      setError('The Vault status could not be loaded. Retry before entering or creating a PIN.');
     });
+  };
 
-    LocalAuthentication.hasHardwareAsync().then(hw => {
+  useEffect(() => {
+    void loadStatus();
+    if (Platform.OS !== 'web') LocalAuthentication.hasHardwareAsync().then(hw => {
       if (!hw) return;
       LocalAuthentication.isEnrolledAsync().then(ok => setHasBiometrics(ok));
     });
@@ -249,6 +255,17 @@ function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
                  : mode === 'confirm' ? 'Re-enter your PIN to confirm'
                  :                     'Enter your 6-digit vault PIN';
   const filled   = mode === 'confirm' ? confirm.length : pin.length;
+
+  if (!statusData) return (
+    <View style={{ flex: 1, backgroundColor: BG, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
+      {error ? <>
+        <Text accessibilityRole="alert" style={{ color: ERROR, textAlign: 'center' }}>{error}</Text>
+        <Pressable accessibilityRole="button" onPress={() => void loadStatus()} style={{ padding: 14 }}>
+          <Text style={{ color: GOLD }}>Retry Vault status</Text>
+        </Pressable>
+      </> : <ActivityIndicator color={GOLD} />}
+    </View>
+  );
 
   return (
     <View style={[{ flex: 1, backgroundColor: BG, paddingTop: insets.top }]}>

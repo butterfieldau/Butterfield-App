@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router } from '@/lib/directorRouter';
 import React from 'react';
 import {
   Alert, Pressable, ScrollView, StyleSheet, Text, View,

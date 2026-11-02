@@ -5,6 +5,45 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface DirectorBrowserCredentials {
+  email: string;
+  /** @minLength 1 */
+  password: string;
+}
+
+/**
+ * Empty object; only the HttpOnly cookie is accepted as a refresh credential.
+ */
+export interface BrowserSessionRequest {
+  [key: string]: unknown;
+}
+
+export interface BrowserSignOutResult {
+  success: boolean;
+}
+
+export type DirectorBrowserAccountRole =
+  (typeof DirectorBrowserAccountRole)[keyof typeof DirectorBrowserAccountRole];
+
+export const DirectorBrowserAccountRole = {
+  director: "director",
+  master: "master",
+} as const;
+
+export interface DirectorBrowserAccount {
+  id: string;
+  /** @nullable */
+  email: string | null;
+  name: string;
+  role: DirectorBrowserAccountRole;
+  [key: string]: unknown;
+}
+
+export interface DirectorBrowserSession {
+  token: string;
+  user: DirectorBrowserAccount;
+}
+
 export type AppSpecialKind =
   (typeof AppSpecialKind)[keyof typeof AppSpecialKind];
 
@@ -57,6 +96,13 @@ export interface SpecialList {
 export interface HealthStatus {
   status: string;
 }
+
+export type BrowserSessionHeaderParameter =
+  (typeof BrowserSessionHeaderParameter)[keyof typeof BrowserSessionHeaderParameter];
+
+export const BrowserSessionHeaderParameter = {
+  NUMBER_1: "1",
+} as const;
 
 export type SendPushNotificationBodyTargetRole =
   (typeof SendPushNotificationBodyTargetRole)[keyof typeof SendPushNotificationBodyTargetRole];

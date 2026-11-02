@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router } from '@/lib/directorRouter';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator, Alert, Pressable, RefreshControl,
