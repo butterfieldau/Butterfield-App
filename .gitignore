@@ -48,5 +48,6 @@ Thumbs.db
 .cache/
 .local/
 /generated-artifacts/
+/artifacts/butterfield/static-build/
 artifacts/butterfield/test-results/
 artifacts/butterfield/test-results/
