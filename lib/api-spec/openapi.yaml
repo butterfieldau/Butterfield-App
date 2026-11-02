@@ -11,6 +11,26 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /director/wholesale/{accountId}/statement:
+    get:
+      operationId: getWholesaleAccountStatement
+      summary: Current outstanding invoice statement for a wholesale account (director or master only)
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Read-only snapshot of recorded outstanding invoices in AUD; not a historical transaction ledger
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholesaleAccountStatement"
+        "403":
+          description: Director access required
+        "404":
+          description: Wholesale account not found
   /auth/browser/staff-login:
     post:
       operationId: signInDirectorBrowser
@@ -268,6 +288,54 @@ components:
       schema: { type: string, enum: ["1"] }
       description: Must accompany a same-origin HTTPS Origin; refresh-cookie scope is /api/auth/browser.
   schemas:
+    WholesaleAccountStatement:
+      type: object
+      required: [statementDate, generatedAt, currency, account, invoices, totals, notes]
+      properties:
+        statementDate: { type: string }
+        generatedAt: { type: string }
+        currency: { type: string, enum: [AUD] }
+        account:
+          type: object
+          required: [id, companyName, contactName, email, accountsEmail, address, abn, paymentTerms]
+          properties:
+            id: { type: string }
+            companyName: { type: string }
+            contactName: { type: [string, "null"] }
+            email: { type: [string, "null"] }
+            accountsEmail: { type: [string, "null"] }
+            address: { type: [string, "null"] }
+            abn: { type: [string, "null"] }
+            paymentTerms: { type: [string, "null"] }
+        invoices:
+          type: array
+          items:
+            type: object
+            required: [id, invoiceNumber, poReference, invoiceDate, dueDate, totalCents, owingCents, daysOverdue]
+            properties:
+              id: { type: string }
+              invoiceNumber: { type: string }
+              poReference: { type: [string, "null"] }
+              invoiceDate: { type: string }
+              dueDate: { type: [string, "null"] }
+              totalCents: { type: integer }
+              owingCents: { type: integer }
+              daysOverdue: { type: [integer, "null"] }
+        totals:
+          type: object
+          required: [outstandingCents, overdueCents, currentCents, days1To30Cents, days31To60Cents, days61To90Cents, daysOver90Cents, undatedCents]
+          properties:
+            outstandingCents: { type: integer }
+            overdueCents: { type: integer }
+            currentCents: { type: integer }
+            days1To30Cents: { type: integer }
+            days31To60Cents: { type: integer }
+            days61To90Cents: { type: integer }
+            daysOver90Cents: { type: integer }
+            undatedCents: { type: integer }
+        notes:
+          type: array
+          items: { type: string }
     DirectorBrowserCredentials:
       type: object
       additionalProperties: false

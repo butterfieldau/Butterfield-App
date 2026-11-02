@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator, Pressable,
   RefreshControl, ScrollView, Text, View,
@@ -8,6 +8,8 @@ import {
 import type { ApiOrder } from '@/lib/api';
 import { STATUS_COLORS, STATUS_LABEL } from '@/lib/orderStatus';
 import { normalizeOrderItems } from '@/lib/orderItems';
+import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
+import { WholesaleStatementModal } from './WholesaleStatementModal';
 import { 
   BG, SURFACE, SURFACE_RAISED, BORDER, 
   TEXT, TEXT_MUTED, TEXT_FAINT, 
@@ -167,6 +169,8 @@ export function WholesaleTabContent({
   onOrderPress: (order: ApiOrder) => void;
   onCreateNew: () => void;
 }) {
+  const browserMode = isDirectorBrowserMode();
+  const [statementOpen, setStatementOpen] = useState(false);
 
   const wholesaleOrders = useMemo(
     () => allOrders.filter((o) => o.orderSource === 'wholesale'),
@@ -249,6 +253,21 @@ export function WholesaleTabContent({
           </View>
         )}
 
+        {browserMode && (
+          <View style={{ paddingHorizontal: 20, paddingTop: 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <Pressable
+              onPress={() => setStatementOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Account statement"
+              testID="button-open-account-statement"
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: BORDER, backgroundColor: SURFACE, opacity: pressed ? 0.85 : 1 })}
+            >
+              <Feather name="file-text" size={14} color={TEXT} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: TEXT }}>Account statement</Text>
+            </Pressable>
+          </View>
+        )}
+
         {/* Filter chips */}
         <View>
           <ScrollView
@@ -315,6 +334,8 @@ export function WholesaleTabContent({
           </View>
         )}
       </ScrollView>
+
+      {browserMode && <WholesaleStatementModal visible={statementOpen} onClose={() => setStatementOpen(false)} />}
 
       {/* FAB */}
       <View style={{ position: 'absolute', bottom: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'flex-end' }}>

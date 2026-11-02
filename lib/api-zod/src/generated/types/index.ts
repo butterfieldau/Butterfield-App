@@ -30,3 +30,8 @@ export * from "./sendPushNotificationBodyTargetRole";
 export * from "./setAppSpecialsEnablement200";
 export * from "./setAppSpecialsEnablementBody";
 export * from "./specialList";
+export * from "./wholesaleAccountStatement";
+export * from "./wholesaleAccountStatementAccount";
+export * from "./wholesaleAccountStatementCurrency";
+export * from "./wholesaleAccountStatementInvoicesItem";
+export * from "./wholesaleAccountStatementTotals";

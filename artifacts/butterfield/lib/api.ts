@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import type { WholesaleAccountStatement } from '@workspace/api-client-react';
+export type { WholesaleAccountStatement } from '@workspace/api-client-react';
 import { isDirectorBrowserMode } from './directorBrowserMode';
 import {
   assertBrowserBoundary, BrowserBoundaryError, captureBrowserBoundary,
@@ -1089,6 +1091,8 @@ export const api = {
     wholesaleTermsAcceptances: () =>
       request<{ data: any[] }>('/director/wholesale-security/acceptances'),
     wholesaleInvoicesList: () => request<{ data: any[] }>('/director/wholesale/invoices'),
+    wholesaleStatement: (accountId: string) =>
+      request<WholesaleAccountStatement>(`/director/wholesale/${encodeURIComponent(accountId)}/statement`),
     markWholesaleInvoicePaid: (orderId: string, paymentReference?: string) =>
       request<{ data: any }>(`/director/wholesale/invoices/${orderId}/mark-paid`, {
         method: 'PATCH',

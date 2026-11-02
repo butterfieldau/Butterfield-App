@@ -5,6 +5,65 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type WholesaleAccountStatementCurrency =
+  (typeof WholesaleAccountStatementCurrency)[keyof typeof WholesaleAccountStatementCurrency];
+
+export const WholesaleAccountStatementCurrency = {
+  AUD: "AUD",
+} as const;
+
+export type WholesaleAccountStatementAccount = {
+  id: string;
+  companyName: string;
+  /** @nullable */
+  contactName: string | null;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  accountsEmail: string | null;
+  /** @nullable */
+  address: string | null;
+  /** @nullable */
+  abn: string | null;
+  /** @nullable */
+  paymentTerms: string | null;
+};
+
+export type WholesaleAccountStatementInvoicesItem = {
+  id: string;
+  invoiceNumber: string;
+  /** @nullable */
+  poReference: string | null;
+  invoiceDate: string;
+  /** @nullable */
+  dueDate: string | null;
+  totalCents: number;
+  owingCents: number;
+  /** @nullable */
+  daysOverdue: number | null;
+};
+
+export type WholesaleAccountStatementTotals = {
+  outstandingCents: number;
+  overdueCents: number;
+  currentCents: number;
+  days1To30Cents: number;
+  days31To60Cents: number;
+  days61To90Cents: number;
+  daysOver90Cents: number;
+  undatedCents: number;
+};
+
+export interface WholesaleAccountStatement {
+  statementDate: string;
+  generatedAt: string;
+  currency: WholesaleAccountStatementCurrency;
+  account: WholesaleAccountStatementAccount;
+  invoices: WholesaleAccountStatementInvoicesItem[];
+  totals: WholesaleAccountStatementTotals;
+  notes: string[];
+}
+
 export interface DirectorBrowserCredentials {
   email: string;
   /** @minLength 1 */

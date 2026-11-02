@@ -8,6 +8,53 @@
 import * as zod from "zod";
 
 /**
+ * @summary Current outstanding invoice statement for a wholesale account (director or master only)
+ */
+
+export const GetWholesaleAccountStatementParams = zod.object({
+  accountId: zod.coerce.string().min(1),
+});
+
+export const GetWholesaleAccountStatementResponse = zod.object({
+  statementDate: zod.string(),
+  generatedAt: zod.string(),
+  currency: zod.enum(["AUD"]),
+  account: zod.object({
+    id: zod.string(),
+    companyName: zod.string(),
+    contactName: zod.string().nullable(),
+    email: zod.string().nullable(),
+    accountsEmail: zod.string().nullable(),
+    address: zod.string().nullable(),
+    abn: zod.string().nullable(),
+    paymentTerms: zod.string().nullable(),
+  }),
+  invoices: zod.array(
+    zod.object({
+      id: zod.string(),
+      invoiceNumber: zod.string(),
+      poReference: zod.string().nullable(),
+      invoiceDate: zod.string(),
+      dueDate: zod.string().nullable(),
+      totalCents: zod.number(),
+      owingCents: zod.number(),
+      daysOverdue: zod.number().nullable(),
+    }),
+  ),
+  totals: zod.object({
+    outstandingCents: zod.number(),
+    overdueCents: zod.number(),
+    currentCents: zod.number(),
+    days1To30Cents: zod.number(),
+    days31To60Cents: zod.number(),
+    days61To90Cents: zod.number(),
+    daysOver90Cents: zod.number(),
+    undatedCents: zod.number(),
+  }),
+  notes: zod.array(zod.string()),
+});
+
+/**
  * @summary Sign in an existing Director without location or device installation
  */
 export const SignInDirectorBrowserHeader = zod.object({

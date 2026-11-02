@@ -30,6 +30,7 @@ import type {
   SetAppSpecialsEnablement200,
   SetAppSpecialsEnablementBody,
   SpecialList,
+  WholesaleAccountStatement,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -40,6 +41,102 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Current outstanding invoice statement for a wholesale account (director or master only)
+ */
+export const getGetWholesaleAccountStatementUrl = (accountId: string) => {
+  return `/api/director/wholesale/${accountId}/statement`;
+};
+
+export const getWholesaleAccountStatement = async (
+  accountId: string,
+  options?: RequestInit,
+): Promise<WholesaleAccountStatement> => {
+  return customFetch<WholesaleAccountStatement>(
+    getGetWholesaleAccountStatementUrl(accountId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetWholesaleAccountStatementQueryKey = (accountId: string) => {
+  return [`/api/director/wholesale/${accountId}/statement`] as const;
+};
+
+export const getGetWholesaleAccountStatementQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWholesaleAccountStatement>>,
+  TError = ErrorType<void>,
+>(
+  accountId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getWholesaleAccountStatement>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetWholesaleAccountStatementQueryKey(accountId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWholesaleAccountStatement>>
+  > = ({ signal }) =>
+    getWholesaleAccountStatement(accountId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!accountId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWholesaleAccountStatement>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetWholesaleAccountStatementQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWholesaleAccountStatement>>
+>;
+export type GetWholesaleAccountStatementQueryError = ErrorType<void>;
+
+/**
+ * @summary Current outstanding invoice statement for a wholesale account (director or master only)
+ */
+
+export function useGetWholesaleAccountStatement<
+  TData = Awaited<ReturnType<typeof getWholesaleAccountStatement>>,
+  TError = ErrorType<void>,
+>(
+  accountId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getWholesaleAccountStatement>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetWholesaleAccountStatementQueryOptions(
+    accountId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Sign in an existing Director without location or device installation

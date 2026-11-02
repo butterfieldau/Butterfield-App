@@ -40,6 +40,7 @@ import {
   updateClosedRegisterSessionNotes,
 } from '../lib/registers.js';
 import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
+import { wholesaleStatementsRouter } from './wholesale-statements.js';
 
 const router = Router();
 router.use(requireRole('director', 'manager', 'master'));
@@ -145,6 +146,7 @@ function resolveDirectorPermission(method: string, path: string): ManagerPermiss
 }
 
 router.use(requireManagerRoutePermission(resolveDirectorPermission));
+router.use(wholesaleStatementsRouter);
 
 // ── Enhanced Dashboard stats ─────────────────────────────────────────────────
 router.get('/stats', async (req, res) => {
