@@ -26,3 +26,9 @@ Treat account switching and Vault locking as request-lifetime boundaries, not on
 **Why:** Cancelling queries does not stop direct downloads/uploads or delayed state updates. An already-locked Vault can still have a pending PIN request that must not unlock it after the user returns to the tab.
 
 **How to apply:** Guard both request transmission and response consumption. Distinguish same-account renewal from a new sign-in, and discard pending Vault results after any lock, without applying these portal-only rules to native clients.
+
+The Director browser portal should have a smooth, professional, Apple-like web design while retaining Butterfield's branding, blue colours and actual logo.
+
+**Why:** The user explicitly requested this visual direction for the web portal.
+
+**How to apply:** Keep the browser experience web-first and brand-consistent; do not use this request to redesign the native app. Canvas mockups are review-only until the user approves integration.

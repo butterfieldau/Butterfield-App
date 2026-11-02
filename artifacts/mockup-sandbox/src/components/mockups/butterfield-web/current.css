@@ -1,0 +1,29 @@
+.bf-current{display:flex;min-height:100vh;background:#F2F2F7;color:#1C1C1E;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.bf-current *{box-sizing:border-box}
+.bf-current-side{width:248px;flex-shrink:0;background:#fff;border-right:1px solid #E5E7EB;height:100vh;display:flex;flex-direction:column}
+.bf-current-brand{padding:22px 20px 16px;border-bottom:1px solid #E5E7EB}
+.bf-current-brand strong{display:block;font-size:20px;font-weight:800;color:#1A2B4A;letter-spacing:-.4px}
+.bf-current-brand span{display:block;font-size:10px;font-weight:700;color:#007AFF;letter-spacing:1.4px;margin-top:2px}
+.bf-current-side nav{flex:1;overflow:auto;padding-bottom:16px}
+.bf-current-group{font-size:10px;font-weight:700;color:#8E8E93;letter-spacing:1.1px;text-transform:uppercase;padding:0 20px;margin:16px 0 4px}
+.bf-current-side nav button{display:flex;align-items:center;gap:8px;width:calc(100% - 16px);padding:7px 12px;margin:0 8px;border-radius:8px;border:0;background:transparent;text-align:left;color:#8E8E93;cursor:pointer}
+.bf-current-side nav button span{font-size:13.5px;color:#1C1C1E;font-weight:500}
+.bf-current-side nav button.is-active{background:#E8F2FF;color:#007AFF}
+.bf-current-side nav button.is-active span{color:#007AFF;font-weight:700}
+.bf-current-side footer{border-top:1px solid #E5E7EB;padding:16px}
+.bf-current-side footer strong{display:block;font-size:13px;font-weight:700}
+.bf-current-side footer small{display:block;font-size:11px;color:#8E8E93;margin-bottom:10px}
+.bf-current-side footer button{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid #E5E7EB;color:#FF3B30;font-size:13px;font-weight:600;background:#fff}
+.bf-current-main{flex:1;min-width:0;padding:24px;overflow:hidden}
+.bf-current-main h1{font-size:32px;font-weight:700;letter-spacing:-.5px;line-height:38px;margin:20px 0 4px}
+.bf-current-explainer{font-size:15px;color:#8E8E93;font-weight:500}
+.bf-current-context,.bf-current-caption{font-size:10px;color:#8E8E93;letter-spacing:.8px}
+.bf-current-revenue{display:flex;align-items:center;background:white;border-radius:20px;border:.5px solid #E5E7EB;box-shadow:0 1px 8px #0000000d;padding:16px 0;margin-top:24px}
+.bf-current-revenue>div:not(.bf-current-divider){flex:1;text-align:center;padding:0 4px}
+.bf-current-revenue span{display:block;font-size:10px;font-weight:700;color:#8E8E93;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+.bf-current-revenue strong{font-size:20px;font-weight:700}
+.bf-current-divider{width:.5px;height:48px;background:#E5E7EB}
+.bf-current-grid{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}
+.bf-current-grid section{width:48%;flex-grow:1;background:#fff;border-radius:20px;padding:16px;border:.5px solid #E5E7EB;box-shadow:0 1px 6px #0000000a}
+.bf-current-grid strong{display:block;font-size:34px;font-weight:700;line-height:38px}
+.bf-current-grid span{display:block;font-size:13px;color:#8E8E93;font-weight:500;margin-top:4px;line-height:17px}
