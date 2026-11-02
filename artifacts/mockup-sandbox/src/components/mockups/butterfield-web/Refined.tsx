@@ -18,10 +18,70 @@ const orders: Order[] = [
 ];
 
 const navGroups = [
-  { title: 'Overview', links: [{ label: 'Dashboard', icon: LayoutDashboard }, { label: 'Orders', icon: ShoppingBag, badge: '12' }] },
+  { title: 'Overview', links: [{ label: 'Dashboard', icon: LayoutDashboard }, { label: 'Orders', icon: ShoppingBag, badge: '12' }, { label: 'Notifications', icon: Bell, badge: '3' }] },
   { title: 'Business', links: [{ label: 'Wholesale', icon: Package }, { label: 'People', icon: Users }, { label: 'Products', icon: Package }, { label: 'Customers', icon: Users }, { label: 'Reports', icon: Activity }] },
   { title: 'Operations', links: [{ label: 'Roster & timesheets', icon: CalendarDays }, { label: 'Staff & permissions', icon: SlidersHorizontal }, { label: 'POS & tables', icon: CreditCard }, { label: 'Store & QR', icon: Settings2 }, { label: 'Vault', icon: Wallet }] },
 ];
+
+type SampleRecord = { name: string; detail: string; value: string; status: string };
+const sampleSections: Record<string, SampleRecord[]> = {
+  Orders: orders.map(o => ({ name: o.id, detail: `${o.customer} · ${o.channel}`, value: o.total, status: o.status })),
+  Wholesale: [
+    { name: 'Harbour House Café', detail: 'Invoice #1048 · Due today', value: '$486.00', status: 'Due today' },
+    { name: 'Morning Tide Kitchen', detail: 'Invoice #1045 · Due in 2 days', value: '$328.60', status: 'Due soon' },
+    { name: 'Little Fern Grocer', detail: 'Invoice #1042 · 6 days overdue', value: '$470.00', status: 'Overdue' },
+  ],
+  People: [
+    { name: 'Isabella Bennett', detail: 'Floor lead · Merrylands', value: '38.5 hrs', status: 'On shift' },
+    { name: 'Noah Williams', detail: 'Barista · Parramatta', value: '32 hrs', status: 'On shift' },
+    { name: 'Ava Patel', detail: 'Senior baker · Merrylands', value: '29.5 hrs', status: 'Upcoming' },
+  ],
+  Products: [
+    { name: 'Classic Choc Chip', detail: 'Cookies · 18 remaining', value: '$4.50', status: 'In stock' },
+    { name: 'Triple Choc Chunk', detail: 'Cookies · 3 remaining', value: '$5.20', status: 'Running low' },
+    { name: 'Macadamia White', detail: 'Cookies · 0 remaining', value: '$5.50', status: 'Out of stock' },
+  ],
+  Customers: [
+    { name: 'Maya Thompson', detail: '12 orders · Last visit today', value: '$286', status: 'Regular' },
+    { name: 'Oliver James', detail: '8 orders · Last visit today', value: '$174', status: 'Regular' },
+    { name: 'Amelia Chen', detail: '4 orders · Last visit Monday', value: '$92', status: 'New' },
+  ],
+  Reports: [
+    { name: 'Daily sales', detail: 'Sales by store and channel', value: '$2,846', status: 'Today' },
+    { name: 'Wholesale receivables', detail: 'Open invoices across 8 accounts', value: '$8,420', status: '4 overdue' },
+    { name: 'Labour hours', detail: 'Scheduled vs. worked', value: '184.5 hrs', status: 'This week' },
+  ],
+  'Roster & timesheets': [
+    { name: 'Morning team', detail: 'Merrylands · 5 staff scheduled', value: '7:00 am', status: 'Covered' },
+    { name: 'Midday team', detail: 'Parramatta · 3 staff scheduled', value: '11:30 am', status: '1 gap' },
+    { name: 'Evening team', detail: 'Merrylands · 4 staff scheduled', value: '3:00 pm', status: 'Covered' },
+  ],
+  'Staff & permissions': [
+    { name: 'Isabella Bennett', detail: 'Store manager · Merrylands', value: 'Manager', status: 'Active' },
+    { name: 'Noah Williams', detail: 'Floor lead · Parramatta', value: 'Staff', status: 'Active' },
+    { name: 'Grace Murphy', detail: 'Senior baker · Merrylands', value: 'Staff', status: 'Invite pending' },
+  ],
+  'POS & tables': [
+    { name: 'Merrylands register', detail: 'Register 01 · Session open', value: '$1,824', status: 'Trading' },
+    { name: 'Parramatta register', detail: 'Register 02 · Session open', value: '$1,022', status: 'Trading' },
+    { name: 'Table orders', detail: '5 active QR table orders', value: '5', status: 'In service' },
+  ],
+  'Store & QR': [
+    { name: 'Merrylands', detail: 'Shop 3/2 Main Lane', value: '7:00 am', status: 'Open' },
+    { name: 'Parramatta', detail: '125 Church Street', value: '8:00 am', status: 'Open' },
+    { name: 'Table QR menus', detail: 'Both stores · 24 tables', value: '24 active', status: 'Published' },
+  ],
+  Vault: [
+    { name: 'Wholesale price list', detail: 'Pricing · Updated 28 October', value: 'PDF', status: 'Protected' },
+    { name: 'Store lease', detail: 'Merrylands · Legal document', value: 'PDF', status: 'Protected' },
+    { name: 'Food safety plan', detail: 'Operations · Updated 12 August', value: 'PDF', status: 'Protected' },
+  ],
+  Notifications: [
+    { name: 'Wholesale invoice overdue', detail: 'Little Fern Grocer · #1042', value: '$470', status: '6 days overdue' },
+    { name: 'New app order', detail: 'Maya Thompson · BF-2841', value: '$24.80', status: '5 minutes ago' },
+    { name: 'Roster coverage gap', detail: 'Parramatta · Midday team', value: '1 shift', status: 'Needs review' },
+  ],
+};
 
 export function Refined() {
   const [active, setActive] = useState('Dashboard');
@@ -39,6 +99,9 @@ export function Refined() {
     const needle = query.toLowerCase();
     return matchesStatus && `${order.id} ${order.customer} ${order.channel}`.toLowerCase().includes(needle);
   }), [filter, query]);
+  const moduleRecords = useMemo(() => (sampleSections[active] ?? []).filter(row =>
+    `${row.name} ${row.detail} ${row.status}`.toLowerCase().includes(query.toLowerCase())
+  ), [active, query]);
 
   const title = active === 'Dashboard' ? 'Good morning, Alex' : active;
   const sectionText: Record<string, string> = {
@@ -91,7 +154,7 @@ export function Refined() {
         </div>
         <div className="bf-top-actions">
           <label className="bf-search"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search anything" aria-label="Search portal" /><kbd><Command size={11} /> K</kbd></label>
-          <button className="bf-icon-button bf-notification" aria-label="Notifications"><Bell size={18} /><i /></button>
+          <button className="bf-icon-button bf-notification" aria-label="Open notifications" onClick={() => setActive('Notifications')}><Bell size={18} /><i /></button>
           <div className="bf-top-avatar">AM</div>
         </div>
       </header>
@@ -111,6 +174,26 @@ export function Refined() {
           </div>
         </div>
 
+        {active !== 'Dashboard' && active !== 'Orders' ? <section className="bf-module-view" aria-label={`${active} workspace`}>
+          <div className="bf-module-summary">
+            <div><span className="bf-card-label">SAMPLE WORKSPACE</span><strong>{active === 'Wholesale' ? '$1,284.60' : `${moduleRecords.length} ${moduleRecords.length === 1 ? 'record' : 'records'}`}</strong><small>{active === 'Wholesale' ? 'Outstanding across 8 accounts · 1 overdue' : 'Preview data · Changes are not connected'}</small></div>
+            <button className="bf-primary-button" onClick={() => setActive(active === 'Wholesale' ? 'Orders' : 'Dashboard')}>{active === 'Wholesale' ? 'Review orders' : 'Back to dashboard'} <ArrowRight size={15} /></button>
+          </div>
+          <section className="bf-panel bf-module-panel">
+            <div className="bf-panel-header">
+              <div><div className="bf-panel-title-line"><h2>{active === 'Wholesale' ? 'Wholesale accounts' : active}</h2><span className="bf-count-pill">{active === 'Wholesale' ? '8' : moduleRecords.length}</span></div><p>Sample data for design review · no live records or actions.</p></div>
+              {active === 'Wholesale' && <button className="bf-text-link" onClick={() => setDrawer(true)}>Preview statement <ArrowRight size={14} /></button>}
+            </div>
+            <div className="bf-module-table">
+              <div className="bf-module-table-head"><span>{active === 'Wholesale' ? 'ACCOUNT / INVOICE' : 'NAME / DETAILS'}</span><span>{active === 'Wholesale' ? 'AMOUNT OWING' : 'VALUE'}</span><span>STATUS</span><span /></div>
+              {moduleRecords.map(row => <button className="bf-module-row" key={row.name} onClick={() => active === 'Wholesale' ? setDrawer(true) : setSelectedOrder({ id: row.name, channel: active, customer: row.detail, items: 1, total: row.value, time: 'Sample data', status: 'New' })}>
+                <span className="bf-module-primary"><strong>{row.name}</strong><small>{row.detail}</small></span><strong className="bf-module-value">{row.value}</strong><span className={`bf-module-status ${row.status.toLowerCase().includes('overdue') || row.status.includes('gap') ? 'attention' : ''}`}>{row.status}</span><ArrowRight size={15} className="bf-module-arrow" />
+              </button>)}
+              {moduleRecords.length === 0 && <div className="bf-empty-row"><Search size={19} /><strong>No matching records</strong><span>Try another search term.</span></div>}
+            </div>
+            {active === 'Wholesale' && <div className="bf-module-note"><CircleHelp size={15} /><span>Sample receivables only. In the working portal, account balances and statement amounts come from recorded invoices.</span></div>}
+          </section>
+        </section> : <>
         <section className="bf-overview-row" aria-label="Business overview">
           <article className="bf-revenue-card">
             <div className="bf-card-label">NET SALES <span className="bf-info-dot">i</span></div>
@@ -176,6 +259,7 @@ export function Refined() {
             <div className="bf-activity-note"><span><Clock3 size={14} /></span><div><strong>Due today</strong><p>Harbour House Café · Invoice #1048</p></div><span className="bf-note-amount">$486.00</span></div>
           </aside>
         </div>
+        </>}
         <footer className="bf-page-footer"><span>Butterfield Director Portal</span><span><Sparkles size={12} /> A little more clarity, every day.</span><span>Design preview · sample data only</span></footer>
       </main>
     </div>
