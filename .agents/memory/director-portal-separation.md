@@ -32,3 +32,9 @@ The Director browser portal should have a smooth, professional, Apple-like web d
 **Why:** The user explicitly requested this visual direction for the web portal.
 
 **How to apply:** Keep the browser experience web-first and brand-consistent; do not use this request to redesign the native app. Canvas mockups are review-only until the user approves integration.
+
+Run portal assembly, unit-test preparation and workflow restart serially, not concurrently.
+
+**Why:** Each recreates the same disposable runtime directory. Overlapping them can remove modules mid-export, producing misleading missing-file failures.
+
+**How to apply:** Finish unit/type checks before starting the portal workflow or build. For approved visual changes, keep overrides browser-only and preserve shared screen queries, actions and permission checks.

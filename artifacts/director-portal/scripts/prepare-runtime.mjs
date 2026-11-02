@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { prepareVisualTheme } from './prepare-visual-theme.mjs';
 
 const portal = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = path.resolve(portal, '../..');
@@ -28,7 +29,7 @@ export async function prepareRuntime() {
   // No source files, native routes, manifests or app configuration are edited.
   await fs.rm(stage, { recursive: true, force: true });
   await fs.mkdir(stage, { recursive: true });
-  for (const name of ['assets', 'components', 'constants', 'context', 'data', 'hooks', 'lib', 'plugins', 'stubs',
+  for (const name of ['assets', 'components', 'constants', 'context', 'data', 'hooks', 'lib', 'plugins', 'stubs', 'types',
     'package.json', 'tsconfig.json', 'babel.config.js', 'react-native.config.js', 'expo-env.d.ts']) {
     await fs.cp(path.join(shared, name), path.join(stage, name), { recursive: true });
   }
@@ -49,11 +50,11 @@ export async function prepareRuntime() {
   await fs.copyFile(path.join(portal, 'runtime/directorReturnTo.ts'), path.join(stage, 'lib/directorReturnTo.ts'));
 
   let layout = await fs.readFile(path.join(shared, 'app/_layout.tsx'), 'utf8');
-  layout = "import '@/lib/browserAlerts';\nimport { configureDirectorBrowserMode } from '@/lib/directorBrowserMode';\nimport { installBrowserFetchBoundary } from '@/lib/browserFetchBoundary';\n" + layout;
+  layout = "import '../portal-theme.css';\nimport '../portal-shell.css';\nimport '@/lib/browserAlerts';\nimport { configureDirectorBrowserMode } from '@/lib/directorBrowserMode';\nimport { installBrowserFetchBoundary } from '@/lib/browserFetchBoundary';\n" + layout;
   layout = mustReplace(layout, 'import { router, Stack } from "expo-router";',
     'import { Stack } from "expo-router";\nimport { router } from "@/lib/directorRouter";\nimport { DirectorBrowserShell } from "@/components/director/DirectorBrowserShell";\nimport { rememberDirectorDestination } from "@/lib/directorReturnTo";');
   layout = mustReplace(layout, 'setBaseUrl(process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : null);',
-    'configureDirectorBrowserMode(true);\ninstallBrowserFetchBoundary();\nsetBaseUrl(window.location.origin);');
+    'configureDirectorBrowserMode(true);\ninstallBrowserFetchBoundary();\ndocument.documentElement.dataset.butterfieldPortal = "true";\nsetBaseUrl(window.location.origin);');
   layout = mustReplace(layout, '<RootLayoutNav />', '<DirectorBrowserShell><RootLayoutNav /></DirectorBrowserShell>');
   // Native offline catalogue caching is not a portal account/session store.
   // Keep all portal query data in memory, eliminating hydration/account races.
@@ -105,6 +106,7 @@ function RootLayoutNav() {
   await fs.writeFile(path.join(stage, 'app.json'), JSON.stringify(config, null, 2));
   // This web resolver is owned by the portal, never loaded by a native build.
   await fs.copyFile(path.join(portal, 'runtime/metro.config.cjs'), path.join(stage, 'metro.config.js'));
+  await prepareVisualTheme(stage);
   return { stage, output };
 }
 

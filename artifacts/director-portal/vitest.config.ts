@@ -8,7 +8,7 @@ const runtime = path.resolve(import.meta.dirname, '../../generated-artifacts/dir
 const runtimeRequire = createRequire(path.join(runtime, 'package.json'));
 const sharedModules = [
   'react', 'react/jsx-runtime', 'react-dom/client', '@tanstack/react-query',
-  'react-native', '@react-native-async-storage/async-storage', 'expo-secure-store',
+  'react-native', '@react-native-async-storage/async-storage', 'expo-secure-store', 'expo-router',
 ];
 
 export default defineConfig({

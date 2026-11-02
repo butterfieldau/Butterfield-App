@@ -1,0 +1,60 @@
+/* Loaded only by the separate Director web assembly, never by the native app. */
+html[data-butterfield-portal] {
+  color-scheme: light;
+  --bf-blue: #1493ff;
+  --bf-navy: #1a2b4a;
+  --bf-surface: #ffffff;
+  --bf-canvas: #f5f8fd;
+  --bf-line: #e6ebf2;
+  background: var(--bf-canvas);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+html[data-butterfield-portal] body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  background: var(--bf-canvas);
+}
+html[data-butterfield-portal] :is(button, a, [role="button"], input, textarea, select):focus-visible {
+  outline: 3px solid #1493ff80;
+  outline-offset: 3px;
+}
+html[data-butterfield-portal] :is(input, textarea, select) {
+  accent-color: var(--bf-blue);
+  caret-color: var(--bf-blue);
+}
+html[data-butterfield-portal] [role="button"],
+html[data-butterfield-portal] button,
+html[data-butterfield-portal] a {
+  -webkit-tap-highlight-color: transparent;
+}
+[data-portal-page] { min-width: 0; }
+[data-portal-page-header] { flex-shrink: 0; }
+[data-portal-dashboard-content] {
+  padding: 26px 28px 40px !important;
+  max-width: 1600px;
+  width: 100%;
+  align-self: center;
+}
+[data-portal-card] {
+  border-radius: 16px !important;
+  border-width: 1px !important;
+  border-color: var(--bf-line) !important;
+  box-shadow: 0 2px 6px #1a2b4a03 !important;
+}
+@media (min-width: 1100px) {
+  [data-portal-kpi-grid] > * { width: calc(25% - 8px) !important; }
+}
+@media (max-width: 700px) {
+  [data-portal-page-header] { padding: 18px 16px !important; }
+  [data-portal-dashboard-content] { padding: 20px 16px 32px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-butterfield-portal] *, html[data-butterfield-portal] *::before, html[data-butterfield-portal] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media print {
+  html[data-butterfield-portal] { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
