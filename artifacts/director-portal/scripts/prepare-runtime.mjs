@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { prepareVisualTheme } from './prepare-visual-theme.mjs';
+import { aliases, sharedPages } from './portal-routes.mjs';
 
 const portal = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = path.resolve(portal, '../..');
@@ -11,13 +12,6 @@ const stage = path.join(workspace, 'generated-artifacts/director-runtime');
 export const output = path.join(workspace, 'generated-artifacts/director-web');
 const require = createRequire(path.join(shared, 'package.json'));
 const ts = require('typescript');
-const aliases = {
-  'director-dashboard': 'index', 'director-orders': 'orders', 'director-users': 'users',
-  'director-products': 'products', 'director-customers': 'customers', 'director-profile': 'profile',
-  'director-schedule': 'schedule', 'director-timesheets': 'timesheets',
-  'director-more': 'more', 'director-tasks': 'tasks', 'director-stores': 'stores',
-};
-const sharedPages = ['notification-prefs.tsx', 'edit-details.tsx', 'notifications.tsx'];
 function mustReplace(source, needle, replacement) {
   if (!source.includes(needle)) throw new Error(`Shared layout contract changed: missing ${needle.slice(0, 70)}`);
   return source.replace(needle, replacement);

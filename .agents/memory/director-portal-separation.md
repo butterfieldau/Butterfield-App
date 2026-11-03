@@ -38,3 +38,9 @@ Run portal assembly, unit-test preparation and workflow restart serially, not co
 **Why:** Each recreates the same disposable runtime directory. Overlapping them can remove modules mid-export, producing misleading missing-file failures.
 
 **How to apply:** Finish unit/type checks before starting the portal workflow or build. For approved visual changes, keep overrides browser-only and preserve shared screen queries, actions and permission checks.
+
+Use exact production refresh mappings for Director browser pages; do not rely on the partial wildcard `/director-*`.
+
+**Why:** That wildcard passed configuration validation, but the published application router returned plain-text 404s for Dashboard, Orders and Reports on reload, while the exact sign-in mapping worked.
+
+**How to apply:** Cover both trailing-slash forms, validate mappings against the real route inventory during builds, and remember that configuration fixes reach the published site only after republishing.

@@ -19,12 +19,389 @@ build = [ "pnpm", "--filter", "@workspace/director-portal", "run", "build" ]
 serve = "static"
 publicDir = "artifacts/director-portal/dist/public"
 
+# Exact paths intentionally avoid the partial wildcard that returned 404 on reload.
 [[services.production.rewrites]]
 from = "/director"
 to = "/portal.html"
 
 [[services.production.rewrites]]
-from = "/director-*"
+from = "/director/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-app-specials"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-app-specials/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-build-a-box"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-build-a-box/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-customer-segments"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-customer-segments/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-customers"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-customers/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-dashboard"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-dashboard/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-discounts"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-discounts/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-feedback"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-feedback/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-inventory"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-inventory/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-more"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-more/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-more-category"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-more-category/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-orders"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-orders/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-pos-orders"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-pos-orders/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-pos-thresholds"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-pos-thresholds/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-pricing"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-pricing/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-products"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-products/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-profile"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-profile/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-reports"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-reports/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-roster"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-roster/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-schedule"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-schedule/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-security-log"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-security-log/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-banner"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-banner/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-delivery"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-delivery/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-directors"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-directors/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-loyalty-tiers"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-loyalty-tiers/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-managers"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-managers/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-notify"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-notify/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-rewards"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-rewards/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-scheduled-notifications"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-settings-scheduled-notifications/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-accounts"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-accounts/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-hours"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-hours/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-roster"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-roster/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staffhub"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staffhub/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-stock"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-stock/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-store-locations"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-store-locations/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-stores"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-stores/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-tasks"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-tasks/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-timesheets"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-timesheets/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-users"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-users/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-vault"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-vault/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-vault-recipe"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-vault-recipe/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-vault-recipe-edit"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-vault-recipe-edit/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-accounts"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-accounts/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-delivery"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-delivery/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-invoices"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-invoices/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-security"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-wholesale-security/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/edit-details"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/edit-details/"
 to = "/portal.html"
 
 [[services.production.rewrites]]
@@ -32,11 +409,15 @@ from = "/notification-prefs"
 to = "/portal.html"
 
 [[services.production.rewrites]]
+from = "/notification-prefs/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
 from = "/notifications"
 to = "/portal.html"
 
 [[services.production.rewrites]]
-from = "/edit-details"
+from = "/notifications/"
 to = "/portal.html"
 
 [services.env]

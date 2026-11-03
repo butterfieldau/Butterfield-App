@@ -18,3 +18,6 @@ await new Promise((resolve, reject) => {
 for (const name of await fs.readdir(output)) {
   await fs.cp(path.join(output, name), path.join('dist/public', name === 'index.html' ? 'portal.html' : name), { recursive: true });
 }
+// Fail the publish build if a newly added portal page lacks its direct-load
+// mapping, rather than discovering the missing route after customers refresh.
+await import('./verify-build.mjs');

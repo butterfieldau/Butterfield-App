@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { getPortalPaths } from './portal-routes.mjs';
 const portal = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = path.resolve(portal, '../..');
 const output = path.join(portal, 'dist/public');
@@ -17,8 +18,10 @@ for (const asset of assets) {
   await fs.access(path.join(output, asset.slice(base.length)));
 }
 assert.ok(html.includes('noindex,nofollow'), 'Internal portal must not advertise search indexing');
-for (const destination of ['/director', '/director-*', '/notification-prefs', '/notifications', '/edit-details']) {
-  assert.ok(manifest.includes(`from = "${destination}"`), 'Missing production route fallback: ' + destination);
+for (const destination of await getPortalPaths()) {
+  for (const url of [destination, destination + '/']) {
+    assert.ok(manifest.includes(`from = "${url}"`), 'Missing exact production refresh route: ' + url);
+  }
 }
 assert.ok(!manifest.includes('from = "/*"'), 'Never apply the portal fallback to arbitrary paths/assets');
 const mobile = path.join(workspace, 'artifacts/butterfield');
