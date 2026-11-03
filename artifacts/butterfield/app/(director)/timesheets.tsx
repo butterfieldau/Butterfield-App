@@ -1630,7 +1630,8 @@ export default function DirectorTimesheetsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
       >
         {/* ── Top bar ─────────────────────────────────────────────────────── */}
-        <View style={[sc.topBar, { paddingTop: 8 }]}>
+        {/* The menu's z-index cannot escape this row's browser stacking context. */}
+        <View style={[sc.topBar, { paddingTop: 8 }, Platform.OS === 'web' && { position: 'relative', zIndex: 30 }]}>
           <View style={sc.locationPill}>
             <Feather name="map-pin" size={12} color={MUTED} />
             <Text style={sc.locationText}>Butterfield</Text>
