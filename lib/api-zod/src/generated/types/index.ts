@@ -19,6 +19,8 @@ export * from "./directorBrowserAccountRole";
 export * from "./directorBrowserCredentials";
 export * from "./directorBrowserSession";
 export * from "./healthStatus";
+export * from "./pushNotificationDestination";
+export * from "./pushNotificationDestinationKind";
 export * from "./quoteAppSpecials200";
 export * from "./quoteAppSpecials200ItemsItem";
 export * from "./quoteAppSpecialsBody";

@@ -3,6 +3,7 @@ import { db, pushTokensTable, notificationLogsTable, usersTable } from '@workspa
 import { eq, inArray, and } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { logger } from './logger.js';
+import { promotionsAllowed } from './notificationPolicy.js';
 
 const expo = new Expo({ useFcmV1: true } as any);
 const NOTIFICATION_SOUND = 'butterfield-push-tone.mp3';
@@ -59,8 +60,9 @@ async function resolveTokens(opts: SendNotificationOptions): Promise<string[]> {
   if (userIds.length === 0) return [];
 
   const rows = await db
-    .select({ token: pushTokensTable.token })
+    .select({ token: pushTokensTable.token, preferences: usersTable.notificationPreferences })
     .from(pushTokensTable)
+    .innerJoin(usersTable, eq(pushTokensTable.userId, usersTable.id))
     .where(
       and(
         inArray(pushTokensTable.userId, userIds),
@@ -68,7 +70,9 @@ async function resolveTokens(opts: SendNotificationOptions): Promise<string[]> {
       ),
     );
 
-  return rows.map((r) => r.token).filter((t) => Expo.isExpoPushToken(t));
+  return [...new Set(rows
+    .filter(row => opts.type !== 'director_broadcast' || promotionsAllowed(row.preferences))
+    .map(row => row.token).filter(t => Expo.isExpoPushToken(t)))];
 }
 
 /**

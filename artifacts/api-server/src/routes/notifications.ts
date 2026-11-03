@@ -13,6 +13,8 @@ import {
 import { ensureScheduledNotificationSchemaReady } from '../lib/ensureScheduledNotificationSchemaReady.js';
 import Expo from 'expo-server-sdk';
 import { SendPushNotificationBody, SendPushNotificationResponse } from '@workspace/api-zod';
+import { resolvePushDestination } from '../lib/notificationDestination.js';
+import { PUSH_AUDIENCE_ROLES } from '../lib/notificationPolicy.js';
 
 const router = Router();
 // ── Register / update push token ──────────────────────────────────────────────
@@ -83,7 +85,7 @@ router.post('/send', requireRole('director', 'manager', 'master'), requireManage
     res.status(400).json({ error: 'Provide a valid audience, title (up to 120 characters) and message (up to 1,000 characters).' });
     return;
   }
-  const { type, title, body, targetRole, targetUserId, data } = parsed.data;
+  const { type, title, body, targetRole, targetUserId, data, destination } = parsed.data;
   if (!type.trim() || !title.trim() || !body.trim() || (targetUserId !== undefined && !targetUserId.trim())) {
     res.status(400).json({ error: 'Notification fields must not be blank.' });
     return;
@@ -92,14 +94,31 @@ router.post('/send', requireRole('director', 'manager', 'master'), requireManage
     res.status(400).json({ error: 'Choose exactly one audience: a role or a user.' });
     return;
   }
+  if (targetRole === 'all' && !['director', 'master'].includes(req.user!.role)) {
+    res.status(403).json({ error: 'Only directors can send to all registered devices.' });
+    return;
+  }
+  let payload: Record<string, unknown> | undefined = data;
+  if (destination) {
+    try {
+      // Generated tap routes replace rather than trust caller-supplied actions.
+      const { actionType: _type, actionValue: _value, screen: _screen, orderId: _order, ...extra } = data ?? {};
+      payload = { ...extra, ...await resolvePushDestination(destination) };
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid notification destination.' });
+      return;
+    }
+  }
 
   const result = await sendNotification({
     type,
     title: title.trim(),
     body: body.trim(),
-    role: targetRole,
+    role: targetRole === 'all' ? undefined : targetRole,
+    roles: targetRole === 'all' ? PUSH_AUDIENCE_ROLES : undefined,
+    logTargetLabel: targetRole === 'all' ? 'all' : undefined,
     userId: targetUserId,
-    data,
+    data: payload,
     sentBy: req.user!.id,
   });
 

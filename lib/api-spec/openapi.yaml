@@ -122,13 +122,15 @@ paths:
                   maxLength: 1000
                 targetRole:
                   type: string
-                  enum: [customer, wholesale, staff, manager, director, master, shop_display]
+                  enum: [all, customer, wholesale, staff, manager, director, master, shop_display]
                 targetUserId:
                   type: string
                   minLength: 1
                 data:
                   type: object
                   additionalProperties: true
+                destination:
+                  $ref: "#/components/schemas/PushNotificationDestination"
       responses:
         "200":
           description: Expo acceptance counts, not confirmed device delivery
@@ -288,6 +290,16 @@ components:
       schema: { type: string, enum: ["1"] }
       description: Must accompany a same-origin HTTPS Origin; refresh-cookie scope is /api/auth/browser.
   schemas:
+    PushNotificationDestination:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [home, product, special]
+        id:
+          type: string
+          minLength: 1
     WholesaleAccountStatement:
       type: object
       required: [statementDate, generatedAt, currency, account, invoices, totals, notes]

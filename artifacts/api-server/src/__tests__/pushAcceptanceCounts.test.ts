@@ -4,13 +4,18 @@ const state = vi.hoisted(() => ({
   tokens: ['ExponentPushToken[a]', 'ExponentPushToken[b]'],
   tickets: [{ status: 'ok' }, { status: 'error', message: 'DeviceNotRegistered' }],
   push: vi.fn(), save: vi.fn(), lookupFailure: false,
+  preferences: [] as (string | null)[],
 }));
 vi.mock('@workspace/db', () => ({
   db: {
-    select: () => ({ from: () => ({ where: async () => {
+    select: (fields: Record<string, unknown>) => ({ from: () => {
+      const where = async () => {
       if (state.lookupFailure) throw new Error('Database unavailable');
-      return state.tokens.map(token => ({ token }));
-    } }) }),
+      if ('id' in fields) return [{ id: 'test-user' }];
+      return state.tokens.map((token, index) => ({ token, preferences: state.preferences[index] ?? null }));
+      };
+      return { where, innerJoin: () => ({ where }) };
+    } }),
     insert: () => ({ values: state.save }),
   },
   pushTokensTable: { userId: 'user_id', isActive: 'active', token: 'token' },
@@ -29,6 +34,7 @@ import { sendNotification } from '../lib/notificationService.js';
 beforeEach(() => {
   state.tokens = ['ExponentPushToken[a]', 'ExponentPushToken[b]'];
   state.lookupFailure = false;
+  state.preferences = [];
   state.push.mockReset().mockResolvedValue(state.tickets);
   state.save.mockReset().mockResolvedValue(undefined);
 });
@@ -55,5 +61,22 @@ describe('push acceptance accounting', () => {
     state.lookupFailure = true;
     expect(await sendNotification(options)).toMatchObject({ successCount: 0, failureCount: 1 });
     expect(state.push).not.toHaveBeenCalled();
+  });
+  it('deduplicates active device tokens for an all-role broadcast', async () => {
+    state.tokens = ['ExponentPushToken[a]', 'ExponentPushToken[a]'];
+    state.push.mockResolvedValue([{ status: 'ok' }]);
+    expect(await sendNotification({ ...options, userId: undefined, roles: ['customer', 'staff'], logTargetLabel: 'all' }))
+      .toMatchObject({ successCount: 1, failureCount: 0 });
+    expect(state.push.mock.calls[0][0]).toHaveLength(1);
+    expect(state.save.mock.calls[0][0]).toMatchObject({ targetRole: 'all' });
+  });
+  it('honours promotional opt-outs without suppressing transactional notifications', async () => {
+    state.preferences = ['{"promotions":false}', null];
+    state.push.mockResolvedValue([{ status: 'ok' }]);
+    await sendNotification(options);
+    expect(state.push.mock.calls[0][0].map((m: { to: string }) => m.to)).toEqual(['ExponentPushToken[b]']);
+    state.push.mockClear();
+    await sendNotification({ ...options, type: 'order_update' });
+    expect(state.push.mock.calls[0][0]).toHaveLength(2);
   });
 });

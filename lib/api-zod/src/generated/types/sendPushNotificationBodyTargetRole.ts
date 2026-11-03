@@ -10,6 +10,7 @@ export type SendPushNotificationBodyTargetRole =
   (typeof SendPushNotificationBodyTargetRole)[keyof typeof SendPushNotificationBodyTargetRole];
 
 export const SendPushNotificationBodyTargetRole = {
+  all: "all",
   customer: "customer",
   wholesale: "wholesale",
   staff: "staff",

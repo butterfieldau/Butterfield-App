@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueries } from '@tanstack/react-query';
@@ -83,12 +83,28 @@ function findOption(p: ProductData | undefined, id: string) {
 }
 
 export function AppSpecials() {
+  const params = useLocalSearchParams<{ specialId?: string; pushId?: string }>();
+  const requestedId = typeof params.specialId === 'string' ? params.specialId : undefined;
+  const requestedKey = `${requestedId ?? ''}:${typeof params.pushId === 'string' ? params.pushId : ''}`;
+  const openedRequest = useRef<string | null>(null);
   const { user } = useAuth();
   const isCustomer = user?.role === 'customer';
-  const { data, isLoading, isError, refetch, isRefetching } = useGetAppSpecials({
-    query: { enabled: isCustomer, staleTime: 30_000, refetchInterval: 60_000 } as any,
+  const { data, isLoading, isError, refetch, isRefetching, isFetching } = useGetAppSpecials({
+    query: {
+      enabled: isCustomer, staleTime: 30_000, refetchInterval: 60_000,
+      refetchOnMount: requestedId ? 'always' : true,
+    } as any,
   });
   const [active, setActive] = useState<AppSpecial | null>(null);
+  const [unavailableRequest, setUnavailableRequest] = useState(false);
+
+  useEffect(() => {
+    if (!isCustomer || !requestedId || !data || isLoading || isFetching || isError || openedRequest.current === requestedKey) return;
+    openedRequest.current = requestedKey;
+    const offer = data.enabled ? data.data.find(o => o.id === requestedId && o.status === 'live') : undefined;
+    setUnavailableRequest(!offer);
+    if (offer) setActive(offer);
+  }, [isCustomer, requestedId, requestedKey, data, isLoading, isFetching, isError]);
 
   useEffect(() => {
     if (!isCustomer) return;
@@ -111,6 +127,14 @@ export function AppSpecials() {
     );
   }
   const live = (data?.enabled ? data.data : []).filter(o => o.status === 'live' && o.state === 'published');
+  if (unavailableRequest) {
+    return <View style={{ padding: 16, gap: 8 }}>
+      <Text accessibilityRole="alert" style={{ color: TEXT }}>This special has ended or is no longer available.</Text>
+      <Pressable accessibilityRole="button" onPress={() => setUnavailableRequest(false)}>
+        <Text style={{ color: BLUE }}>Browse current specials</Text>
+      </Pressable>
+    </View>;
+  }
   if (live.length === 0) return null;
 
   return (

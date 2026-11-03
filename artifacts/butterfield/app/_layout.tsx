@@ -12,7 +12,7 @@ import { router, Stack } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Linking, Platform, StatusBar } from "react-native";
+import { Alert, AppState, Linking, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -157,6 +157,10 @@ function NotificationTapHandler() {
       // Scheduled announcement: interpret actionType/actionValue regardless of role
       const actionType  = typeof data.actionType  === 'string' ? data.actionType  : null;
       const actionValue = typeof data.actionValue === 'string' ? data.actionValue : null;
+      if (data.destinationType === 'special' && role !== 'customer') {
+        Alert.alert('Customer app special', 'This offer is only available when signed in with a customer account.');
+        return;
+      }
       if (actionType && actionValue) {
         if (actionType === 'screen') {
           router.push(actionValue as any);

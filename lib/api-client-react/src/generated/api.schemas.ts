@@ -5,6 +5,21 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type PushNotificationDestinationKind =
+  (typeof PushNotificationDestinationKind)[keyof typeof PushNotificationDestinationKind];
+
+export const PushNotificationDestinationKind = {
+  home: "home",
+  product: "product",
+  special: "special",
+} as const;
+
+export interface PushNotificationDestination {
+  kind: PushNotificationDestinationKind;
+  /** @minLength 1 */
+  id?: string;
+}
+
 export type WholesaleAccountStatementCurrency =
   (typeof WholesaleAccountStatementCurrency)[keyof typeof WholesaleAccountStatementCurrency];
 
@@ -167,6 +182,7 @@ export type SendPushNotificationBodyTargetRole =
   (typeof SendPushNotificationBodyTargetRole)[keyof typeof SendPushNotificationBodyTargetRole];
 
 export const SendPushNotificationBodyTargetRole = {
+  all: "all",
   customer: "customer",
   wholesale: "wholesale",
   staff: "staff",
@@ -198,6 +214,7 @@ export type SendPushNotificationBody = {
   /** @minLength 1 */
   targetUserId?: string;
   data?: SendPushNotificationBodyData;
+  destination?: PushNotificationDestination;
 };
 
 export type SendPushNotification200 = {

@@ -143,6 +143,7 @@ export const SendPushNotificationBody = zod.object({
   body: zod.string().min(1).max(sendPushNotificationBodyBodyMax),
   targetRole: zod
     .enum([
+      "all",
       "customer",
       "wholesale",
       "staff",
@@ -154,6 +155,12 @@ export const SendPushNotificationBody = zod.object({
     .optional(),
   targetUserId: zod.string().min(1).optional(),
   data: zod.record(zod.string(), zod.unknown()).optional(),
+  destination: zod
+    .object({
+      kind: zod.enum(["home", "product", "special"]),
+      id: zod.string().min(1).optional(),
+    })
+    .optional(),
 });
 
 export const sendPushNotificationResponseSuccessCountMin = 0;

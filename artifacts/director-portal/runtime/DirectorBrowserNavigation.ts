@@ -25,6 +25,7 @@ export const CORE: CoreItem[] = [
   { label: 'Staff accounts', href: '/director-staff-accounts', icon: 'users', match: ['director-staff-accounts'] },
   { label: 'Staff shift confirmations', href: '/director-staff-roster', icon: 'check-square', match: ['director-staff-roster'] },
   { label: 'Vault', href: '/director-vault', icon: 'lock', match: ['director-vault'] },
+  { label: 'Send push', href: '/director-settings-notify', icon: 'bell', match: ['director-settings-notify'] },
   { label: 'More', href: '/(director)/more', icon: 'more-horizontal', match: ['(director)', 'more'] },
 ];
 
@@ -42,7 +43,7 @@ export const CORE_GROUPS = [
   { key: 'overview', label: 'Overview', entries: ['Dashboard'] },
   { key: 'business', label: 'Business', entries: ['Orders', 'People', 'Products', 'Customers', 'Reports'] },
   { key: 'operations', label: 'Operations', entries: ['Timesheets', 'Roster', 'Staff Hub', 'Schedule', 'Tables & QR', 'Vault'] },
-  { key: 'management', label: 'Management', entries: ['Directors', 'Managers & permissions', 'Staff accounts', 'Staff shift confirmations', 'Profile'] },
+  { key: 'management', label: 'Management', entries: ['Directors', 'Managers & permissions', 'Staff accounts', 'Staff shift confirmations', 'Profile', 'Send push'] },
 ];
 
 function rawPathFromHref(href: any): string {

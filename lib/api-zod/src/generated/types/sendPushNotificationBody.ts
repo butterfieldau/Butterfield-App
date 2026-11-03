@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PushNotificationDestination } from "./pushNotificationDestination";
 import type { SendPushNotificationBodyData } from "./sendPushNotificationBodyData";
 import type { SendPushNotificationBodyTargetRole } from "./sendPushNotificationBodyTargetRole";
 
@@ -28,4 +29,5 @@ export type SendPushNotificationBody = {
   /** @minLength 1 */
   targetUserId?: string;
   data?: SendPushNotificationBodyData;
+  destination?: PushNotificationDestination;
 };
