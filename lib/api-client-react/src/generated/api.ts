@@ -18,6 +18,8 @@ import type {
 
 import type {
   AppSpecial,
+  ApproveDirectorTimesheets200,
+  ApproveDirectorTimesheetsBody,
   BrowserSessionRequest,
   BrowserSignOutResult,
   DirectorBrowserCredentials,
@@ -41,6 +43,96 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Approve pending completed timesheets in one atomic batch
+ */
+export const getApproveDirectorTimesheetsUrl = () => {
+  return `/api/director/timesheets/approve`;
+};
+
+export const approveDirectorTimesheets = async (
+  approveDirectorTimesheetsBody: ApproveDirectorTimesheetsBody,
+  options?: RequestInit,
+): Promise<ApproveDirectorTimesheets200> => {
+  return customFetch<ApproveDirectorTimesheets200>(
+    getApproveDirectorTimesheetsUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(approveDirectorTimesheetsBody),
+    },
+  );
+};
+
+export const getApproveDirectorTimesheetsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveDirectorTimesheets>>,
+    TError,
+    { data: BodyType<ApproveDirectorTimesheetsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof approveDirectorTimesheets>>,
+  TError,
+  { data: BodyType<ApproveDirectorTimesheetsBody> },
+  TContext
+> => {
+  const mutationKey = ["approveDirectorTimesheets"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof approveDirectorTimesheets>>,
+    { data: BodyType<ApproveDirectorTimesheetsBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return approveDirectorTimesheets(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApproveDirectorTimesheetsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof approveDirectorTimesheets>>
+>;
+export type ApproveDirectorTimesheetsMutationBody =
+  BodyType<ApproveDirectorTimesheetsBody>;
+export type ApproveDirectorTimesheetsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Approve pending completed timesheets in one atomic batch
+ */
+export const useApproveDirectorTimesheets = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveDirectorTimesheets>>,
+    TError,
+    { data: BodyType<ApproveDirectorTimesheetsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof approveDirectorTimesheets>>,
+  TError,
+  { data: BodyType<ApproveDirectorTimesheetsBody> },
+  TContext
+> => {
+  return useMutation(getApproveDirectorTimesheetsMutationOptions(options));
+};
 
 /**
  * @summary Current outstanding invoice statement for a wholesale account (director or master only)

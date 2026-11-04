@@ -8,6 +8,24 @@
 import * as zod from "zod";
 
 /**
+ * @summary Approve pending completed timesheets in one atomic batch
+ */
+
+export const approveDirectorTimesheetsBodyIdsMax = 10000;
+
+export const ApproveDirectorTimesheetsBody = zod.object({
+  ids: zod
+    .array(zod.string().min(1))
+    .min(1)
+    .max(approveDirectorTimesheetsBodyIdsMax),
+});
+
+export const ApproveDirectorTimesheetsResponse = zod.object({
+  approvedCount: zod.number(),
+  skippedCount: zod.number(),
+});
+
+/**
  * @summary Current outstanding invoice statement for a wholesale account (director or master only)
  */
 

@@ -14,6 +14,7 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { api, type DirectorShift, type RosterShift } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { useAuth } from '@/context/AuthContext';
+import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApprovalActions';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import TimeWheelPicker from '@/components/TimeWheelPicker';
 import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
@@ -1766,6 +1767,15 @@ export default function DirectorTimesheetsScreen() {
                 );
               })}
             </ScrollView>
+          )}
+
+          {Platform.OS === 'web' && !isLoading && (
+            <BulkTimesheetApprovalActions
+              key={`${rangeStart.getTime()}-${rangeEnd.getTime()}-${personFilter}`}
+              shifts={rangeShifts}
+              personId={personFilter}
+              rangeLabel={`${fmtShortDate(rangeStart)} – ${fmtShortDate(rangeEnd)}`}
+            />
           )}
 
           {/* ── Payroll summary (director only, all-people view) ─────────────── */}

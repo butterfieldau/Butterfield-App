@@ -178,6 +178,19 @@ export const BrowserSessionHeaderParameter = {
   NUMBER_1: "1",
 } as const;
 
+export type ApproveDirectorTimesheetsBody = {
+  /**
+   * @minItems 1
+   * @maxItems 10000
+   */
+  ids: string[];
+};
+
+export type ApproveDirectorTimesheets200 = {
+  approvedCount: number;
+  skippedCount: number;
+};
+
 export type SendPushNotificationBodyTargetRole =
   (typeof SendPushNotificationBodyTargetRole)[keyof typeof SendPushNotificationBodyTargetRole];
 

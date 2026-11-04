@@ -1,4 +1,6 @@
 import { priceSpecialOrderModification } from '../lib/specialOrderModification.js';
+import { ApproveDirectorTimesheetsBody } from '@workspace/api-zod';
+import { approveTimesheetBatch, TimesheetApprovalError } from '../lib/approveTimesheetBatch.js';
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -4114,6 +4116,26 @@ router.get('/reports/customers', async (req, res) => {
 });
 
 // ── Timesheets ────────────────────────────────────────────────────────────────
+router.post('/timesheets/approve', async (req, res) => {
+  const parsed = ApproveDirectorTimesheetsBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Choose the timesheets to approve.' });
+    return;
+  }
+  try {
+    const result = await approveTimesheetBatch(
+      parsed.data.ids, req.user!.id, (req as any).managerViewScope === 'self',
+    );
+    res.json(result);
+  } catch (error) {
+    if (error instanceof TimesheetApprovalError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
+});
+
 router.post('/timesheets', async (req, res) => {
   const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
   const { userId, clockIn, clockOut, unpaidBreakMins } = req.body as {
