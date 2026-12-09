@@ -8,6 +8,123 @@
 import * as zod from "zod";
 
 /**
+ * @summary Sign in an internal manager, director, or master account
+ */
+
+export const StaffWebLoginBody = zod.object({
+  email: zod.string().min(1),
+  password: zod.string().min(1),
+});
+
+export const StaffWebLoginResponse = zod.object({
+  token: zod.string(),
+  refreshToken: zod.string().optional(),
+  user: zod.object({
+    id: zod.string(),
+    email: zod.string(),
+    role: zod.string(),
+    name: zod.string(),
+  }),
+});
+
+/**
+ * @summary Pricing tiers and recently onboarded wholesale accounts for managers and directors
+ */
+export const GetWholesaleOnboardMetaResponse = zod.object({
+  tiers: zod.array(
+    zod.object({
+      id: zod.string(),
+      name: zod.string(),
+      discountPercent: zod.number(),
+    }),
+  ),
+  recentAccounts: zod.array(
+    zod.object({
+      id: zod.string(),
+      userId: zod.string(),
+      companyName: zod.string(),
+      contactName: zod.string(),
+      email: zod.string(),
+      phone: zod.string().nullish(),
+      abn: zod.string().nullish(),
+      deliveryAddress: zod.string().nullish(),
+      suburb: zod.string().nullish(),
+      state: zod.string().nullish(),
+      postcode: zod.string().nullish(),
+      accountsEmail: zod.string().nullish(),
+      pricingTier: zod.string(),
+      status: zod.string(),
+      createdAt: zod.string(),
+    }),
+  ),
+  totalApprovedCount: zod.number(),
+});
+
+/**
+ * @summary Register and immediately approve a wholesale account on a customer's behalf
+ */
+export const registerWholesaleAccountBodyCompanyNameMax = 160;
+
+export const registerWholesaleAccountBodyContactNameMax = 120;
+
+export const registerWholesaleAccountBodyEmailMax = 200;
+
+export const registerWholesaleAccountBodyPasswordMin = 6;
+export const registerWholesaleAccountBodyPasswordMax = 128;
+
+export const registerWholesaleAccountBodyPhoneMax = 40;
+
+export const registerWholesaleAccountBodyAbnMax = 32;
+
+export const registerWholesaleAccountBodyDeliveryAddressMax = 240;
+
+export const registerWholesaleAccountBodySuburbMax = 80;
+
+export const registerWholesaleAccountBodyStateMax = 20;
+
+export const registerWholesaleAccountBodyPostcodeMax = 16;
+
+export const registerWholesaleAccountBodyAccountsEmailMax = 200;
+
+export const registerWholesaleAccountBodyTierIdMax = 100;
+
+export const registerWholesaleAccountBodyNotesMax = 1000;
+
+export const RegisterWholesaleAccountBody = zod.object({
+  companyName: zod
+    .string()
+    .min(1)
+    .max(registerWholesaleAccountBodyCompanyNameMax),
+  contactName: zod
+    .string()
+    .min(1)
+    .max(registerWholesaleAccountBodyContactNameMax),
+  email: zod.string().email().max(registerWholesaleAccountBodyEmailMax),
+  password: zod
+    .string()
+    .min(registerWholesaleAccountBodyPasswordMin)
+    .max(registerWholesaleAccountBodyPasswordMax),
+  phone: zod.string().max(registerWholesaleAccountBodyPhoneMax).optional(),
+  abn: zod.string().max(registerWholesaleAccountBodyAbnMax).optional(),
+  deliveryAddress: zod
+    .string()
+    .max(registerWholesaleAccountBodyDeliveryAddressMax)
+    .optional(),
+  suburb: zod.string().max(registerWholesaleAccountBodySuburbMax).optional(),
+  state: zod.string().max(registerWholesaleAccountBodyStateMax).optional(),
+  postcode: zod
+    .string()
+    .max(registerWholesaleAccountBodyPostcodeMax)
+    .optional(),
+  accountsEmail: zod
+    .string()
+    .max(registerWholesaleAccountBodyAccountsEmailMax)
+    .optional(),
+  tierId: zod.string().max(registerWholesaleAccountBodyTierIdMax).optional(),
+  notes: zod.string().max(registerWholesaleAccountBodyNotesMax).optional(),
+});
+
+/**
  * @summary Approve pending completed timesheets in one atomic batch
  */
 

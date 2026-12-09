@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/wholesale-signup/"
+title = "Butterfield Wholesale Registration"
+description = "Web-based wholesale onboarding link for Butterfield managers and directors to sign up wholesale customers with ready-to-use app login credentials."
+version = "1.0.0"
+id = "artifacts/wholesale-signup"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/wholesale-signup/" ]
+localPort = 21562
+
+[services.development]
+run = "pnpm --filter @workspace/wholesale-signup run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/wholesale-signup", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/wholesale-signup/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21562"
+BASE_PATH = "/wholesale-signup/"

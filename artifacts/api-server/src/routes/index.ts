@@ -31,6 +31,7 @@ import posRouter from "./pos.js";
 import linklyNotificationsRouter from "./linkly-notifications.js";
 import vaultRouter from "./vault.js";
 import { wholesaleTermsRouter, directorWholesaleSecurityRouter } from "./wholesale-terms.js";
+import wholesaleOnboardRouter from "./wholesale-onboard.js";
 import tableRouter from "./table.js";
 import { customerSpecialsRouter, directorSpecialsRouter } from "./app-specials.js";
 
@@ -45,6 +46,7 @@ router.use("/orders", ordersRouter);
 router.use("/loyalty", loyaltyRouter);
 router.use("/staff", staffRouter);
 router.use("/wholesale", wholesaleRouter);
+router.use("/wholesale-onboard", wholesaleOnboardRouter);
 router.use("/payment", paymentRouter);
 router.use("/addresses", addressesRouter);
 router.use("/director", directorPricingRouter);

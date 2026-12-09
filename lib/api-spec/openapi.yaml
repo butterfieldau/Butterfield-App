@@ -11,6 +11,65 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /auth/staff-login:
+    post:
+      operationId: staffWebLogin
+      summary: Sign in an internal manager, director, or master account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffWebLoginInput"
+      responses:
+        "200":
+          description: Authenticated session token and user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffWebLoginResult"
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Account cannot access internal login
+  /wholesale-onboard/meta:
+    get:
+      operationId: getWholesaleOnboardMeta
+      summary: Pricing tiers and recently onboarded wholesale accounts for managers and directors
+      responses:
+        "200":
+          description: Onboarding metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholesaleOnboardMeta"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Manager or director access required
+  /wholesale-onboard/register:
+    post:
+      operationId: registerWholesaleAccount
+      summary: Register and immediately approve a wholesale account on a customer's behalf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WholesaleOnboardInput"
+      responses:
+        "201":
+          description: Approved wholesale account created and ready for app login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholesaleOnboardResult"
+        "400":
+          description: Validation error
+        "403":
+          description: Manager or director access required
+        "409":
+          description: An account with this email already exists
   /director/timesheets/approve:
     post:
       operationId: approveDirectorTimesheets
@@ -318,6 +377,89 @@ components:
       schema: { type: string, enum: ["1"] }
       description: Must accompany a same-origin HTTPS Origin; refresh-cookie scope is /api/auth/browser.
   schemas:
+    StaffWebLoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, minLength: 1 }
+        password: { type: string, minLength: 1 }
+    StaffWebLoginResult:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        refreshToken: { type: string }
+        user:
+          type: object
+          required: [id, email, role, name]
+          properties:
+            id: { type: string }
+            email: { type: string }
+            role: { type: string }
+            name: { type: string }
+    WholesaleOnboardTier:
+      type: object
+      required: [id, name, discountPercent]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        discountPercent: { type: number }
+    WholesaleOnboardAccount:
+      type: object
+      required: [id, userId, companyName, contactName, email, pricingTier, status, createdAt]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        companyName: { type: string }
+        contactName: { type: string }
+        email: { type: string }
+        phone: { type: ["string", "null"] }
+        abn: { type: ["string", "null"] }
+        deliveryAddress: { type: ["string", "null"] }
+        suburb: { type: ["string", "null"] }
+        state: { type: ["string", "null"] }
+        postcode: { type: ["string", "null"] }
+        accountsEmail: { type: ["string", "null"] }
+        pricingTier: { type: string }
+        status: { type: string }
+        createdAt: { type: string }
+    WholesaleOnboardMeta:
+      type: object
+      required: [tiers, recentAccounts, totalApprovedCount]
+      properties:
+        tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/WholesaleOnboardTier"
+        recentAccounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/WholesaleOnboardAccount"
+        totalApprovedCount:
+          type: integer
+    WholesaleOnboardInput:
+      type: object
+      required: [companyName, contactName, email, password]
+      properties:
+        companyName: { type: string, minLength: 1, maxLength: 160 }
+        contactName: { type: string, minLength: 1, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 200 }
+        password: { type: string, minLength: 6, maxLength: 128 }
+        phone: { type: string, maxLength: 40 }
+        abn: { type: string, maxLength: 32 }
+        deliveryAddress: { type: string, maxLength: 240 }
+        suburb: { type: string, maxLength: 80 }
+        state: { type: string, maxLength: 20 }
+        postcode: { type: string, maxLength: 16 }
+        accountsEmail: { type: string, maxLength: 200 }
+        tierId: { type: string, maxLength: 100 }
+        notes: { type: string, maxLength: 1000 }
+    WholesaleOnboardResult:
+      type: object
+      required: [account]
+      properties:
+        account:
+          $ref: "#/components/schemas/WholesaleOnboardAccount"
     PushNotificationDestination:
       type: object
       required: [kind]

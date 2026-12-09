@@ -32,7 +32,12 @@ import type {
   SetAppSpecialsEnablement200,
   SetAppSpecialsEnablementBody,
   SpecialList,
+  StaffWebLoginInput,
+  StaffWebLoginResult,
   WholesaleAccountStatement,
+  WholesaleOnboardInput,
+  WholesaleOnboardMeta,
+  WholesaleOnboardResult,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -43,6 +48,255 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * @summary Sign in an internal manager, director, or master account
+ */
+export const getStaffWebLoginUrl = () => {
+  return `/api/auth/staff-login`;
+};
+
+export const staffWebLogin = async (
+  staffWebLoginInput: StaffWebLoginInput,
+  options?: RequestInit,
+): Promise<StaffWebLoginResult> => {
+  return customFetch<StaffWebLoginResult>(getStaffWebLoginUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(staffWebLoginInput),
+  });
+};
+
+export const getStaffWebLoginMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof staffWebLogin>>,
+    TError,
+    { data: BodyType<StaffWebLoginInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof staffWebLogin>>,
+  TError,
+  { data: BodyType<StaffWebLoginInput> },
+  TContext
+> => {
+  const mutationKey = ["staffWebLogin"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof staffWebLogin>>,
+    { data: BodyType<StaffWebLoginInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return staffWebLogin(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StaffWebLoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof staffWebLogin>>
+>;
+export type StaffWebLoginMutationBody = BodyType<StaffWebLoginInput>;
+export type StaffWebLoginMutationError = ErrorType<void>;
+
+/**
+ * @summary Sign in an internal manager, director, or master account
+ */
+export const useStaffWebLogin = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof staffWebLogin>>,
+    TError,
+    { data: BodyType<StaffWebLoginInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof staffWebLogin>>,
+  TError,
+  { data: BodyType<StaffWebLoginInput> },
+  TContext
+> => {
+  return useMutation(getStaffWebLoginMutationOptions(options));
+};
+
+/**
+ * @summary Pricing tiers and recently onboarded wholesale accounts for managers and directors
+ */
+export const getGetWholesaleOnboardMetaUrl = () => {
+  return `/api/wholesale-onboard/meta`;
+};
+
+export const getWholesaleOnboardMeta = async (
+  options?: RequestInit,
+): Promise<WholesaleOnboardMeta> => {
+  return customFetch<WholesaleOnboardMeta>(getGetWholesaleOnboardMetaUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetWholesaleOnboardMetaQueryKey = () => {
+  return [`/api/wholesale-onboard/meta`] as const;
+};
+
+export const getGetWholesaleOnboardMetaQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWholesaleOnboardMeta>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getWholesaleOnboardMeta>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetWholesaleOnboardMetaQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWholesaleOnboardMeta>>
+  > = ({ signal }) => getWholesaleOnboardMeta({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWholesaleOnboardMeta>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetWholesaleOnboardMetaQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWholesaleOnboardMeta>>
+>;
+export type GetWholesaleOnboardMetaQueryError = ErrorType<void>;
+
+/**
+ * @summary Pricing tiers and recently onboarded wholesale accounts for managers and directors
+ */
+
+export function useGetWholesaleOnboardMeta<
+  TData = Awaited<ReturnType<typeof getWholesaleOnboardMeta>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getWholesaleOnboardMeta>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetWholesaleOnboardMetaQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Register and immediately approve a wholesale account on a customer's behalf
+ */
+export const getRegisterWholesaleAccountUrl = () => {
+  return `/api/wholesale-onboard/register`;
+};
+
+export const registerWholesaleAccount = async (
+  wholesaleOnboardInput: WholesaleOnboardInput,
+  options?: RequestInit,
+): Promise<WholesaleOnboardResult> => {
+  return customFetch<WholesaleOnboardResult>(getRegisterWholesaleAccountUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(wholesaleOnboardInput),
+  });
+};
+
+export const getRegisterWholesaleAccountMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerWholesaleAccount>>,
+    TError,
+    { data: BodyType<WholesaleOnboardInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof registerWholesaleAccount>>,
+  TError,
+  { data: BodyType<WholesaleOnboardInput> },
+  TContext
+> => {
+  const mutationKey = ["registerWholesaleAccount"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof registerWholesaleAccount>>,
+    { data: BodyType<WholesaleOnboardInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return registerWholesaleAccount(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RegisterWholesaleAccountMutationResult = NonNullable<
+  Awaited<ReturnType<typeof registerWholesaleAccount>>
+>;
+export type RegisterWholesaleAccountMutationBody =
+  BodyType<WholesaleOnboardInput>;
+export type RegisterWholesaleAccountMutationError = ErrorType<void>;
+
+/**
+ * @summary Register and immediately approve a wholesale account on a customer's behalf
+ */
+export const useRegisterWholesaleAccount = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof registerWholesaleAccount>>,
+    TError,
+    { data: BodyType<WholesaleOnboardInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof registerWholesaleAccount>>,
+  TError,
+  { data: BodyType<WholesaleOnboardInput> },
+  TContext
+> => {
+  return useMutation(getRegisterWholesaleAccountMutationOptions(options));
+};
 
 /**
  * @summary Approve pending completed timesheets in one atomic batch

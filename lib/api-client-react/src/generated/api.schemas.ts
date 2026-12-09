@@ -5,6 +5,105 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface StaffWebLoginInput {
+  /** @minLength 1 */
+  email: string;
+  /** @minLength 1 */
+  password: string;
+}
+
+export type StaffWebLoginResultUser = {
+  id: string;
+  email: string;
+  role: string;
+  name: string;
+};
+
+export interface StaffWebLoginResult {
+  token: string;
+  refreshToken?: string;
+  user: StaffWebLoginResultUser;
+}
+
+export interface WholesaleOnboardTier {
+  id: string;
+  name: string;
+  discountPercent: number;
+}
+
+export interface WholesaleOnboardAccount {
+  id: string;
+  userId: string;
+  companyName: string;
+  contactName: string;
+  email: string;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  abn?: string | null;
+  /** @nullable */
+  deliveryAddress?: string | null;
+  /** @nullable */
+  suburb?: string | null;
+  /** @nullable */
+  state?: string | null;
+  /** @nullable */
+  postcode?: string | null;
+  /** @nullable */
+  accountsEmail?: string | null;
+  pricingTier: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface WholesaleOnboardMeta {
+  tiers: WholesaleOnboardTier[];
+  recentAccounts: WholesaleOnboardAccount[];
+  totalApprovedCount: number;
+}
+
+export interface WholesaleOnboardInput {
+  /**
+   * @minLength 1
+   * @maxLength 160
+   */
+  companyName: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  contactName: string;
+  /** @maxLength 200 */
+  email: string;
+  /**
+   * @minLength 6
+   * @maxLength 128
+   */
+  password: string;
+  /** @maxLength 40 */
+  phone?: string;
+  /** @maxLength 32 */
+  abn?: string;
+  /** @maxLength 240 */
+  deliveryAddress?: string;
+  /** @maxLength 80 */
+  suburb?: string;
+  /** @maxLength 20 */
+  state?: string;
+  /** @maxLength 16 */
+  postcode?: string;
+  /** @maxLength 200 */
+  accountsEmail?: string;
+  /** @maxLength 100 */
+  tierId?: string;
+  /** @maxLength 1000 */
+  notes?: string;
+}
+
+export interface WholesaleOnboardResult {
+  account: WholesaleOnboardAccount;
+}
+
 export type PushNotificationDestinationKind =
   (typeof PushNotificationDestinationKind)[keyof typeof PushNotificationDestinationKind];
 
