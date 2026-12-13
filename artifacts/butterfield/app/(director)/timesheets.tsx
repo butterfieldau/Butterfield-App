@@ -1472,6 +1472,25 @@ function dateToYMD(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function fmtYmdShort(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y!, m! - 1, d!);
+  const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()];
+  return `${dow} ${dt.getDate()} ${MONTH_NAMES[dt.getMonth()]}`;
+}
+
+function calcShiftHoursLabel(startHHMM: string, endHHMM: string, breakMins: number): string | null {
+  const [sh, sm] = startHHMM.split(':').map(Number);
+  const [eh, em] = endHHMM.split(':').map(Number);
+  const diffMins = (eh! * 60 + em!) - (sh! * 60 + sm!);
+  if (diffMins <= 0) return null;
+  const netMins = Math.max(0, diffMins - breakMins);
+  return formatHours(netMins / 60);
+}
+
+type BulkShiftSpec = { start: string; end: string; breakMins: number };
+type BulkPickerTarget = { key: string; field: 'start' | 'end'; current: string };
+
 function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
   target: 'roster' | 'timesheet';
   staffList: Array<{ id: string; name: string; role: string; position?: string | null }>;
@@ -1483,11 +1502,12 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [selectedDates, setSelectedDates]       = useState<string[]>([]);
   const [weekOffset, setWeekOffset]             = useState(0);
-  const [startHHMM, setStartHHMM]               = useState('09:00');
-  const [endHHMM, setEndHHMM]                   = useState('17:00');
-  const [breakMins, setBreakMins]               = useState(0);
-  const [showStartPick, setShowStartPick]       = useState(false);
-  const [showEndPick, setShowEndPick]           = useState(false);
+  const [defaultStart, setDefaultStart]         = useState('09:00');
+  const [defaultEnd, setDefaultEnd]             = useState('17:00');
+  const [defaultBreakMins, setDefaultBreakMins] = useState(0);
+  const [overrides, setOverrides]               = useState<Record<string, BulkShiftSpec>>({});
+  const [excludedKeys, setExcludedKeys]         = useState<Record<string, true>>({});
+  const [activePicker, setActivePicker]         = useState<BulkPickerTarget | null>(null);
   const [saving, setSaving]                     = useState(false);
   const [formError, setFormError]               = useState<string | null>(null);
 
@@ -1496,11 +1516,12 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
     setSelectedStaffIds([]);
     setSelectedDates([]);
     setWeekOffset(0);
-    setStartHHMM('09:00');
-    setEndHHMM('17:00');
-    setBreakMins(0);
-    setShowStartPick(false);
-    setShowEndPick(false);
+    setDefaultStart('09:00');
+    setDefaultEnd('17:00');
+    setDefaultBreakMins(0);
+    setOverrides({});
+    setExcludedKeys({});
+    setActivePicker(null);
     setFormError(null);
   }, [visible, target]);
 
@@ -1520,12 +1541,36 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
 
   const toggleStaff = (id: string) => {
     setFormError(null);
-    setSelectedStaffIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    setSelectedStaffIds(prev => {
+      const adding = !prev.includes(id);
+      if (adding) {
+        setExcludedKeys(ex => {
+          const next = { ...ex };
+          for (const k of Object.keys(next)) {
+            if (k.startsWith(`${id}::`)) delete next[k];
+          }
+          return next;
+        });
+      }
+      return adding ? [...prev, id] : prev.filter(x => x !== id);
+    });
   };
 
   const toggleDate = (ymd: string) => {
     setFormError(null);
-    setSelectedDates(prev => prev.includes(ymd) ? prev.filter(x => x !== ymd) : [...prev, ymd].sort());
+    setSelectedDates(prev => {
+      const adding = !prev.includes(ymd);
+      if (adding) {
+        setExcludedKeys(ex => {
+          const next = { ...ex };
+          for (const k of Object.keys(next)) {
+            if (k.endsWith(`::${ymd}`)) delete next[k];
+          }
+          return next;
+        });
+      }
+      return adding ? [...prev, ymd].sort() : prev.filter(x => x !== ymd);
+    });
   };
 
   const applyWeekPreset = (indices: number[]) => {
@@ -1543,30 +1588,87 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
     });
   };
 
-  const totalHoursDisplay = useMemo(() => {
-    const [sh, sm] = startHHMM.split(':').map(Number);
-    const [eh, em] = endHHMM.split(':').map(Number);
-    const diffMins = (eh! * 60 + em!) - (sh! * 60 + sm!);
-    if (diffMins <= 0) return null;
-    const netMins = Math.max(0, diffMins - (target === 'timesheet' ? breakMins : 0));
-    return formatHours(netMins / 60);
-  }, [startHHMM, endHHMM, breakMins, target]);
+  const getShiftSpec = (uid: string, ymd: string): BulkShiftSpec => {
+    const k = `${uid}::${ymd}`;
+    return overrides[k] ?? { start: defaultStart, end: defaultEnd, breakMins: defaultBreakMins };
+  };
 
-  const totalCount = selectedStaffIds.length * selectedDates.length;
-  const canSave = totalCount > 0 && totalCount <= 200 && endHHMM > startHHMM;
+  const updateRowSpec = (key: string, patch: Partial<BulkShiftSpec>) => {
+    setFormError(null);
+    setOverrides(prev => {
+      const base = prev[key] ?? { start: defaultStart, end: defaultEnd, breakMins: defaultBreakMins };
+      return { ...prev, [key]: { ...base, ...patch } };
+    });
+  };
+
+  const applyPresetToPerson = (uid: string, start: string, end: string) => {
+    setFormError(null);
+    setOverrides(prev => {
+      const next = { ...prev };
+      for (const ymd of selectedDates) {
+        const k = `${uid}::${ymd}`;
+        if (excludedKeys[k]) continue;
+        const base = next[k] ?? { start: defaultStart, end: defaultEnd, breakMins: defaultBreakMins };
+        next[k] = { ...base, start, end };
+      }
+      return next;
+    });
+  };
+
+  const excludeRow = (key: string) => {
+    setFormError(null);
+    setExcludedKeys(prev => ({ ...prev, [key]: true }));
+  };
+
+  const groupedByStaff = useMemo(() => {
+    const sortedDates = [...selectedDates].sort();
+    return selectedStaffIds
+      .map(uid => {
+        const person = staffList.find(s => s.id === uid);
+        if (!person) return null;
+        const rows = sortedDates
+          .filter(ymd => !excludedKeys[`${uid}::${ymd}`])
+          .map(ymd => {
+            const key = `${uid}::${ymd}`;
+            const spec = overrides[key] ?? { start: defaultStart, end: defaultEnd, breakMins: defaultBreakMins };
+            return {
+              key,
+              userId: uid,
+              date: ymd,
+              ...spec,
+              valid: spec.end > spec.start,
+            };
+          });
+        return { person, rows };
+      })
+      .filter((g): g is NonNullable<typeof g> => !!g && g.rows.length > 0);
+  }, [selectedStaffIds, selectedDates, staffList, excludedKeys, overrides, defaultStart, defaultEnd, defaultBreakMins]);
+
+  const activeRows = useMemo(() => groupedByStaff.flatMap(g => g.rows), [groupedByStaff]);
+  const totalCount = activeRows.length;
+  const invalidCount = activeRows.filter(r => !r.valid).length;
+  const hasCustomOverrides = Object.keys(overrides).length > 0;
+  const canSave = totalCount > 0 && totalCount <= 200 && invalidCount === 0;
+
+  const totalBatchHours = useMemo(() => {
+    let mins = 0;
+    for (const r of activeRows) {
+      const [sh, sm] = r.start.split(':').map(Number);
+      const [eh, em] = r.end.split(':').map(Number);
+      const d = (eh! * 60 + em!) - (sh! * 60 + sm!);
+      if (d > 0) mins += Math.max(0, d - (target === 'timesheet' ? r.breakMins : 0));
+    }
+    return mins > 0 ? formatHours(mins / 60) : null;
+  }, [activeRows, target]);
 
   const handleSave = async () => {
     setFormError(null);
-    if (selectedStaffIds.length === 0) {
-      setFormError('Select at least one team member.');
+    if (totalCount === 0) {
+      setFormError('Select at least one team member and one day.');
       return;
     }
-    if (selectedDates.length === 0) {
-      setFormError('Select at least one day.');
-      return;
-    }
-    if (endHHMM <= startHHMM) {
-      setFormError('End time must be after start time.');
+    if (invalidCount > 0) {
+      setFormError(`${invalidCount} ${invalidCount === 1 ? 'shift has' : 'shifts have'} an end time before or equal to start time.`);
       return;
     }
     if (totalCount > 200) {
@@ -1576,40 +1678,37 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
 
     setSaving(true);
     try {
-      const sortedDates = [...selectedDates].sort();
+      const sortedDates = [...new Set(activeRows.map(r => r.date))].sort();
       const [fy, fm, fd] = sortedDates[0]!.split('-').map(Number);
       const firstDate = new Date(fy!, fm! - 1, fd!, 12, 0, 0);
 
       if (target === 'roster') {
-        const entries = selectedStaffIds.flatMap(uid => {
-          const person = staffList.find(s => s.id === uid);
-          const role = person?.position ?? person?.role ?? 'crew';
-          return sortedDates.map(date => ({
-            userId: uid,
-            date,
-            startTime: startHHMM,
-            endTime: endHHMM,
-            role,
-          }));
+        const entries = activeRows.map(r => {
+          const person = staffList.find(s => s.id === r.userId);
+          return {
+            userId: r.userId,
+            date: r.date,
+            startTime: r.start,
+            endTime: r.end,
+            role: person?.position ?? person?.role ?? 'crew',
+          };
         });
         await api.director.rosterCreateBulk(entries);
         await qc.invalidateQueries({ queryKey: ['director-roster'] });
       } else {
-        const [sh, sm] = startHHMM.split(':').map(Number);
-        const [eh, em] = endHHMM.split(':').map(Number);
-        const entries = selectedStaffIds.flatMap(uid =>
-          sortedDates.map(ymd => {
-            const [y, m, d] = ymd.split('-').map(Number);
-            const clockIn = new Date(y!, m! - 1, d!, sh!, sm!, 0, 0);
-            const clockOut = new Date(y!, m! - 1, d!, eh!, em!, 0, 0);
-            return {
-              userId: uid,
-              clockIn: clockIn.toISOString(),
-              clockOut: clockOut.toISOString(),
-              unpaidBreakMins: breakMins,
-            };
-          }),
-        );
+        const entries = activeRows.map(r => {
+          const [y, m, d] = r.date.split('-').map(Number);
+          const [sh, sm] = r.start.split(':').map(Number);
+          const [eh, em] = r.end.split(':').map(Number);
+          const clockIn = new Date(y!, m! - 1, d!, sh!, sm!, 0, 0);
+          const clockOut = new Date(y!, m! - 1, d!, eh!, em!, 0, 0);
+          return {
+            userId: r.userId,
+            clockIn: clockIn.toISOString(),
+            clockOut: clockOut.toISOString(),
+            unpaidBreakMins: r.breakMins,
+          };
+        });
         await api.director.createTimesheetsBulk(entries);
         await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       }
@@ -1633,7 +1732,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
               <Text style={bm.title}>
                 {target === 'roster' ? 'Bulk Add Roster Shifts' : 'Bulk Add Timesheets'}
               </Text>
-              <Text style={bm.subtitle}>Select multiple team members and days to schedule at once</Text>
+              <Text style={bm.subtitle}>Pick team members and days, then customise individual shift times below</Text>
             </View>
             <Pressable onPress={onClose} style={tm.closeBtn}>
               <Feather name="x" size={18} color={TEXT} />
@@ -1653,7 +1752,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
               <View style={bm.sectionHeader}>
                 <Text style={bm.sectionTitle}>1. TEAM MEMBERS ({selectedStaffIds.length})</Text>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <Pressable onPress={() => { setFormError(null); setSelectedStaffIds(staffList.map(s => s.id)); }}>
+                  <Pressable onPress={() => { setFormError(null); setExcludedKeys({}); setSelectedStaffIds(staffList.map(s => s.id)); }}>
                     <Text style={bm.linkText}>Select All</Text>
                   </Pressable>
                   {selectedStaffIds.length > 0 && (
@@ -1703,7 +1802,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
               <View style={bm.sectionHeader}>
                 <Text style={bm.sectionTitle}>2. DAYS ({selectedDates.length} SELECTED)</Text>
                 {selectedDates.length > 0 && (
-                  <Pressable onPress={() => setSelectedDates([])}>
+                  <Pressable onPress={() => { setSelectedDates([]); setExcludedKeys({}); }}>
                     <Text style={[bm.linkText, { color: MUTED }]}>Clear All</Text>
                   </Pressable>
                 )}
@@ -1759,62 +1858,143 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
               </View>
             </View>
 
-            {/* 3. Shift Time */}
+            {/* 3. Default Time (quick starting template) */}
             <View style={bm.section}>
-              <Text style={bm.sectionTitle}>3. SHIFT TIME</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <View style={bm.sectionHeader}>
+                <Text style={bm.sectionTitle}>3. DEFAULT SHIFT TIME</Text>
+                {hasCustomOverrides && (
+                  <Pressable onPress={() => setOverrides({})}>
+                    <Text style={bm.linkText}>Apply Default to All</Text>
+                  </Pressable>
+                )}
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                 {BULK_TIME_PRESETS.map(p => {
-                  const active = startHHMM === p.start && endHHMM === p.end;
+                  const active = defaultStart === p.start && defaultEnd === p.end;
                   return (
                     <Pressable
                       key={p.label}
-                      onPress={() => { setStartHHMM(p.start); setEndHHMM(p.end); setFormError(null); }}
+                      onPress={() => { setDefaultStart(p.start); setDefaultEnd(p.end); setFormError(null); }}
                       style={[bm.presetChip, active && { backgroundColor: INDIGO, borderColor: INDIGO }]}
                     >
                       <Text style={[bm.presetChipText, active && { color: '#fff' }]}>{p.label}</Text>
                     </Pressable>
                   );
                 })}
-              </View>
-
-              <View style={[tm.card, { marginTop: 4 }]}>
-                <View style={[tm.row, target === 'timesheet' && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }]}>
-                  <View style={tm.rowLeft}>
-                    <Feather name="clock" size={16} color={MUTED} />
-                    <Pressable onPress={() => setShowStartPick(true)} style={tm.timePill}>
-                      <Text style={tm.timePillText}>{fmtTimePill(startHHMM)}</Text>
-                    </Pressable>
-                    <Text style={{ color: MUTED, fontSize: 13 }}>→</Text>
-                    <Pressable onPress={() => setShowEndPick(true)} style={tm.timePill}>
-                      <Text style={tm.timePillText}>{fmtTimePill(endHHMM)}</Text>
-                    </Pressable>
-                  </View>
-                  {totalHoursDisplay && (
-                    <View style={tm.hoursBadge}>
-                      <Text style={tm.hoursBadgeText}>{totalHoursDisplay}</Text>
-                    </View>
-                  )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+                  <Pressable onPress={() => setActivePicker({ key: '__default__', field: 'start', current: defaultStart })} style={tm.timePill}>
+                    <Text style={tm.timePillText}>{fmtTimePill(defaultStart)}</Text>
+                  </Pressable>
+                  <Text style={{ color: MUTED, fontSize: 12 }}>→</Text>
+                  <Pressable onPress={() => setActivePicker({ key: '__default__', field: 'end', current: defaultEnd })} style={tm.timePill}>
+                    <Text style={tm.timePillText}>{fmtTimePill(defaultEnd)}</Text>
+                  </Pressable>
                 </View>
-
-                {target === 'timesheet' && (
-                  <View style={tm.row}>
-                    <View style={tm.rowLeft}>
-                      <Feather name="coffee" size={16} color={MUTED} />
-                      <Text style={tm.rowLabel}>Meal Break</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Pressable onPress={() => setBreakMins(b => Math.max(0, b - 5))} hitSlop={8} style={tm.breakAdj}>
-                        <Feather name="minus" size={14} color={INDIGO} />
-                      </Pressable>
-                      <Text style={tm.breakLabel}>{breakMins}m</Text>
-                      <Pressable onPress={() => setBreakMins(b => b + 5)} hitSlop={8} style={tm.breakAdj}>
-                        <Feather name="plus" size={14} color={INDIGO} />
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
               </View>
             </View>
+
+            {/* 4. Per-Shift Custom Times */}
+            {groupedByStaff.length > 0 && (
+              <View style={bm.section}>
+                <View style={bm.sectionHeader}>
+                  <Text style={bm.sectionTitle}>4. CUSTOMISE EACH SHIFT ({totalCount})</Text>
+                  <Text style={{ fontSize: 11, color: MUTED }}>Click any time to edit individually</Text>
+                </View>
+
+                <View style={{ gap: 10 }}>
+                  {groupedByStaff.map(({ person, rows }) => (
+                    <View key={person.id} style={bm.personCard}>
+                      {/* Person header + quick per-person time presets */}
+                      <View style={bm.personHeader}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                          <View style={[bm.staffAvatar, { width: 28, height: 28, borderRadius: 14, backgroundColor: INDIGO + '18' }]}>
+                            <Text style={[bm.staffAvatarText, { fontSize: 11, color: INDIGO }]}>{initials(person.name)}</Text>
+                          </View>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: TEXT }} numberOfLines={1}>{person.name}</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          {BULK_TIME_PRESETS.map(p => (
+                            <Pressable
+                              key={p.label}
+                              onPress={() => applyPresetToPerson(person.id, p.start, p.end)}
+                              style={bm.miniPreset}
+                            >
+                              <Text style={bm.miniPresetText}>{p.label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      </View>
+
+                      {/* Individual day rows */}
+                      {rows.map((row, idx) => {
+                        const hrs = calcShiftHoursLabel(row.start, row.end, target === 'timesheet' ? row.breakMins : 0);
+                        return (
+                          <View
+                            key={row.key}
+                            style={[
+                              bm.shiftRow,
+                              idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER },
+                              !row.valid && { backgroundColor: '#FEF2F2' },
+                            ]}
+                          >
+                            <Text style={bm.shiftDayLabel}>{fmtYmdShort(row.date)}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                              <Pressable
+                                onPress={() => setActivePicker({ key: row.key, field: 'start', current: row.start })}
+                                style={[tm.timePill, !row.valid && { borderColor: '#DC2626', backgroundColor: '#FEE2E2' }]}
+                              >
+                                <Text style={[tm.timePillText, !row.valid && { color: '#DC2626' }]}>{fmtTimePill(row.start)}</Text>
+                              </Pressable>
+                              <Text style={{ color: MUTED, fontSize: 12 }}>→</Text>
+                              <Pressable
+                                onPress={() => setActivePicker({ key: row.key, field: 'end', current: row.end })}
+                                style={[tm.timePill, !row.valid && { borderColor: '#DC2626', backgroundColor: '#FEE2E2' }]}
+                              >
+                                <Text style={[tm.timePillText, !row.valid && { color: '#DC2626' }]}>{fmtTimePill(row.end)}</Text>
+                              </Pressable>
+                              {hrs ? (
+                                <View style={tm.hoursBadge}>
+                                  <Text style={tm.hoursBadgeText}>{hrs}</Text>
+                                </View>
+                              ) : (
+                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#DC2626' }}>Invalid</Text>
+                              )}
+                            </View>
+                            {target === 'timesheet' && (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                <Pressable
+                                  onPress={() => updateRowSpec(row.key, { breakMins: Math.max(0, row.breakMins - 5) })}
+                                  style={bm.miniBreakBtn}
+                                >
+                                  <Feather name="minus" size={11} color={INDIGO} />
+                                </Pressable>
+                                <Text style={{ fontSize: 11, fontWeight: '600', color: MUTED, minWidth: 28, textAlign: 'center' }}>
+                                  {row.breakMins}m
+                                </Text>
+                                <Pressable
+                                  onPress={() => updateRowSpec(row.key, { breakMins: row.breakMins + 5 })}
+                                  style={bm.miniBreakBtn}
+                                >
+                                  <Feather name="plus" size={11} color={INDIGO} />
+                                </Pressable>
+                              </View>
+                            )}
+                            <Pressable
+                              onPress={() => excludeRow(row.key)}
+                              hitSlop={6}
+                              accessibilityLabel={`Remove ${person.name} on ${row.date}`}
+                              style={bm.removeRowBtn}
+                            >
+                              <Feather name="x" size={13} color={MUTED} />
+                            </Pressable>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
           </ScrollView>
 
           {/* Footer */}
@@ -1822,12 +2002,12 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
             <View style={{ flex: 1 }}>
               <Text style={bm.summaryPrimary}>
                 {totalCount > 0
-                  ? `${selectedStaffIds.length} staff × ${selectedDates.length} ${selectedDates.length === 1 ? 'day' : 'days'} = ${totalCount} ${totalCount === 1 ? 'shift' : 'shifts'}`
+                  ? `${totalCount} ${totalCount === 1 ? 'shift' : 'shifts'} ready across ${groupedByStaff.length} ${groupedByStaff.length === 1 ? 'person' : 'people'}`
                   : 'Choose team members and days above'}
               </Text>
-              {totalHoursDisplay && totalCount > 0 && (
+              {totalBatchHours && totalCount > 0 && (
                 <Text style={bm.summarySecondary}>
-                  {fmtTimePill(startHHMM)} – {fmtTimePill(endHHMM)} ({totalHoursDisplay} each)
+                  Total scheduled: {totalBatchHours}{invalidCount > 0 ? ` · ${invalidCount} invalid` : ''}
                 </Text>
               )}
             </View>
@@ -1845,18 +2025,18 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
           </View>
 
           <TimeWheelPicker
-            visible={showStartPick}
-            initialHHMM={startHHMM}
-            onConfirm={setStartHHMM}
-            onClose={() => setShowStartPick(false)}
-            accentColor={INDIGO}
-            useModal={false}
-          />
-          <TimeWheelPicker
-            visible={showEndPick}
-            initialHHMM={endHHMM}
-            onConfirm={setEndHHMM}
-            onClose={() => setShowEndPick(false)}
+            visible={!!activePicker}
+            initialHHMM={activePicker?.current ?? '09:00'}
+            onConfirm={(hhmm) => {
+              if (!activePicker) return;
+              if (activePicker.key === '__default__') {
+                if (activePicker.field === 'start') setDefaultStart(hhmm);
+                else setDefaultEnd(hhmm);
+              } else {
+                updateRowSpec(activePicker.key, activePicker.field === 'start' ? { start: hhmm } : { end: hhmm });
+              }
+            }}
+            onClose={() => setActivePicker(null)}
             accentColor={INDIGO}
             useModal={false}
           />
@@ -1893,6 +2073,14 @@ const bm = StyleSheet.create({
   dayName:         { fontSize: 10, fontWeight: '700', color: MUTED },
   dayNum:          { fontSize: 16, fontWeight: '800', color: TEXT },
   dayMonth:        { fontSize: 10, fontWeight: '500', color: MUTED },
+  personCard:      { backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' },
+  personHeader:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: BG, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER, flexWrap: 'wrap' },
+  miniPreset:      { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER },
+  miniPresetText:  { fontSize: 11, fontWeight: '600', color: TEXT },
+  shiftRow:        { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  shiftDayLabel:   { fontSize: 12, fontWeight: '600', color: TEXT, width: 92 },
+  miniBreakBtn:    { width: 22, height: 22, borderRadius: 6, backgroundColor: INDIGO + '14', alignItems: 'center', justifyContent: 'center' },
+  removeRowBtn:    { width: 26, height: 26, borderRadius: 7, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   footer:          { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 14, backgroundColor: CARD, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER },
   summaryPrimary:  { fontSize: 13, fontWeight: '700', color: TEXT },
   summarySecondary:{ fontSize: 11, color: MUTED, marginTop: 2 },
