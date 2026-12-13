@@ -308,10 +308,26 @@ const tb = StyleSheet.create({
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
 function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDate?: Date | null }) {
+  const qc = useQueryClient();
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
     const day = new Date().getDay(); // 0=Sun
     return (day + 6) % 7; // Mon=0 … Sun=6
+  });
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
+  const deleteRosterMutation = useMutation({
+    mutationFn: (id: string) => api.director.rosterDelete(id),
+    onSuccess: async () => {
+      setConfirmRemoveId(null);
+      setRemoveError(null);
+      await qc.invalidateQueries({ queryKey: ['director-roster'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+    onError: (e: unknown) => {
+      setRemoveError(getErrorMessage(e, 'Could not remove shift.'));
+    },
   });
 
   // When a new roster shift is added for a specific date, jump straight to that week and day.
@@ -529,6 +545,12 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
       </View>
 
       {/* ── Shift cards */}
+      {removeError && (
+        <View style={{ marginHorizontal: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}>
+          <Feather name="alert-circle" size={15} color="#DC2626" />
+          <Text style={{ fontSize: 13, fontWeight: '600', color: '#DC2626', flex: 1 }}>{removeError}</Text>
+        </View>
+      )}
       {rosterLoading ? (
         <View style={{ alignItems: 'center', paddingVertical: 32 }}>
           <ActivityIndicator color={BLUE} />
@@ -537,7 +559,7 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
         <View style={rs.emptyDay}>
           <Feather name="calendar" size={28} color={BORDER} />
           <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT, marginTop: 8 }}>No shifts rostered</Text>
-          <Text style={{ fontSize: 13, color: MUTED }}>Tap + Shift to add shifts</Text>
+          <Text style={{ fontSize: 13, color: MUTED }}>Tap + to add shifts</Text>
         </View>
       ) : (
         <View style={{ paddingHorizontal: 16, gap: 10 }}>
@@ -548,6 +570,8 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
             const isLive   = selectedDayIdx === todayDayIdx && liveShifts.some(ls => ls.userId === shift.userId);
             const name     = shift.userName ?? staff?.name ?? 'Unknown';
             const position = staff?.position ?? shift.role ?? null;
+            const isConfirming = confirmRemoveId === shift.id;
+            const isDeletingThis = deleteRosterMutation.isPending && deleteRosterMutation.variables === shift.id;
             return (
               <View key={shift.id} style={rs.shiftCard}>
                 {/* Avatar */}
@@ -569,20 +593,55 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
                   </View>
                   {position && <Text style={{ fontSize: 12, color: MUTED }}>{capitalize(position)}</Text>}
                 </View>
-                {/* Time + status */}
-                <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>
-                    {formatTime12h(shift.startTime)}–{formatTime12h(shift.endTime)}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={{ fontSize: 11, color: MUTED }}>{rosterShiftHours(shift.startTime, shift.endTime)}</Text>
-                    <View style={[rs.statusPill, { backgroundColor: shift.isConfirmed ? GREEN + '18' : BLUE + '18' }]}>
-                      <Text style={[rs.statusPillText, { color: shift.isConfirmed ? GREEN : BLUE }]}>
-                        {shift.isConfirmed ? 'Confirmed' : 'Rostered'}
-                      </Text>
-                    </View>
+                {/* Time + status OR remove confirmation */}
+                {isConfirming ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <Pressable
+                      onPress={() => setConfirmRemoveId(null)}
+                      disabled={isDeletingThis}
+                      style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: BG, borderWidth: 1, borderColor: BORDER }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: TEXT }}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => deleteRosterMutation.mutate(shift.id)}
+                      disabled={isDeletingThis}
+                      style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, backgroundColor: '#DC2626', minWidth: 68, alignItems: 'center', opacity: isDeletingThis ? 0.6 : 1 }}
+                    >
+                      {isDeletingThis
+                        ? <ActivityIndicator size="small" color="#fff" />
+                        : <Text style={{ fontSize: 12, fontWeight: '700', color: '#fff' }}>Remove</Text>}
+                    </Pressable>
                   </View>
-                </View>
+                ) : (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>
+                        {formatTime12h(shift.startTime)}–{formatTime12h(shift.endTime)}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={{ fontSize: 11, color: MUTED }}>{rosterShiftHours(shift.startTime, shift.endTime)}</Text>
+                        <View style={[rs.statusPill, { backgroundColor: shift.isConfirmed ? GREEN + '18' : BLUE + '18' }]}>
+                          <Text style={[rs.statusPillText, { color: shift.isConfirmed ? GREEN : BLUE }]}>
+                            {shift.isConfirmed ? 'Confirmed' : 'Rostered'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        setRemoveError(null);
+                        setConfirmRemoveId(shift.id);
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      }}
+                      hitSlop={8}
+                      accessibilityLabel={`Remove ${name} from shift`}
+                      style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Feather name="trash-2" size={14} color="#DC2626" />
+                    </Pressable>
+                  </View>
+                )}
               </View>
             );
           })}
@@ -1053,6 +1112,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
   const [showEndPick,   setShowEndPick]    = useState(false);
   const [saving,        setSaving]         = useState(false);
   const [deleting,      setDeleting]       = useState(false);
+  const [confirmDelete, setConfirmDelete]  = useState(false);
   const [formError,     setFormError]      = useState<string | null>(null);
 
   React.useEffect(() => {
@@ -1075,6 +1135,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
     setShowStaffPick(false);
     setShowStartPick(false);
     setShowEndPick(false);
+    setConfirmDelete(false);
     setFormError(null);
   }, [visible, mode, shift]);
 
@@ -1157,29 +1218,26 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
     } finally { setSaving(false); }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!shift) return;
-    Alert.alert(
-      'Delete Timesheet',
-      `Remove this shift for ${shift.name ?? 'this staff member'}? This cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete', style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await api.director.deleteTimesheet(shift.id);
-              await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              onSaved();
-            } catch (e: unknown) {
-              Alert.alert('Error', getErrorMessage(e, 'Could not delete timesheet.'));
-            } finally { setDeleting(false); }
-          },
-        },
-      ],
-    );
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      return;
+    }
+    setFormError(null);
+    setDeleting(true);
+    try {
+      await api.director.deleteTimesheet(shift.id);
+      await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setConfirmDelete(false);
+      onSaved();
+    } catch (e: unknown) {
+      const msg = getErrorMessage(e, 'Could not delete timesheet.');
+      setFormError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Error', msg);
+    } finally { setDeleting(false); }
   };
 
   const isApproved = mode === 'edit' && !!shift?.approvedAt;
@@ -1345,19 +1403,34 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
         {/* Footer: Delete (edit + director only) + Save */}
         <View style={[tm.footer, { paddingBottom: insets.bottom + 16, gap: 10 }]}>
           {mode === 'edit' && !isManager && (
-            <Pressable onPress={handleDelete} disabled={deleting}
-              style={[tm.saveBtn, { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', opacity: deleting ? 0.5 : 1 }]}>
-              {deleting
-                ? <ActivityIndicator color="#DC2626" size="small" />
-                : <Text style={[tm.saveBtnText, { color: '#DC2626' }]}>Delete Entry</Text>}
+            confirmDelete ? (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable onPress={() => setConfirmDelete(false)} disabled={deleting}
+                  style={[tm.saveBtn, { flex: 1, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER }]}>
+                  <Text style={[tm.saveBtnText, { color: TEXT }]}>Cancel</Text>
+                </Pressable>
+                <Pressable onPress={handleDelete} disabled={deleting}
+                  style={[tm.saveBtn, { flex: 1, backgroundColor: '#DC2626', opacity: deleting ? 0.6 : 1 }]}>
+                  {deleting
+                    ? <ActivityIndicator color="#fff" size="small" />
+                    : <Text style={tm.saveBtnText}>Confirm Remove</Text>}
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable onPress={handleDelete} disabled={deleting}
+                style={[tm.saveBtn, { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', opacity: deleting ? 0.5 : 1 }]}>
+                <Text style={[tm.saveBtnText, { color: '#DC2626' }]}>Remove from Shift</Text>
+              </Pressable>
+            )
+          )}
+          {!confirmDelete && (
+            <Pressable onPress={handleSave} disabled={!canSave || saving}
+              style={[tm.saveBtn, { opacity: (!canSave || saving) ? 0.5 : 1, backgroundColor: INDIGO }]}>
+              {saving
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Text style={tm.saveBtnText}>{mode === 'edit' ? 'Save Changes' : target === 'roster' ? 'Add Shift' : 'Add'}</Text>}
             </Pressable>
           )}
-          <Pressable onPress={handleSave} disabled={!canSave || saving}
-            style={[tm.saveBtn, { opacity: (!canSave || saving) ? 0.5 : 1, backgroundColor: INDIGO }]}>
-            {saving
-              ? <ActivityIndicator color="#fff" size="small" />
-              : <Text style={tm.saveBtnText}>{mode === 'edit' ? 'Save Changes' : target === 'roster' ? 'Add Shift' : 'Add'}</Text>}
-          </Pressable>
         </View>
       </KeyboardAvoidingView>
 
