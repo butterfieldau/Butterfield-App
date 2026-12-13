@@ -9,6 +9,8 @@ interface Props {
   onClose: () => void;
   accentColor?: string;
   title?: string;
+  /** Render as an absolute-fill overlay instead of a nested <Modal> (avoids Safari/iOS nested modal bugs). */
+  useModal?: boolean;
 }
 
 export default function TimeWheelPicker({
@@ -18,6 +20,7 @@ export default function TimeWheelPicker({
   onClose,
   accentColor = '#4F46E5',
   title = 'Select Time',
+  useModal = true,
 }: Props) {
   const [hour, setHour]     = useState(9);
   const [minute, setMinute] = useState(0);
@@ -34,59 +37,68 @@ export default function TimeWheelPicker({
   const h12  = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
   const hhmm = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 
+  const content = (
+    <Pressable style={s.overlay} onPress={onClose}>
+      <Pressable style={s.sheet} onPress={e => e.stopPropagation()}>
+        <Text style={s.title}>{title}</Text>
+
+        <View style={s.pickerRow}>
+          {/* Hour */}
+          <View style={s.col}>
+            <Pressable onPress={() => setHour(h => (h + 1) % 24)} style={s.arrow} hitSlop={6}>
+              <Feather name="chevron-up" size={22} color={accentColor} />
+            </Pressable>
+            <Text style={s.digit}>{String(h12).padStart(2, '0')}</Text>
+            <Pressable onPress={() => setHour(h => (h - 1 + 24) % 24)} style={s.arrow} hitSlop={6}>
+              <Feather name="chevron-down" size={22} color={accentColor} />
+            </Pressable>
+          </View>
+
+          <Text style={s.colon}>:</Text>
+
+          {/* Minute — 1-min steps */}
+          <View style={s.col}>
+            <Pressable onPress={() => setMinute(m => (m + 1) % 60)} style={s.arrow} hitSlop={6}>
+              <Feather name="chevron-up" size={22} color={accentColor} />
+            </Pressable>
+            <Text style={s.digit}>{String(minute).padStart(2, '0')}</Text>
+            <Pressable onPress={() => setMinute(m => (m - 1 + 60) % 60)} style={s.arrow} hitSlop={6}>
+              <Feather name="chevron-down" size={22} color={accentColor} />
+            </Pressable>
+          </View>
+
+          {/* AM / PM toggle */}
+          <Pressable
+            style={[s.ampmBtn, { backgroundColor: accentColor + '18' }]}
+            onPress={() => setHour(h => (h >= 12 ? h - 12 : h + 12))}
+          >
+            <Text style={[s.ampmText, { color: accentColor }]}>{ampm}</Text>
+          </Pressable>
+        </View>
+
+        <View style={s.btnRow}>
+          <Pressable onPress={onClose} style={[s.btn, { backgroundColor: '#F3F4F6' }]}>
+            <Text style={[s.btnText, { color: '#374151' }]}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => { onConfirm(hhmm); onClose(); }}
+            style={[s.btn, { backgroundColor: accentColor }]}
+          >
+            <Text style={[s.btnText, { color: '#fff' }]}>Done</Text>
+          </Pressable>
+        </View>
+      </Pressable>
+    </Pressable>
+  );
+
+  if (!useModal) {
+    if (!visible) return null;
+    return <View style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>{content}</View>;
+  }
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={s.overlay} onPress={onClose}>
-        <Pressable style={s.sheet} onPress={e => e.stopPropagation()}>
-          <Text style={s.title}>{title}</Text>
-
-          <View style={s.pickerRow}>
-            {/* Hour */}
-            <View style={s.col}>
-              <Pressable onPress={() => setHour(h => (h + 1) % 24)} style={s.arrow} hitSlop={6}>
-                <Feather name="chevron-up" size={22} color={accentColor} />
-              </Pressable>
-              <Text style={s.digit}>{String(h12).padStart(2, '0')}</Text>
-              <Pressable onPress={() => setHour(h => (h - 1 + 24) % 24)} style={s.arrow} hitSlop={6}>
-                <Feather name="chevron-down" size={22} color={accentColor} />
-              </Pressable>
-            </View>
-
-            <Text style={s.colon}>:</Text>
-
-            {/* Minute — 1-min steps */}
-            <View style={s.col}>
-              <Pressable onPress={() => setMinute(m => (m + 1) % 60)} style={s.arrow} hitSlop={6}>
-                <Feather name="chevron-up" size={22} color={accentColor} />
-              </Pressable>
-              <Text style={s.digit}>{String(minute).padStart(2, '0')}</Text>
-              <Pressable onPress={() => setMinute(m => (m - 1 + 60) % 60)} style={s.arrow} hitSlop={6}>
-                <Feather name="chevron-down" size={22} color={accentColor} />
-              </Pressable>
-            </View>
-
-            {/* AM / PM toggle */}
-            <Pressable
-              style={[s.ampmBtn, { backgroundColor: accentColor + '18' }]}
-              onPress={() => setHour(h => (h >= 12 ? h - 12 : h + 12))}
-            >
-              <Text style={[s.ampmText, { color: accentColor }]}>{ampm}</Text>
-            </Pressable>
-          </View>
-
-          <View style={s.btnRow}>
-            <Pressable onPress={onClose} style={[s.btn, { backgroundColor: '#F3F4F6' }]}>
-              <Text style={[s.btnText, { color: '#374151' }]}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { onConfirm(hhmm); onClose(); }}
-              style={[s.btn, { backgroundColor: accentColor }]}
-            >
-              <Text style={[s.btnText, { color: '#fff' }]}>Done</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
+      {content}
     </Modal>
   );
 }

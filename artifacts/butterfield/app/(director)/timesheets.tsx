@@ -307,12 +307,25 @@ const tb = StyleSheet.create({
 });
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
-function RosterTab({ onAddShift }: { onAddShift: () => void }) {
+function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDate?: Date | null }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
     const day = new Date().getDay(); // 0=Sun
     return (day + 6) % 7; // Mon=0 … Sun=6
   });
+
+  // When a new roster shift is added for a specific date, jump straight to that week and day.
+  React.useEffect(() => {
+    if (!focusDate) return;
+    const baseMon = getMondayOfWeek(0);
+    const targetMon = new Date(focusDate);
+    const dow = targetMon.getDay();
+    targetMon.setDate(targetMon.getDate() - (dow === 0 ? 6 : dow - 1));
+    targetMon.setHours(0, 0, 0, 0);
+    const diffWeeks = Math.round((targetMon.getTime() - baseMon.getTime()) / (7 * 24 * 60 * 60 * 1000));
+    setWeekOffset(diffWeeks);
+    setSelectedDayIdx((focusDate.getDay() + 6) % 7);
+  }, [focusDate]);
 
   const weekStart = useMemo(() => {
     const d = getMondayOfWeek(0);
@@ -963,7 +976,7 @@ const pr = StyleSheet.create({
   complianceSub:   { fontSize: 11, color: MUTED, lineHeight: 16 },
 });
 
-// ── Staff Picker Modal ────────────────────────────────────────────────────────
+// ── Staff Picker Overlay (avoids nested <Modal> glitches on Safari / iOS) ─────
 function StaffPickerModal({ visible, staff, onSelect, onClose }: {
   visible: boolean;
   staff: Array<{ id: string; name: string; role: string; position?: string | null }>;
@@ -971,8 +984,9 @@ function StaffPickerModal({ visible, staff, onSelect, onClose }: {
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  if (!visible) return null;
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <View style={[StyleSheet.absoluteFillObject, { zIndex: 100, backgroundColor: BG }]}>
       <View style={{ flex: 1, backgroundColor: BG }}>
         <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
           <Text style={sp.title}>Select Team Member</Text>
@@ -999,7 +1013,7 @@ function StaffPickerModal({ visible, staff, onSelect, onClose }: {
           )}
         />
       </View>
-    </Modal>
+    </View>
   );
 }
 const sp = StyleSheet.create({
@@ -1013,15 +1027,16 @@ const sp = StyleSheet.create({
   role:       { fontSize: 12, color: MUTED, marginTop: 1 },
 });
 
-// ── Add / Edit Timesheet Modal ─────────────────────────────────────────────────
-function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, onSaved }: {
+// ── Add / Edit Timesheet or Roster Shift Modal ────────────────────────────────
+function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManager, visible, onClose, onSaved }: {
   mode: 'add' | 'edit';
+  target?: 'timesheet' | 'roster';
   shift?: DirectorShift | null;
   staffList: Array<{ id: string; name: string; role: string; position?: string | null }>;
   isManager: boolean;
   visible: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (savedDate?: Date) => void;
 }) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -1038,6 +1053,7 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
   const [showEndPick,   setShowEndPick]    = useState(false);
   const [saving,        setSaving]         = useState(false);
   const [deleting,      setDeleting]       = useState(false);
+  const [formError,     setFormError]      = useState<string | null>(null);
 
   React.useEffect(() => {
     if (!visible) return;
@@ -1050,13 +1066,16 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
       setBreakMins(shift.unpaidBreakMins ?? 0);
     } else {
       setSelectedStaff(null);
-      setSelectedDate(null);
+      setSelectedDate(new Date());
       setStartHHMM('09:00');
       setEndHHMM('17:00');
       setBreakMins(0);
     }
     setCalOpen(false);
     setShowStaffPick(false);
+    setShowStartPick(false);
+    setShowEndPick(false);
+    setFormError(null);
   }, [visible, mode, shift]);
 
   // Compute total hours badge
@@ -1088,35 +1107,53 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
 
   const handleSave = async () => {
     if (!canSave || !selectedDate) return;
+    setFormError(null);
+    const base = new Date(selectedDate);
+    const [sh, sm] = startHHMM.split(':').map(Number);
+    const [eh, em] = endHHMM.split(':').map(Number);
+    base.setHours(sh, sm, 0, 0);
+    const endDate = new Date(base);
+    endDate.setHours(eh, em, 0, 0);
+    if (endDate <= base) {
+      setFormError('End time must be after start time.');
+      if (Platform.OS !== 'web') Alert.alert('Invalid times', 'End time must be after start time.');
+      return;
+    }
     setSaving(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      const base = new Date(selectedDate);
-      const [sh, sm] = startHHMM.split(':').map(Number);
-      const [eh, em] = endHHMM.split(':').map(Number);
-      base.setHours(sh, sm, 0, 0);
-      const endDate = new Date(base);
-      endDate.setHours(eh, em, 0, 0);
-      if (endDate <= base) { Alert.alert('Invalid times', 'End time must be after start time.'); return; }
-      if (mode === 'add') {
+      if (mode === 'add' && target === 'roster') {
+        const dateStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+        await api.director.rosterCreate({
+          userId: selectedStaff!.id,
+          date: dateStr,
+          startTime: startHHMM,
+          endTime: endHHMM,
+          role: selectedStaff!.position ?? selectedStaff!.role ?? 'crew',
+        });
+        await qc.invalidateQueries({ queryKey: ['director-roster'] });
+      } else if (mode === 'add') {
         await api.director.createTimesheet({
           userId: selectedStaff!.id,
           clockIn: base.toISOString(),
           clockOut: endDate.toISOString(),
           unpaidBreakMins: breakMins,
         });
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       } else {
         await api.director.updateShift(shift!.id, {
           clockIn: base.toISOString(),
           clockOut: endDate.toISOString(),
           unpaidBreakMins: breakMins,
         });
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       }
-      await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      onSaved();
+      onSaved(base);
     } catch (e: unknown) {
-      Alert.alert('Error', getErrorMessage(e, 'Could not save timesheet.'));
+      const msg = getErrorMessage(e, 'Could not save shift.');
+      setFormError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Error', msg);
     } finally { setSaving(false); }
   };
 
@@ -1159,11 +1196,19 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
           <Pressable onPress={onClose} style={tm.closeBtn}>
             <Feather name="x" size={18} color={TEXT} />
           </Pressable>
-          <Text style={tm.title}>{mode === 'add' ? 'Add Timesheet' : 'Edit Timesheet'}</Text>
+          <Text style={tm.title}>
+            {mode === 'edit' ? 'Edit Timesheet' : target === 'roster' ? 'Add Roster Shift' : 'Add Timesheet'}
+          </Text>
           <View style={{ width: 32 }} />
         </View>
 
         <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
+          {formError && (
+            <View style={[tm.statusBanner, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
+              <Feather name="alert-circle" size={15} color="#DC2626" />
+              <Text style={[tm.statusBannerText, { color: '#DC2626', flex: 1 }]}>{formError}</Text>
+            </View>
+          )}
           {/* Status banner (edit mode) */}
           {mode === 'edit' && (
             <View style={[tm.statusBanner, {
@@ -1244,24 +1289,26 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
               </View>
             </View>
 
-            {/* Break */}
-            <View style={tm.row}>
-              <View style={tm.rowLeft}>
-                <Feather name="coffee" size={16} color={MUTED} />
-                <Text style={tm.rowLabel}>Meal Break</Text>
+            {/* Break (timesheets only) */}
+            {target !== 'roster' && (
+              <View style={tm.row}>
+                <View style={tm.rowLeft}>
+                  <Feather name="coffee" size={16} color={MUTED} />
+                  <Text style={tm.rowLabel}>Meal Break</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable onPress={() => setBreakMins(b => Math.max(0, b - 5))} hitSlop={8}
+                    style={tm.breakAdj}>
+                    <Feather name="minus" size={14} color={INDIGO} />
+                  </Pressable>
+                  <Text style={tm.breakLabel}>{breakMins}m</Text>
+                  <Pressable onPress={() => setBreakMins(b => b + 5)} hitSlop={8}
+                    style={tm.breakAdj}>
+                    <Feather name="plus" size={14} color={INDIGO} />
+                  </Pressable>
+                </View>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Pressable onPress={() => setBreakMins(b => Math.max(0, b - 5))} hitSlop={8}
-                  style={tm.breakAdj}>
-                  <Feather name="minus" size={14} color={INDIGO} />
-                </Pressable>
-                <Text style={tm.breakLabel}>{breakMins}m</Text>
-                <Pressable onPress={() => setBreakMins(b => b + 5)} hitSlop={8}
-                  style={tm.breakAdj}>
-                  <Feather name="plus" size={14} color={INDIGO} />
-                </Pressable>
-              </View>
-            </View>
+            )}
           </View>
 
           {/* Approve / Unapprove (edit only, completed shifts) */}
@@ -1309,7 +1356,7 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
             style={[tm.saveBtn, { opacity: (!canSave || saving) ? 0.5 : 1, backgroundColor: INDIGO }]}>
             {saving
               ? <ActivityIndicator color="#fff" size="small" />
-              : <Text style={tm.saveBtnText}>{mode === 'add' ? 'Add' : 'Save Changes'}</Text>}
+              : <Text style={tm.saveBtnText}>{mode === 'edit' ? 'Save Changes' : target === 'roster' ? 'Add Shift' : 'Add'}</Text>}
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -1326,6 +1373,7 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
         onConfirm={setStartHHMM}
         onClose={() => setShowStartPick(false)}
         accentColor={INDIGO}
+        useModal={false}
       />
       <TimeWheelPicker
         visible={showEndPick}
@@ -1333,6 +1381,7 @@ function TimesheetModal({ mode, shift, staffList, isManager, visible, onClose, o
         onConfirm={setEndHHMM}
         onClose={() => setShowEndPick(false)}
         accentColor={INDIGO}
+        useModal={false}
       />
     </Modal>
   );
@@ -1466,6 +1515,8 @@ export default function DirectorTimesheetsScreen() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [personFilter, setPersonFilter] = useState<string>('all');
   const [modalMode,    setModalMode]    = useState<'add' | 'edit'>('add');
+  const [modalTarget,  setModalTarget]  = useState<'timesheet' | 'roster'>('timesheet');
+  const [rosterFocusDate, setRosterFocusDate] = useState<Date | null>(null);
   const [selected,     setSelected]     = useState<DirectorShift | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [exporting,    setExporting]    = useState(false);
@@ -1546,12 +1597,14 @@ export default function DirectorTimesheetsScreen() {
 
   const openAdd = () => {
     setModalMode('add');
+    setModalTarget(activeTab === 'roster' ? 'roster' : 'timesheet');
     setSelected(null);
     setModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
   const openEdit = (s: DirectorShift) => {
     setModalMode('edit');
+    setModalTarget('timesheet');
     setSelected(s);
     setModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1607,7 +1660,7 @@ export default function DirectorTimesheetsScreen() {
 
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
-        <RosterTab onAddShift={openAdd} />
+        <RosterTab onAddShift={openAdd} focusDate={rosterFocusDate} />
       )}
 
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
@@ -1824,12 +1877,37 @@ export default function DirectorTimesheetsScreen() {
 
       <TimesheetModal
         mode={modalMode}
+        target={modalTarget}
         shift={selected}
         staffList={staffList}
         isManager={isManager}
         visible={modalVisible}
         onClose={() => { setModalVisible(false); setSelected(null); }}
-        onSaved={() => { setModalVisible(false); setSelected(null); }}
+        onSaved={(savedDate) => {
+          setModalVisible(false);
+          setSelected(null);
+          if (!savedDate) return;
+          if (modalTarget === 'roster') {
+            setRosterFocusDate(new Date(savedDate));
+            return;
+          }
+          // Make sure a newly added timesheet is immediately visible even if its
+          // date is outside the currently selected week or hidden by filters.
+          if (savedDate < rangeStart || savedDate > rangeEnd) {
+            const mon = new Date(savedDate);
+            const dow = mon.getDay();
+            mon.setDate(mon.getDate() - (dow === 0 ? 6 : dow - 1));
+            mon.setHours(0, 0, 0, 0);
+            const sun = new Date(mon);
+            sun.setDate(mon.getDate() + 6);
+            sun.setHours(23, 59, 59, 999);
+            setCustomFrom(mon);
+            setCustomTo(sun);
+            setAppliedRange('custom');
+          }
+          if (statusFilter === 'approved') setStatusFilter('all');
+          if (personFilter !== 'all') setPersonFilter('all');
+        }}
       />
     </DirectorStandaloneScreen>
   );
