@@ -1252,6 +1252,8 @@ export const api = {
     timesheets:          () => request<{ data: DirectorShift[] }>('/director/timesheets'),
     createTimesheet:     (data: { userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }) =>
       request('/director/timesheets', { method: 'POST', body: JSON.stringify(data) }),
+    createTimesheetsBulk:(entries: Array<{ userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }>) =>
+      request<{ data: DirectorShift[]; count: number }>('/director/timesheets/bulk', { method: 'POST', body: JSON.stringify({ entries }) }),
     deleteTimesheet:     (id: string) =>
       request(`/director/timesheets/${id}`, { method: 'DELETE' }),
     updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number }) =>
@@ -1275,6 +1277,8 @@ export const api = {
     rosterStaff: () => request<{ data: { id: string; name: string | null; email: string | null; position: string | null }[] }>('/director/roster/staff'),
     rosterCreate: (data: { userId: string; date: string; startTime: string; endTime: string; role?: string; notes?: string }) =>
       request<{ data: RosterShift }>('/director/roster', { method: 'POST', body: JSON.stringify(data) }),
+    rosterCreateBulk: (entries: Array<{ userId: string; date: string; startTime: string; endTime: string; role?: string; notes?: string }>) =>
+      request<{ data: RosterShift[]; count: number }>('/director/roster/bulk', { method: 'POST', body: JSON.stringify({ entries }) }),
     rosterUpdate: (id: string, data: { userId?: string; date?: string; startTime?: string; endTime?: string; role?: string; notes?: string; isConfirmed?: boolean }) =>
       request<{ data: RosterShift }>(`/director/roster/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     rosterDelete: (id: string) =>

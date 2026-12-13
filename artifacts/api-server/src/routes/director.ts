@@ -4186,6 +4186,68 @@ router.post('/timesheets', async (req, res) => {
   return res.json({ data: shift });
 });
 
+router.post('/timesheets/bulk', async (req, res) => {
+  const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
+  const { entries } = req.body as {
+    entries?: Array<{ userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }>;
+  };
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return res.status(400).json({ error: 'At least one timesheet entry is required.' });
+  }
+  if (entries.length > 200) {
+    return res.status(400).json({ error: 'A maximum of 200 timesheets can be added at once.' });
+  }
+
+  const allowedRoles = ['staff', 'manager', 'director', 'master'];
+  const uniqueUserIds = [...new Set(entries.map(e => e.userId))];
+  for (const uid of uniqueUserIds) {
+    if (!uid) return res.status(400).json({ error: 'userId is required on every entry.' });
+    if (viewScope === 'self' && uid !== req.user!.id) {
+      return res.status(403).json({ error: 'Forbidden: you can only create timesheets for yourself.' });
+    }
+    const [targetUser] = await db.select({ id: usersTable.id, role: usersTable.role })
+      .from(usersTable).where(eq(usersTable.id, uid));
+    if (!targetUser) return res.status(404).json({ error: 'One or more selected users were not found.' });
+    if (!allowedRoles.includes(targetUser.role)) {
+      return res.status(400).json({ error: 'Timesheets can only be created for staff members.' });
+    }
+  }
+
+  const now = new Date();
+  const rows: any[] = [];
+  for (const entry of entries) {
+    if (!entry.clockIn) return res.status(400).json({ error: 'clockIn is required on every entry.' });
+    const resolvedIn    = new Date(entry.clockIn);
+    const resolvedOut   = entry.clockOut ? new Date(entry.clockOut) : null;
+    const resolvedBreak = entry.unpaidBreakMins ?? 0;
+
+    if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
+    if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
+    if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
+
+    let hoursWorked: string | null = null;
+    if (resolvedOut) {
+      const diffMs  = resolvedOut.getTime() - resolvedIn.getTime();
+      const breakMs = resolvedBreak * 60_000;
+      hoursWorked   = Math.max(0, (diffMs - breakMs) / 3_600_000).toFixed(2);
+    }
+
+    rows.push({
+      id:              randomUUID(),
+      userId:          entry.userId,
+      clockIn:         resolvedIn,
+      clockOut:        resolvedOut,
+      unpaidBreakMins: resolvedBreak,
+      hoursWorked,
+      createdAt:       now,
+      updatedAt:       now,
+    });
+  }
+
+  const inserted = await db.insert(staffShiftsTable).values(rows).returning();
+  return res.status(201).json({ data: inserted, count: inserted.length });
+});
+
 router.delete('/timesheets/:id', async (req, res) => {
   const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
   // Managers with self-scope cannot delete timesheets (director/master only).

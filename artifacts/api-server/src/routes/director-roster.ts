@@ -117,6 +117,63 @@ router.post('/roster', requireTimesheets, async (req, res) => {
   return res.status(201).json({ data: { ...shift, userName: user?.name ?? null } });
 });
 
+// POST /director/roster/bulk
+router.post('/roster/bulk', requireTimesheets, async (req, res) => {
+  const { entries } = req.body as {
+    entries?: Array<{ userId: string; date: string; startTime: string; endTime: string; role?: string; notes?: string }>;
+  };
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return res.status(400).json({ error: 'At least one shift entry is required.' });
+  }
+  if (entries.length > 200) {
+    return res.status(400).json({ error: 'A maximum of 200 shifts can be added at once.' });
+  }
+
+  for (const entry of entries) {
+    if (!entry.userId || !entry.date || !entry.startTime || !entry.endTime) {
+      return res.status(400).json({ error: 'Each entry requires userId, date, startTime, and endTime.' });
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) return res.status(400).json({ error: 'date must be YYYY-MM-DD.' });
+    if (!/^\d{2}:\d{2}$/.test(entry.startTime))   return res.status(400).json({ error: 'startTime must be HH:MM.' });
+    if (!/^\d{2}:\d{2}$/.test(entry.endTime))     return res.status(400).json({ error: 'endTime must be HH:MM.' });
+    if (entry.endTime <= entry.startTime)         return res.status(400).json({ error: 'endTime must be after startTime.' });
+  }
+
+  const now = new Date();
+  const rows = entries.map(entry => ({
+    id: randomUUID(),
+    userId: entry.userId,
+    date: entry.date,
+    startTime: entry.startTime,
+    endTime: entry.endTime,
+    role: entry.role ?? 'crew',
+    notes: entry.notes ?? null,
+    isConfirmed: false,
+    createdBy: req.user!.id,
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const inserted = await db.insert(staffRosterTable).values(rows).returning();
+
+  // Send one summary notification per staff member instead of one per shift.
+  const byUser = new Map<string, typeof inserted>();
+  for (const s of inserted) {
+    const list = byUser.get(s.userId) ?? [];
+    list.push(s);
+    byUser.set(s.userId, list);
+  }
+  for (const [uid, userShifts] of byUser.entries()) {
+    const sorted = [...userShifts].sort((a, b) => a.date.localeCompare(b.date));
+    const body = sorted.length === 1
+      ? `You've been rostered on ${formatShiftDate(sorted[0]!.date)}, from ${formatTime12h(sorted[0]!.startTime)} to ${formatTime12h(sorted[0]!.endTime)}`
+      : `You've been rostered for ${sorted.length} shifts (${formatShiftDate(sorted[0]!.date)} – ${formatShiftDate(sorted[sorted.length - 1]!.date)})`;
+    notifyUser(uid, 'roster_assigned', 'New Shifts Rostered', body, { screen: '/(director)/schedule' }).catch(() => {});
+  }
+
+  return res.status(201).json({ data: inserted, count: inserted.length });
+});
+
 // PATCH /director/roster/:id
 router.patch('/roster/:id', requireTimesheets, async (req, res) => {
   const rosterId = String(req.params.id);
