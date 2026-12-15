@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { db, appSpecialsTable, appSpecialVersionsTable, storeSettingsTable } from '@workspace/db';
 import { eq, sql } from 'drizzle-orm';
 import { requireAuth, requireRole } from '../middlewares/auth.js';
+import { requireManagerPermission } from '../middlewares/managerPermission.js';
 import { loadOffers, specialsEnabled, validateDefinition, SPECIALS_ENABLED_KEY, loadSpecialCatalog } from '../lib/appSpecials.js';
 import { offerStatus } from '../lib/specialPricing.js';
 import { quoteAppCheckout } from '../lib/appPriceAgreement.js';
@@ -29,7 +30,7 @@ customerSpecialsRouter.post('/quote', async (req, res) => {
 export const directorSpecialsRouter = Router();
 // This router shares /director with the manager-enabled routers. Restrict
 // only specials paths; otherwise this guard blocks every manager endpoint.
-directorSpecialsRouter.use('/app-specials', requireRole('director', 'master'));
+directorSpecialsRouter.use('/app-specials', requireRole('director', 'manager', 'master'), requireManagerPermission('products'));
 directorSpecialsRouter.get('/app-specials', async (_req, res) => {
   const [offers, enabled] = await Promise.all([loadOffers(), specialsEnabled()]);
   return res.json({ enabled, data: offers.map(o => ({ ...o, status: offerStatus(o) })) });

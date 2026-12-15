@@ -223,6 +223,7 @@ function Workspace({ user, onSignOut }: { user: StaffUser; onSignOut: () => void
           <div className="user-avatar" aria-hidden="true">{user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}</div>
           <div><strong>{user.name}</strong><div><span className="role-badge">{user.role}</span></div></div>
         </div>
+        <a className="btn btn-quiet" href="/director-portal/director-products" data-testid="link-products-portal">Products & Pricing</a>
         <button className="btn btn-quiet" onClick={onSignOut} data-testid="button-sign-out"><LogOut size={15} /> Sign out</button>
       </div>
     </header>

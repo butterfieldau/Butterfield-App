@@ -16,6 +16,7 @@ export const MANAGER_PERMISSIONS = [
   "banners",
   "stock",
   "tasks",
+  "web_products",
 ] as const;
 
 export type ManagerPermission = typeof MANAGER_PERMISSIONS[number];

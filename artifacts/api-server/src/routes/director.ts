@@ -3113,7 +3113,7 @@ router.delete('/products/:id', async (req, res) => {
   return res.json({ success: true });
 });
 
-router.delete('/products/:id/permanent', requireRole('director', 'master'), async (req, res) => {
+router.delete('/products/:id/permanent', requireRole('director', 'manager', 'master'), async (req, res) => {
   const id = req.params.id as string;
   const [product] = await db.select({ id: productsTable.id, name: productsTable.name })
     .from(productsTable).where(eq(productsTable.id, id));

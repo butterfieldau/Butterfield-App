@@ -40,6 +40,7 @@ const ALL_PERMISSIONS = [
   { key: 'pricing', label: 'Pricing', icon: 'dollar-sign' },
   { key: 'banners', label: 'Banner', icon: 'image' },
   { key: 'stock', label: 'Stock', icon: 'archive' },
+  { key: 'web_products', label: 'Web Portal (Products & Wholesale)', icon: 'globe' },
 ] as const;
 
 const ROLE_OVERVIEW = [

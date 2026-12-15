@@ -3,6 +3,7 @@ import { router } from '@/lib/directorRouter';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
+import { api } from '@/lib/api';
 import { takeDirectorDestination } from '@/lib/directorReturnTo';
 
 export default function DirectorSignIn() {
@@ -13,6 +14,10 @@ export default function DirectorSignIn() {
   const [error, setError] = useState<string | null>(null);
   const [destination] = useState(takeDirectorDestination);
   if (user && ['director', 'master'].includes(user.role)) return <Redirect href={destination as any} />;
+  if (user && user.role === 'manager') {
+    const managerDest = destination === '/director-dashboard' || destination === '/(director)' ? '/director-products' : destination;
+    return <Redirect href={managerDest as any} />;
+  }
   const submit = async (event?: React.FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     if (busy) return;
@@ -24,9 +29,21 @@ export default function DirectorSignIn() {
         setError(result.error ?? 'Sign in failed.');
         return;
       }
-      if (!result.role || !['director', 'master'].includes(result.role)) {
+      if (!result.role || !['director', 'master', 'manager'].includes(result.role)) {
         await logout();
-        setError('The browser portal is for directors only.');
+        setError('The web portal is for directors and authorised managers only.');
+        return;
+      }
+      if (result.role === 'manager') {
+        const profile = await api.manager.profile();
+        const perms = profile?.data?.permissions ?? [];
+        if (!perms.includes('web_products')) {
+          await logout();
+          setError('Your account does not have Web Portal permission. Ask a director to enable Web Portal (Products & Wholesale) in Managers & permissions.');
+          return;
+        }
+        const managerDest = destination === '/director-dashboard' || destination === '/(director)' ? '/director-products' : destination;
+        router.replace(managerDest as any);
         return;
       }
       router.replace(destination as any);
@@ -47,7 +64,7 @@ export default function DirectorSignIn() {
         />
         <p className="bf-signin-kicker">DIRECTOR PORTAL</p>
         <h1>Sign in</h1>
-        <p className="bf-signin-subtitle">Use your director account to manage the business from your laptop.</p>
+        <p className="bf-signin-subtitle">Use your director or authorised manager account to manage the business from your laptop.</p>
         <label className="bf-signin-field" htmlFor="dir-email">
           Email
           <input
@@ -82,7 +99,7 @@ export default function DirectorSignIn() {
         <button className="bf-signin-submit" type="submit" disabled={busy}>
           {busy ? <><ActivityIndicator size="small" color="#fff" /><span>Signing in</span></> : <span>Sign in</span>}
         </button>
-        <p className="bf-signin-footnote">Secure access for Butterfield directors and masters.</p>
+        <p className="bf-signin-footnote">Secure access for Butterfield directors, masters, and authorised web managers.</p>
       </form>
     </main>
   );

@@ -170,7 +170,18 @@ export default function DirectorProductsScreen() {
     if (search.trim()) setSearchOpen(true);
   }, [search]);
 
+  const [actionProduct, setActionProduct] = useState<any>(null);
+  const [confirmMode, setConfirmMode] = useState<'archive' | 'delete' | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const openProductActions = (product: any) => {
+    if (Platform.OS === 'web') {
+      setActionError(null);
+      setConfirmMode(null);
+      setActionProduct(product);
+      return;
+    }
     const actions = [
       { text: 'Edit product', onPress: () => openEdit(product) },
       { text: product.isFeatured ? 'Remove featured' : 'Mark as featured', onPress: () => toggle(product, 'isFeatured', !product.isFeatured) },
@@ -181,6 +192,20 @@ export default function DirectorProductsScreen() {
       { text: 'Cancel', style: 'cancel' as const },
     ];
     Alert.alert(product.name, 'Choose an action', actions);
+  };
+
+  const runWebProductAction = async (fn: () => Promise<void>) => {
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await fn();
+      setActionProduct(null);
+      setConfirmMode(null);
+    } catch (e: any) {
+      setActionError(e?.message ?? 'Action failed. Please try again.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const TAB_ITEMS = [
@@ -335,7 +360,7 @@ export default function DirectorProductsScreen() {
                           </View>
                           <Text style={p$.price}>{priceFmt}</Text>
                         </View>
-                        {/* Toggle + chevron */}
+                        {/* Toggle + web actions + chevron */}
                         <Switch
                           value={isAvail}
                           onValueChange={(val) => toggle(p, 'isAvailable', val)}
@@ -344,6 +369,16 @@ export default function DirectorProductsScreen() {
                           ios_backgroundColor="#E5E5EA"
                           style={{ marginRight: 6 }}
                         />
+                        {Platform.OS === 'web' && (
+                          <Pressable
+                            onPress={(e: any) => { e?.stopPropagation?.(); openProductActions(p); }}
+                            hitSlop={8}
+                            accessibilityLabel={`More actions for ${p.name}`}
+                            style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center', marginRight: 4 }}
+                          >
+                            <Feather name="more-horizontal" size={16} color={MUTED} />
+                          </Pressable>
+                        )}
                         <Feather name="chevron-right" size={18} color="#C7C7CC" />
                       </Pressable>
                     );
@@ -361,6 +396,122 @@ export default function DirectorProductsScreen() {
             editing={!!editTarget}
             categories={dbCategories}
           />
+
+          {/* Web Product Actions / Archive / Permanent Delete Modal */}
+          {Platform.OS === 'web' && (
+            <Modal
+              visible={!!actionProduct}
+              transparent
+              animationType="fade"
+              onRequestClose={() => { if (!actionBusy) { setActionProduct(null); setConfirmMode(null); } }}
+            >
+              <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+                <View style={{ width: '100%', maxWidth: 420, backgroundColor: CARD, borderRadius: 18, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: TEXT, flex: 1 }} numberOfLines={1}>
+                      {actionProduct?.name}
+                    </Text>
+                    <Pressable onPress={() => { if (!actionBusy) { setActionProduct(null); setConfirmMode(null); } }} style={{ padding: 4 }}>
+                      <Feather name="x" size={18} color={MUTED} />
+                    </Pressable>
+                  </View>
+
+                  <View style={{ padding: 16, gap: 8 }}>
+                    {actionError && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}>
+                        <Feather name="alert-circle" size={15} color="#DC2626" />
+                        <Text style={{ fontSize: 13, color: '#DC2626', flex: 1 }}>{actionError}</Text>
+                      </View>
+                    )}
+
+                    {confirmMode === 'archive' ? (
+                      <View style={{ gap: 12 }}>
+                        <Text style={{ fontSize: 14, color: TEXT, lineHeight: 20 }}>
+                          Archive "{actionProduct?.name}"? It will be hidden from all customer and POS menus while keeping order history intact.
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 10 }}>
+                          <Pressable onPress={() => setConfirmMode(null)} disabled={actionBusy}
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: BG, borderWidth: 1, borderColor: BORDER, alignItems: 'center' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>Cancel</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => runWebProductAction(async () => {
+                              await api.director.archiveProduct(actionProduct.id);
+                              await qc.invalidateQueries({ queryKey: ['director-products'] });
+                            })}
+                            disabled={actionBusy}
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: AMBER, alignItems: 'center', opacity: actionBusy ? 0.6 : 1 }}
+                          >
+                            {actionBusy ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>Archive Product</Text>}
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : confirmMode === 'delete' ? (
+                      <View style={{ gap: 12 }}>
+                        <Text style={{ fontSize: 14, color: TEXT, lineHeight: 20 }}>
+                          Permanently delete "{actionProduct?.name}"? This cannot be undone. If it appears in past orders, archive it instead.
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 10 }}>
+                          <Pressable onPress={() => setConfirmMode(null)} disabled={actionBusy}
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: BG, borderWidth: 1, borderColor: BORDER, alignItems: 'center' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>Cancel</Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => runWebProductAction(async () => {
+                              await api.director.deleteProductPermanent(actionProduct.id);
+                              await qc.invalidateQueries({ queryKey: ['director-products'] });
+                            })}
+                            disabled={actionBusy}
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', opacity: actionBusy ? 0.6 : 1 }}
+                          >
+                            {actionBusy ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>Delete Permanently</Text>}
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : actionProduct ? (
+                      <>
+                        <Pressable onPress={() => { const p = actionProduct; setActionProduct(null); openEdit(p); }}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
+                          <Feather name="edit-2" size={15} color={TEXT} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>Edit product & pricing</Text>
+                        </Pressable>
+                        <Pressable onPress={() => runWebProductAction(() => toggle(actionProduct, 'isFeatured', !actionProduct.isFeatured))} disabled={actionBusy}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
+                          <Feather name="star" size={15} color={BLUE} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>{actionProduct.isFeatured ? 'Remove featured' : 'Mark as featured'}</Text>
+                        </Pressable>
+                        <Pressable onPress={() => runWebProductAction(() => toggle(actionProduct, 'isSoldOut', !actionProduct.isSoldOut))} disabled={actionBusy}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
+                          <Feather name="alert-triangle" size={15} color={AMBER} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>{actionProduct.isSoldOut ? 'Mark back in stock' : 'Mark sold out'}</Text>
+                        </Pressable>
+                        <Pressable onPress={() => runWebProductAction(() => toggle(actionProduct, 'isAvailable', !actionProduct.isAvailable))} disabled={actionBusy}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
+                          <Feather name="eye" size={15} color={MUTED} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>{actionProduct.isAvailable ? 'Move to draft' : 'Make active'}</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => actionProduct.isActive ? setConfirmMode('archive') : runWebProductAction(() => handleRestore(actionProduct))}
+                          disabled={actionBusy}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: actionProduct.isActive ? '#FFF7ED' : '#ECFDF5' }}
+                        >
+                          <Feather name={actionProduct.isActive ? 'archive' : 'rotate-ccw'} size={15} color={actionProduct.isActive ? AMBER : GREEN} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: actionProduct.isActive ? AMBER : GREEN }}>
+                            {actionProduct.isActive ? 'Archive product' : 'Restore product'}
+                          </Text>
+                        </Pressable>
+                        <Pressable onPress={() => setConfirmMode('delete')} disabled={actionBusy}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: '#FEF2F2' }}>
+                          <Feather name="trash-2" size={15} color="#DC2626" />
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>Delete permanently</Text>
+                        </Pressable>
+                      </>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            </Modal>
+          )}
 
           {/* FAB — blue pill */}
           <Pressable

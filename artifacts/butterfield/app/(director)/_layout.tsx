@@ -74,8 +74,13 @@ export default function DirectorLayout() {
     ? (staffProfileData?.data as any)?.canViewOrders === true
     : true;
 
-  // Returns true if: not a manager, OR manager has the given permission
-  const hasPerm = (p: string) => !isManager || managerPerms.includes(p);
+  // Returns true if: not a manager, OR manager has the given permission.
+  // On web only, the `web_products` permission unlocks full Products, Pricing, Stock & Wholesale/Users.
+  const webProductsGranted = Platform.OS === 'web' && managerPerms.includes('web_products');
+  const hasPerm = (p: string) =>
+    !isManager ||
+    managerPerms.includes(p) ||
+    (webProductsGranted && ['products', 'pricing', 'stock', 'users'].includes(p));
 
   // href helper: staff always blocked, managers gated by permission
   const mgrHref = (perm: string) => isStaff ? null : (hasPerm(perm) ? undefined : null);
@@ -128,6 +133,8 @@ export default function DirectorLayout() {
     'feedback':          'announcements',
     'customer-segments': 'announcements',
     'build-a-box':       'products',
+    'app-specials':      'products',
+    'profile':           null,
     'staffhub':          null,
     'more':              null,
     'more-category':     null,

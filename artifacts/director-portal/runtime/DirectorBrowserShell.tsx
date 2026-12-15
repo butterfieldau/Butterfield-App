@@ -1,9 +1,10 @@
 import { Feather } from '@expo/vector-icons';
 import { Link as ExpoLink, router, useGlobalSearchParams, useSegments } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, Image, Platform } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
+import { api } from '@/lib/api';
 import { buildCategories } from '@/app/(director)/_moreCategories';
 import { directorHref } from '@/lib/directorRouter';
 import { RED } from '@/constants/directorColors';
@@ -31,7 +32,7 @@ function Link({ href, children, onClick, ...props }: {
 export function DirectorBrowserShell({ children }: { children: React.ReactNode }) {
   const segments = useSegments() as string[];
   const { user } = useAuth();
-  if (Platform.OS !== 'web' || !['director', 'master'].includes(user?.role ?? '') || !isShellRoute(segments)) {
+  if (Platform.OS !== 'web' || !['director', 'master', 'manager'].includes(user?.role ?? '') || !isShellRoute(segments)) {
     return <>{children}</>;
   }
   return <Shell segments={segments}>{children}</Shell>;
@@ -56,7 +57,24 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
   const drawer = useRef<HTMLElement | null>(null);
   const closeButton = useRef<HTMLButtonElement | null>(null);
   const menuButton = useRef<HTMLButtonElement | null>(null);
-  const categories = useMemo(() => buildCategories(() => true, true), []);
+  const isManager = user?.role === 'manager';
+  const { data: managerProfileData } = useQuery({
+    queryKey: ['manager-profile'],
+    queryFn: () => api.manager.profile(),
+    enabled: isManager,
+    staleTime: 60_000,
+  });
+  const managerPerms = useMemo(
+    () => managerProfileData?.data?.permissions ?? [],
+    [managerProfileData],
+  );
+  const hasPerm = useCallback((p: string) => {
+    if (!isManager) return true;
+    if (managerPerms.includes(p)) return true;
+    if (managerPerms.includes('web_products') && ['products', 'pricing', 'stock', 'users'].includes(p)) return true;
+    return false;
+  }, [isManager, managerPerms]);
+  const categories = useMemo(() => buildCategories(hasPerm, !isManager), [hasPerm, isManager]);
   const qc = useQueryClient();
   const subscribe = useCallback((onChange: () => void) => qc.getQueryCache().subscribe(onChange), [qc]);
   const getErrors = useCallback(() => qc.getQueryCache().getAll()
@@ -65,8 +83,37 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
     .filter((message, index, all) => all.indexOf(message) === index).join('\n'), [qc]);
   const errors = useSyncExternalStore(subscribe, getErrors, () => '');
 
-  const coreItems = useMemo(() => CORE.map(item =>
-    makeNavigationItem(item.label, item.icon, item.href, item.match)), []);
+  const CORE_LABEL_PERM: Record<string, string | 'director_only' | null> = {
+    'Dashboard': 'dashboard',
+    'Orders': 'orders',
+    'People': 'users',
+    'Products': 'products',
+    'Customers': 'users',
+    'Reports': 'reports',
+    'Timesheets': 'timesheets',
+    'Roster': 'timesheets',
+    'Staff Hub': 'director_only',
+    'Schedule': 'director_only',
+    'Profile': null,
+    'Tables & QR': 'settings',
+    'Directors': 'director_only',
+    'Managers & permissions': 'director_only',
+    'Staff accounts': 'director_only',
+    'Staff shift confirmations': 'director_only',
+    'Vault': 'director_only',
+    'Send push': 'announcements',
+    'More': 'director_only',
+  };
+
+  const coreItems = useMemo(() => CORE
+    .filter(item => {
+      if (!isManager) return true;
+      const req = CORE_LABEL_PERM[item.label];
+      if (req === 'director_only') return false;
+      if (req === null || req === undefined) return true;
+      return hasPerm(req);
+    })
+    .map(item => makeNavigationItem(item.label, item.icon, item.href, item.match)), [isManager, hasPerm]);
   const moreItems = useMemo(() => {
     const seen = new Set(coreItems.map(item => item.identity));
     return categories.map(category => ({
@@ -191,7 +238,7 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
         ref={drawer}
       >
         <div className="bf-portal-brand">
-          <Link href={directorHref('/(director)') as any} className="bf-portal-logo-link" aria-label="Butterfield director dashboard" onClick={closeMobileNavigation}>
+          <Link href={directorHref(isManager ? '/(director)/products' : '/(director)') as any} className="bf-portal-logo-link" aria-label="Butterfield portal home" onClick={closeMobileNavigation}>
             <Image
               source={require('@/assets/images/logo-blue.png')}
               style={{ width: 132, height: 32 }}
@@ -199,7 +246,7 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
               accessibilityLabel="Butterfield"
             />
           </Link>
-          <span>{user?.role === 'master' ? 'MASTER PORTAL' : 'DIRECTOR PORTAL'}</span>
+          <span>{user?.role === 'master' ? 'MASTER PORTAL' : isManager ? 'MANAGER PORTAL' : 'DIRECTOR PORTAL'}</span>
           <button
             ref={closeButton}
             type="button"
@@ -237,6 +284,24 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
             <section className="bf-portal-group bf-portal-more-route">
               <p className="bf-portal-group-label">More</p>
               {renderLink(coreByLabel.get('More')!)}
+            </section>
+          )}
+
+          {hasPerm('users') && (
+            <section className="bf-portal-group">
+              <p className="bf-portal-group-label">Wholesale Onboarding</p>
+              <a
+                href="/wholesale-signup/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bf-portal-link"
+                title="Wholesale Signup Form"
+                aria-label="Wholesale Signup Form"
+                onClick={closeMobileNavigation}
+              >
+                <Feather name="user-plus" size={16} aria-hidden />
+                <span>Wholesale Signup</span>
+              </a>
             </section>
           )}
 
@@ -283,7 +348,7 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
             <span className="bf-portal-avatar">{initials(user?.name, user?.email)}</span>
             <span className="bf-portal-account-copy">
               <strong>{user?.name || user?.email || 'Account'}</strong>
-              <small>{user?.role === 'master' ? 'Master' : 'Director'}</small>
+              <small>{user?.role === 'master' ? 'Master' : isManager ? 'Manager' : 'Director'}</small>
             </span>
             <Feather name="user" size={15} aria-hidden />
           </Link>

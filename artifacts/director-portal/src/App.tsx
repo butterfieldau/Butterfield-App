@@ -34,7 +34,7 @@ function App() {
           ) : (
             <>
               <span className="launch-bar" aria-hidden="true"><span /></span>
-              <p>Loading sign-in for directors and masters.</p>
+              <p>Loading sign-in for directors and authorised managers.</p>
             </>
           )}
         </div>

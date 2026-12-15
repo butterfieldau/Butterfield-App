@@ -18,6 +18,19 @@ async function loadManagerPermissions(userId: string): Promise<ManagerPermission
   return parsePerms(profile?.permissions);
 }
 
+const WEB_PRODUCTS_IMPLIED_PERMS: ReadonlySet<ManagerPermission> = new Set([
+  'products',
+  'pricing',
+  'stock',
+  'users',
+]);
+
+function hasManagerPerm(perms: ManagerPermission[], required: ManagerPermission): boolean {
+  if (perms.includes(required)) return true;
+  if (perms.includes('web_products') && WEB_PRODUCTS_IMPLIED_PERMS.has(required)) return true;
+  return false;
+}
+
 /**
  * Middleware factory that passes directors and masters through unconditionally,
  * and requires the manager role to hold a specific named permission in their
@@ -35,7 +48,7 @@ export function requireManagerPermission(permission: ManagerPermission) {
     }
     if (req.user.role === 'manager') {
       const perms = await loadManagerPermissions(req.user.id);
-      if (perms.includes(permission)) {
+      if (hasManagerPerm(perms, permission)) {
         next();
         return;
       }
@@ -84,7 +97,7 @@ export function requireManagerRoutePermission(
         next();
         return;
       }
-      if (perms.includes(required)) {
+      if (hasManagerPerm(perms, required)) {
         next();
         return;
       }
