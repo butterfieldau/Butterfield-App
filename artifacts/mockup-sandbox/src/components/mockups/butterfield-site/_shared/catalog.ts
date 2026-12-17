@@ -1,0 +1,187 @@
+export type ProductCategory = 'cookies' | 'cookie-frappes' | 'matcha' | 'coffee' | 'desserts';
+
+export interface ButterfieldProduct {
+  id: string;
+  name: string;
+  category: ProductCategory;
+  categoryLabel: string;
+  price: number;
+  description: string;
+  image: string;
+  badge?: 'BESTSELLER' | 'NEW' | 'VIRAL' | 'FAN FAV';
+  dietary?: string[];
+  featured?: boolean;
+}
+
+export const BUTTERFIELD_PRODUCTS: ButterfieldProduct[] = [
+  {
+    id: 'viral-dubai',
+    name: 'Viral Dubai Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 10.0,
+    description: 'Crispy toasted kataifi pastry and silky pistachio cream tucked inside our rich dark chocolate dough.',
+    image: '/__mockup/images/butterfield/pistachio.jpg',
+    badge: 'VIRAL',
+    featured: true,
+  },
+  {
+    id: 'choc-chip',
+    name: 'Choc Chip Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 7.5,
+    description: 'Our signature golden cookie loaded with molten pools of dark chocolate. Baked fresh every morning.',
+    image: '/__mockup/images/butterfield/choc-chip.jpg',
+    badge: 'BESTSELLER',
+    featured: true,
+  },
+  {
+    id: 'biscoff',
+    name: 'Biscoff Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 8.0,
+    description: 'Lotus Biscoff spread swirled through a thick, chewy cookie base with a caramelised biscuit crunch.',
+    image: '/__mockup/images/butterfield/biscoff.jpg',
+    badge: 'BESTSELLER',
+    featured: true,
+  },
+  {
+    id: 'pistachio',
+    name: 'Pistachio Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 9.0,
+    description: 'Rich roasted pistachio dough studded with creamy white chocolate and crushed green pistachios.',
+    image: '/__mockup/images/butterfield/pistachio.jpg',
+    badge: 'FAN FAV',
+    featured: true,
+  },
+  {
+    id: 'red-velvet',
+    name: 'Red Velvet Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 7.5,
+    description: 'Bold cocoa-kissed red velvet dough with a tangy cream cheese swirl and white chocolate chunks.',
+    image: '/__mockup/images/butterfield/red-velvet.jpg',
+    badge: 'FAN FAV',
+    featured: true,
+  },
+  {
+    id: 'mms',
+    name: 'M&Ms Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 8.0,
+    description: 'Buttery brown-sugar cookie packed edge-to-edge with colourful crunchy M&Ms and milk chocolate.',
+    image: '/__mockup/images/butterfield/mms.jpg',
+    featured: true,
+  },
+  {
+    id: 'nutella',
+    name: 'Nutella Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 8.0,
+    description: 'Generous glossy Nutella swirls folded through a soft roasted hazelnut chocolate cookie base.',
+    image: '/__mockup/images/butterfield/hero-cookie.jpg',
+    badge: 'BESTSELLER',
+    featured: true,
+  },
+  {
+    id: 'salted-caramel',
+    name: 'Salted Caramel Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 9.0,
+    description: 'Sea-salted golden caramel ribboned through thick, chewy brown-butter cookie dough.',
+    image: '/__mockup/images/butterfield/biscoff.jpg',
+  },
+  {
+    id: 'oreo',
+    name: 'Oreo Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 9.5,
+    description: 'Crushed Oreos baked through a cookies-and-cream dough with extra Oreo crumble on top.',
+    image: '/__mockup/images/butterfield/choc-chip.jpg',
+  },
+  {
+    id: 'bueno',
+    name: 'Bueno Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    price: 9.0,
+    description: 'Kinder Bueno pieces folded into a hazelnut chocolate cookie with creamy praline drizzle.',
+    image: '/__mockup/images/butterfield/hero-cookie.jpg',
+  },
+  {
+    id: 'biscoff-frappe',
+    name: 'Biscoff Frappe',
+    category: 'cookie-frappes',
+    categoryLabel: 'Cookie Frappes',
+    price: 11.0,
+    description: 'Biscoff biscuits blended with cold milk, ice and our house frappe base. Caramelised cookie heaven.',
+    image: '/__mockup/images/butterfield/biscoff.jpg',
+    badge: 'BESTSELLER',
+  },
+  {
+    id: 'pistachio-frappe',
+    name: 'Pistachio Frappe',
+    category: 'cookie-frappes',
+    categoryLabel: 'Cookie Frappes',
+    price: 11.0,
+    description: 'Premium roasted pistachio paste blended with milk and ice into a silky, nutty frappe.',
+    image: '/__mockup/images/butterfield/pistachio.jpg',
+    badge: 'NEW',
+  },
+  {
+    id: 'strawberry-matcha',
+    name: 'Strawberry Iced Matcha',
+    category: 'matcha',
+    categoryLabel: 'Iced Matcha',
+    price: 11.0,
+    description: 'Ceremonial grade matcha whisked to order and layered over house strawberry puree and milk.',
+    image: '/__mockup/images/butterfield/red-velvet.jpg',
+    badge: 'NEW',
+  },
+  {
+    id: 'blueberry-matcha',
+    name: 'Blueberry Iced Matcha',
+    category: 'matcha',
+    categoryLabel: 'Iced Matcha',
+    price: 11.0,
+    description: 'Ceremonial grade matcha whisked with milk of your choice over sweet blueberry compote and ice.',
+    image: '/__mockup/images/butterfield/pistachio.jpg',
+  },
+  {
+    id: 'iced-latte',
+    name: 'Signature Iced Latte',
+    category: 'coffee',
+    categoryLabel: 'Coffee & Iced',
+    price: 8.0,
+    description: 'Double shot house-roasted espresso poured over crystal ice and cold whole milk.',
+    image: '/__mockup/images/butterfield/choc-chip.jpg',
+  },
+  {
+    id: 'choc-hazelnut-brownie',
+    name: 'Choc Hazelnut Brownie',
+    category: 'desserts',
+    categoryLabel: 'Desserts',
+    price: 8.5,
+    description: 'Deeply fudgy dark chocolate brownie swirled with hazelnut praline and crushed Ferrero crumble.',
+    image: '/__mockup/images/butterfield/hero-cookie.jpg',
+    badge: 'FAN FAV',
+  },
+];
+
+export const CATEGORY_TABS: { id: 'all' | ProductCategory; label: string }[] = [
+  { id: 'all', label: 'All Menu' },
+  { id: 'cookies', label: 'Cookies' },
+  { id: 'cookie-frappes', label: 'Cookie Frappes' },
+  { id: 'matcha', label: 'Iced Matcha' },
+  { id: 'coffee', label: 'Coffee & Iced' },
+  { id: 'desserts', label: 'Desserts' },
+];

@@ -1,0 +1,36 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;0,900;1,800&family=Inter:wght@400;500;600;700;800&display=swap');
+
+.bf-site {
+  --bf-sky: #1493FF;
+  --bf-sky-bright: #3BBDF0;
+  --bf-sky-soft: #EFF6FF;
+  --bf-sky-border: #D3EAFE;
+  --bf-cherry: #D0312D;
+  --bf-cherry-dark: #B32420;
+  --bf-ink: #1C1C1E;
+  --bf-muted: #5C6470;
+  --bf-cream: #FFFDF9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--bf-ink);
+  background: var(--bf-sky-soft);
+}
+
+.bf-display {
+  font-family: 'Barlow Condensed', 'Inter', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+@keyframes bf-marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.bf-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: bf-marquee 26s linear infinite;
+}
+
+.bf-marquee-track:hover {
+  animation-play-state: paused;
+}
