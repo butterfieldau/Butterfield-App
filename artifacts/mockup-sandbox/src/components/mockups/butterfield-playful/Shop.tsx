@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDownWideNarrow, ArrowRight, Check, ChevronRight, Minus, Plus, Search, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowRight, Check, ChevronRight, MapPin, Minus, Plus, Search, ShoppingBag, Sparkles, X } from 'lucide-react';
 import './_group.css';
 import { PlayfulHeader, PlayfulFooter } from './_shared/PlayfulChrome';
 import { NotchedProductCard } from './_shared/NotchedProductCard';
@@ -56,6 +56,16 @@ export function Shop() {
   return (
     <div className="bf-playful min-h-screen overflow-x-hidden">
       <div id="top" className="relative">
+        {/* A clean bakery-style announcement bar, adapted to Butterfield's service area. */}
+        <div className="bg-[#DDF0FF] text-[#1C1C1E] px-3 sm:px-6 py-2.5 text-center">
+          <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[.12em] leading-relaxed">
+            Baked fresh daily in Sydney
+            <span className="mx-2 text-[#1493FF]">·</span>
+            Mason &amp; Main pickup
+            <span className="mx-2 text-[#1493FF]">·</span>
+            Sydney delivery Monday &amp; Thursday
+          </p>
+        </div>
         <PlayfulHeader activePage="shop" cartCount={itemCount} onCartClick={() => setBagOpen(true)} />
         <section className="mx-auto max-w-[1220px] px-3 sm:px-6 pt-4 sm:pt-6">
           <div className="relative overflow-hidden rounded-[30px] sm:rounded-[38px] bg-[#1493FF] min-h-[265px] sm:min-h-[310px] flex items-center">
@@ -101,14 +111,56 @@ export function Shop() {
         </div>
       </section>
 
+      {/* Clear fulfilment choices before customers browse the menu. */}
+      <section className="mx-auto max-w-[1220px] px-3 sm:px-6 pt-6 sm:pt-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => { setFulfilment('pickup'); setBagOpen(true); }}
+            className={`group min-h-[76px] rounded-[22px] border px-4 sm:px-5 py-4 flex items-center gap-3 text-left transition-all ${
+              fulfilment === 'pickup'
+                ? 'bg-white border-[#1493FF]/35 shadow-[0_8px_24px_rgba(20,147,255,.08)]'
+                : 'bg-white/60 border-[#1C1C1E]/10 hover:border-[#1493FF]/35'
+            }`}
+          >
+            <span className="w-10 h-10 rounded-2xl bg-[#E6F3FF] text-[#1493FF] flex items-center justify-center shrink-0">
+              <MapPin className="w-4 h-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-extrabold uppercase tracking-[.14em] text-[#636B78]">Pick up fresh</span>
+              <span className="block mt-0.5 text-sm font-extrabold text-[#1C1C1E]">Mason &amp; Main · Merrylands</span>
+            </span>
+            <span className="text-xs font-extrabold text-[#1493FF]">Choose</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setFulfilment('delivery'); setBagOpen(true); }}
+            className={`group min-h-[76px] rounded-[22px] border px-4 sm:px-5 py-4 flex items-center gap-3 text-left transition-all ${
+              fulfilment === 'delivery'
+                ? 'bg-white border-[#1493FF]/35 shadow-[0_8px_24px_rgba(20,147,255,.08)]'
+                : 'bg-white/60 border-[#1C1C1E]/10 hover:border-[#1493FF]/35'
+            }`}
+          >
+            <span className="w-10 h-10 rounded-2xl bg-[#FBE5E8] text-[#D0312D] flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-4 h-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-extrabold uppercase tracking-[.14em] text-[#636B78]">Sydney delivery</span>
+              <span className="block mt-0.5 text-sm font-extrabold text-[#1C1C1E]">Delivered Mondays &amp; Thursdays</span>
+            </span>
+            <span className="text-xs font-extrabold text-[#D0312D]">Choose</span>
+          </button>
+        </div>
+      </section>
+
       <main id="shop" className="mx-auto max-w-[1220px] px-3 sm:px-6 pt-8 sm:pt-11">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <p className="text-[10px] uppercase tracking-[.2em] font-extrabold text-[#D0312D] mb-1">The good stuff</p>
-              <h2 className="bf-chunky text-[38px] sm:text-[48px] leading-none font-extrabold tracking-[-.055em]">Pick your happy.</h2>
+              <p className="text-[10px] uppercase tracking-[.2em] font-extrabold text-[#D0312D] mb-1">Fresh from the oven</p>
+              <h2 className="bf-chunky text-[38px] sm:text-[48px] leading-none font-extrabold tracking-[-.055em]">This month’s flavours.</h2>
             </div>
-            <p className="text-sm text-[#636B78] max-w-[300px] leading-relaxed">Cookies, cold drinks and the little treat you definitely deserve.</p>
+            <p className="text-sm text-[#636B78] max-w-[330px] leading-relaxed">Big, soft-centred cookies and chilled favourites, baked or made fresh for pickup in Merrylands.</p>
           </div>
           <div className="flex flex-col gap-3 sm:gap-4">
             <div className="flex items-center justify-between gap-3">
