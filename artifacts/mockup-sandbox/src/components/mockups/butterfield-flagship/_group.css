@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+.bf-flagship {
+  --bf-blue: #1493FF;
+  --bf-blue-light: #3BBDF0;
+  --bf-blue-tint: #EFF6FF;
+  --bf-blue-border: #D3EAFE;
+  --bf-cherry: #D0312D;
+  --bf-cherry-dark: #B32420;
+  --bf-ink: #111827;
+  --bf-muted: #5B6472;
+  --bf-surface: #FFFFFF;
+  --bf-canvas: #F8FBFF;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--bf-ink);
+  background: var(--bf-surface);
+}
+
+.bf-heading {
+  font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
+  letter-spacing: -0.03em;
+}
+
+@keyframes bf-flagship-ticker {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.bf-flagship-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: bf-flagship-ticker 30s linear infinite;
+}
+
+.bf-flagship-ticker-track:hover {
+  animation-play-state: paused;
+}

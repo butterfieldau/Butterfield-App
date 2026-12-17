@@ -1,0 +1,233 @@
+export type FlagshipCategory = 'cookies' | 'cookie-frappes' | 'matcha' | 'coffee' | 'desserts';
+
+/**
+ * Mirrors the live /api/products schema so this frontend graduates cleanly
+ * into a connected Butterfield web artifact with zero data-model rework.
+ */
+export interface ApiProduct {
+  id: string;
+  name: string;
+  category: FlagshipCategory;
+  categoryLabel: string;
+  priceCents: number;
+  description: string;
+  imageUrl: string;
+  isFeatured: boolean;
+  isNew: boolean;
+  isAvailable: boolean;
+  dietaryTags: string[];
+  accentTint: string;
+}
+
+export const FLAGSHIP_PRODUCTS: ApiProduct[] = [
+  {
+    id: 'prod-viral-dubai',
+    name: 'Viral Dubai Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 1000,
+    description: 'Crispy toasted kataifi pastry and silky roasted pistachio cream folded inside our dark chocolate dough.',
+    imageUrl: '/__mockup/images/butterfield/pistachio.jpg',
+    isFeatured: true,
+    isNew: true,
+    isAvailable: true,
+    dietaryTags: ['Contains Nuts', 'Vegetarian'],
+    accentTint: '#E9F2E4',
+  },
+  {
+    id: 'prod-choc-chip',
+    name: 'Choc Chip Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 750,
+    description: 'Our signature golden brown-butter cookie loaded with molten pools of dark chocolate. Baked fresh every morning.',
+    imageUrl: '/__mockup/images/butterfield/choc-chip.jpg',
+    isFeatured: true,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Vegetarian'],
+    accentTint: '#EBF5FF',
+  },
+  {
+    id: 'prod-biscoff',
+    name: 'Biscoff Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 800,
+    description: 'Lotus Biscoff spread swirled through a thick, chewy cookie base topped with caramelised biscuit crunch.',
+    imageUrl: '/__mockup/images/butterfield/biscoff.jpg',
+    isFeatured: true,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Vegetarian'],
+    accentTint: '#FBF1E6',
+  },
+  {
+    id: 'prod-nutella',
+    name: 'Nutella Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 800,
+    description: 'Generous glossy Nutella swirls baked inside a roasted hazelnut cocoa cookie with a molten centre.',
+    imageUrl: '/__mockup/images/butterfield/hero-cookie.jpg',
+    isFeatured: true,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Contains Nuts'],
+    accentTint: '#F4EAE3',
+  },
+  {
+    id: 'prod-red-velvet',
+    name: 'Red Velvet Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 750,
+    description: 'Cocoa-kissed red velvet dough with a smooth cream cheese centre and white chocolate chunks.',
+    imageUrl: '/__mockup/images/butterfield/red-velvet.jpg',
+    isFeatured: true,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Vegetarian'],
+    accentTint: '#FCECEE',
+  },
+  {
+    id: 'prod-pistachio',
+    name: 'Pistachio Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 900,
+    description: 'Rich roasted pistachio dough studded with creamy white chocolate and crushed green pistachios.',
+    imageUrl: '/__mockup/images/butterfield/pistachio.jpg',
+    isFeatured: true,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Contains Nuts'],
+    accentTint: '#ECF4E8',
+  },
+  {
+    id: 'prod-mms',
+    name: 'M&Ms Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 800,
+    description: 'Thick brown-sugar cookie packed edge-to-edge with colourful crunchy M&Ms and milk chocolate.',
+    imageUrl: '/__mockup/images/butterfield/mms.jpg',
+    isFeatured: false,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Vegetarian'],
+    accentTint: '#EBF5FF',
+  },
+  {
+    id: 'prod-salted-caramel',
+    name: 'Salted Caramel Cookie',
+    category: 'cookies',
+    categoryLabel: 'Cookies',
+    priceCents: 900,
+    description: 'Sea-salted golden caramel ribboned through soft, chewy brown-butter cookie dough.',
+    imageUrl: '/__mockup/images/butterfield/biscoff.jpg',
+    isFeatured: false,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Vegetarian'],
+    accentTint: '#FDF4E7',
+  },
+  {
+    id: 'prod-biscoff-frappe',
+    name: 'Biscoff Frappe',
+    category: 'cookie-frappes',
+    categoryLabel: 'Cookie Frappes',
+    priceCents: 1100,
+    description: 'Lotus Biscoff blended with cold milk, ice and our house frappe base. Caramelised cookie heaven.',
+    imageUrl: '/__mockup/images/butterfield/biscoff.jpg',
+    isFeatured: true,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Cold Drink'],
+    accentTint: '#FBF1E6',
+  },
+  {
+    id: 'prod-pistachio-frappe',
+    name: 'Pistachio Frappe',
+    category: 'cookie-frappes',
+    categoryLabel: 'Cookie Frappes',
+    priceCents: 1100,
+    description: 'Premium roasted pistachio paste blended with milk and ice into a silky, nutty frappe.',
+    imageUrl: '/__mockup/images/butterfield/pistachio.jpg',
+    isFeatured: false,
+    isNew: true,
+    isAvailable: true,
+    dietaryTags: ['Contains Nuts', 'Cold Drink'],
+    accentTint: '#ECF4E8',
+  },
+  {
+    id: 'prod-strawberry-matcha',
+    name: 'Strawberry Iced Matcha',
+    category: 'matcha',
+    categoryLabel: 'Iced Matcha',
+    priceCents: 1100,
+    description: 'Ceremonial grade matcha whisked to order and layered over house strawberry puree and milk.',
+    imageUrl: '/__mockup/images/butterfield/red-velvet.jpg',
+    isFeatured: true,
+    isNew: true,
+    isAvailable: true,
+    dietaryTags: ['Ceremonial Matcha'],
+    accentTint: '#FCECEE',
+  },
+  {
+    id: 'prod-blueberry-matcha',
+    name: 'Blueberry Iced Matcha',
+    category: 'matcha',
+    categoryLabel: 'Iced Matcha',
+    priceCents: 1100,
+    description: 'Ceremonial grade matcha whisked with your choice of milk over blueberry compote and ice.',
+    imageUrl: '/__mockup/images/butterfield/pistachio.jpg',
+    isFeatured: false,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Ceremonial Matcha'],
+    accentTint: '#EBF5FF',
+  },
+  {
+    id: 'prod-iced-latte',
+    name: 'Signature Iced Latte',
+    category: 'coffee',
+    categoryLabel: 'Coffee & Iced',
+    priceCents: 800,
+    description: 'Double shot house-roasted espresso poured over crystal ice and cold whole milk.',
+    imageUrl: '/__mockup/images/butterfield/choc-chip.jpg',
+    isFeatured: false,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Earns Stamp'],
+    accentTint: '#EBF5FF',
+  },
+  {
+    id: 'prod-brownie',
+    name: 'Choc Hazelnut Brownie',
+    category: 'desserts',
+    categoryLabel: 'Desserts',
+    priceCents: 850,
+    description: 'Deeply fudgy dark chocolate brownie swirled with hazelnut praline and crushed Ferrero crumble.',
+    imageUrl: '/__mockup/images/butterfield/hero-cookie.jpg',
+    isFeatured: false,
+    isNew: false,
+    isAvailable: true,
+    dietaryTags: ['Contains Nuts'],
+    accentTint: '#F4EAE3',
+  },
+];
+
+export const FLAGSHIP_CATEGORIES: { id: 'all' | FlagshipCategory; label: string }[] = [
+  { id: 'all', label: 'All Menu' },
+  { id: 'cookies', label: 'Cookies' },
+  { id: 'cookie-frappes', label: 'Cookie Frappes' },
+  { id: 'matcha', label: 'Iced Matcha' },
+  { id: 'coffee', label: 'Coffee & Iced' },
+  { id: 'desserts', label: 'Desserts' },
+];
+
+export function formatAud(cents: number): string {
+  const dollars = cents / 100;
+  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+}
