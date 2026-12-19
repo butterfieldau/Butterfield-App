@@ -4261,6 +4261,38 @@ router.delete('/timesheets/:id', async (req, res) => {
   return res.json({ success: true });
 });
 
+router.post('/timesheets/bulk-delete', async (req, res) => {
+  const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
+  if (viewScope) return res.status(403).json({ error: 'Forbidden: only directors can delete timesheet entries.' });
+
+  const rawIds = (req.body as { ids?: unknown })?.ids;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    return res.status(400).json({ error: 'Select at least one timesheet to delete.' });
+  }
+  const uniqueIds = [...new Set(rawIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))];
+  if (uniqueIds.length === 0) {
+    return res.status(400).json({ error: 'Select at least one valid timesheet to delete.' });
+  }
+  if (uniqueIds.length > 200) {
+    return res.status(400).json({ error: 'A maximum of 200 timesheets can be deleted at once.' });
+  }
+
+  const deleted = await db
+    .delete(staffShiftsTable)
+    .where(inArray(staffShiftsTable.id, uniqueIds))
+    .returning({ id: staffShiftsTable.id });
+
+  if (deleted.length === 0) {
+    return res.status(404).json({ error: 'None of the selected timesheets were found.' });
+  }
+
+  return res.json({
+    success: true,
+    deletedCount: deleted.length,
+    deletedIds: deleted.map(row => row.id),
+  });
+});
+
 router.get('/timesheets', async (req, res) => {
   const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
 

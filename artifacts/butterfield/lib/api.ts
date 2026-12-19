@@ -1256,6 +1256,8 @@ export const api = {
       request<{ data: DirectorShift[]; count: number }>('/director/timesheets/bulk', { method: 'POST', body: JSON.stringify({ entries }) }),
     deleteTimesheet:     (id: string) =>
       request(`/director/timesheets/${id}`, { method: 'DELETE' }),
+    deleteTimesheetsBulk: (ids: string[]) =>
+      request<{ success: boolean; deletedCount: number; deletedIds: string[] }>('/director/timesheets/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
     updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number }) =>
       request<{ data: DirectorShift }>(`/director/timesheets/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 

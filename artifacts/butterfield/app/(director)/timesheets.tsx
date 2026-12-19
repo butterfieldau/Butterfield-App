@@ -6,7 +6,7 @@ import React, { useMemo, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView,
   Modal, Platform, Pressable, RefreshControl, ScrollView,
-  StyleSheet, Text, View,
+  StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
@@ -2201,8 +2201,12 @@ const dd = StyleSheet.create({
 type StatusFilter = 'all' | 'pending' | 'approved';
 
 export default function DirectorTimesheetsScreen() {
+  const qc = useQueryClient();
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
   const isManager = user?.role === 'manager';
+  const isDesktopWeb = Platform.OS === 'web' && width >= 768;
+  const canBulkDelete = isDesktopWeb && !isManager;
 
   const [activeTab, setActiveTab] = useState<TimesheetTab>('roster');
 
@@ -2222,6 +2226,11 @@ export default function DirectorTimesheetsScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [bulkVisible,  setBulkVisible]  = useState(false);
   const [exporting,    setExporting]    = useState(false);
+  const [selectMode,   setSelectMode]   = useState(false);
+  const [selectedIds,  setSelectedIds]  = useState<string[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleteError,   setBulkDeleteError]   = useState<string | null>(null);
+  const [bulkDeleteNotice,  setBulkDeleteNotice]  = useState<string | null>(null);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['director-timesheets'],
@@ -2297,6 +2306,78 @@ export default function DirectorTimesheetsScreen() {
     };
   }, [filtered]);
 
+  const visibleIdSet = useMemo(() => new Set(filtered.map(s => s.id)), [filtered]);
+  const visibleSelectedIds = useMemo(
+    () => selectedIds.filter(id => visibleIdSet.has(id)),
+    [selectedIds, visibleIdSet],
+  );
+  const selectedIdSet = useMemo(() => new Set(visibleSelectedIds), [visibleSelectedIds]);
+  const allVisibleSelected = filtered.length > 0 && visibleSelectedIds.length === filtered.length;
+
+  React.useEffect(() => {
+    if (!canBulkDelete || activeTab !== 'timesheets') {
+      setSelectMode(false);
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      setBulkDeleteError(null);
+    }
+  }, [canBulkDelete, activeTab]);
+
+  React.useEffect(() => {
+    if (visibleSelectedIds.length === 0) setConfirmBulkDelete(false);
+  }, [visibleSelectedIds.length]);
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (ids: string[]) => api.director.deleteTimesheetsBulk(ids),
+    onSuccess: async (res) => {
+      setSelectedIds([]);
+      setConfirmBulkDelete(false);
+      setBulkDeleteError(null);
+      setSelectMode(false);
+      setBulkDeleteNotice(`Deleted ${res.deletedCount} timesheet${res.deletedCount === 1 ? '' : 's'}.`);
+      await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
+    },
+    onError: (e: unknown) => {
+      setBulkDeleteError(getErrorMessage(e, 'Could not delete selected timesheets.'));
+    },
+  });
+
+  const toggleShiftSelected = (id: string) => {
+    setBulkDeleteError(null);
+    setBulkDeleteNotice(null);
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAllVisible = () => {
+    setBulkDeleteError(null);
+    setBulkDeleteNotice(null);
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filtered.map(s => s.id));
+    }
+  };
+
+  const toggleSelectDay = (dayShifts: DirectorShift[]) => {
+    setBulkDeleteError(null);
+    setBulkDeleteNotice(null);
+    const dayIds = dayShifts.map(s => s.id);
+    const allDaySelected = dayIds.length > 0 && dayIds.every(id => selectedIdSet.has(id));
+    if (allDaySelected) {
+      const removeSet = new Set(dayIds);
+      setSelectedIds(prev => prev.filter(id => !removeSet.has(id)));
+    } else {
+      setSelectedIds(prev => [...new Set([...prev, ...dayIds])]);
+    }
+  };
+
+  const exitSelectMode = () => {
+    setSelectMode(false);
+    setSelectedIds([]);
+    setConfirmBulkDelete(false);
+    setBulkDeleteError(null);
+  };
+
   const openAdd = () => {
     setModalMode('add');
     setModalTarget(activeTab === 'roster' ? 'roster' : 'timesheet');
@@ -2341,6 +2422,30 @@ export default function DirectorTimesheetsScreen() {
       title="Timesheets"
       headerRight={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {canBulkDelete && activeTab === 'timesheets' && filtered.length > 0 && (
+            <Pressable
+              onPress={() => {
+                if (selectMode) {
+                  exitSelectMode();
+                } else {
+                  setBulkDeleteNotice(null);
+                  setBulkDeleteError(null);
+                  setSelectMode(true);
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={selectMode ? 'Exit timesheet selection mode' : 'Select timesheets to delete'}
+              style={[
+                sc.selectToggleBtn,
+                selectMode && sc.selectToggleBtnActive,
+              ]}
+            >
+              <Feather name={selectMode ? 'x' : 'check-square'} size={13} color={selectMode ? '#fff' : RED} />
+              <Text style={[sc.selectToggleBtnText, selectMode && { color: '#fff' }]}>
+                {selectMode ? 'Done' : 'Select'}
+              </Text>
+            </Pressable>
+          )}
           {activeTab === 'timesheets' && !isManager && filtered.filter(s => s.clockOut).length > 0 && (
             <Pressable onPress={handleExport} disabled={exporting}
               style={[sc.exportBtn, { opacity: exporting ? 0.6 : 1 }]}>
@@ -2550,6 +2655,109 @@ export default function DirectorTimesheetsScreen() {
             <PayrollCard summaries={payrollSummary} />
           )}
 
+          {/* ── Desktop bulk-delete notice / selection toolbar ────────────────── */}
+          {canBulkDelete && bulkDeleteNotice && !selectMode && (
+            <View style={sc.bulkNoticeBar}>
+              <Feather name="check-circle" size={14} color={GREEN} />
+              <Text style={sc.bulkNoticeText}>{bulkDeleteNotice}</Text>
+              <Pressable onPress={() => setBulkDeleteNotice(null)} hitSlop={8}>
+                <Feather name="x" size={14} color={MUTED} />
+              </Pressable>
+            </View>
+          )}
+
+          {canBulkDelete && selectMode && filtered.length > 0 && (
+            <View style={sc.bulkBar}>
+              <View style={sc.bulkBarRow}>
+                <View style={sc.bulkBarLeft}>
+                  <Pressable
+                    onPress={toggleSelectAllVisible}
+                    accessibilityRole="button"
+                    style={sc.bulkSecondaryBtn}
+                  >
+                    <Feather name={allVisibleSelected ? 'minus-square' : 'check-square'} size={14} color={TEXT} />
+                    <Text style={sc.bulkSecondaryText}>
+                      {allVisibleSelected ? 'Deselect all' : `Select all (${filtered.length})`}
+                    </Text>
+                  </Pressable>
+                  <Text style={sc.bulkCountText}>
+                    {visibleSelectedIds.length} of {filtered.length} selected
+                  </Text>
+                </View>
+
+                <View style={sc.bulkBarRight}>
+                  <Pressable
+                    onPress={exitSelectMode}
+                    disabled={bulkDeleteMutation.isPending}
+                    style={sc.bulkSecondaryBtn}
+                  >
+                    <Text style={sc.bulkSecondaryText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setBulkDeleteError(null);
+                      setConfirmBulkDelete(true);
+                    }}
+                    disabled={visibleSelectedIds.length === 0 || bulkDeleteMutation.isPending}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${visibleSelectedIds.length} selected timesheets`}
+                    style={[
+                      sc.bulkDeleteBtn,
+                      (visibleSelectedIds.length === 0 || bulkDeleteMutation.isPending) && { opacity: 0.45 },
+                    ]}
+                  >
+                    <Feather name="trash-2" size={14} color="#fff" />
+                    <Text style={sc.bulkDeleteBtnText}>
+                      Delete selected ({visibleSelectedIds.length})
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {confirmBulkDelete && visibleSelectedIds.length > 0 && (
+                <View style={sc.bulkConfirmBox}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={sc.bulkConfirmTitle}>
+                      Delete {visibleSelectedIds.length} timesheet{visibleSelectedIds.length === 1 ? '' : 's'}?
+                    </Text>
+                    <Text style={sc.bulkConfirmSub}>
+                      This permanently removes the selected shift records and cannot be undone.
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Pressable
+                      onPress={() => setConfirmBulkDelete(false)}
+                      disabled={bulkDeleteMutation.isPending}
+                      style={sc.bulkSecondaryBtn}
+                    >
+                      <Text style={sc.bulkSecondaryText}>Keep</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => bulkDeleteMutation.mutate(visibleSelectedIds)}
+                      disabled={bulkDeleteMutation.isPending}
+                      accessibilityRole="button"
+                      style={[sc.bulkDeleteBtn, bulkDeleteMutation.isPending && { opacity: 0.65 }]}
+                    >
+                      {bulkDeleteMutation.isPending ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <Text style={sc.bulkDeleteBtnText}>
+                          Confirm delete ({visibleSelectedIds.length})
+                        </Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              {bulkDeleteError && (
+                <Text accessibilityRole="alert" style={sc.bulkErrorText}>
+                  {bulkDeleteError}
+                </Text>
+              )}
+            </View>
+          )}
+
           {/* ── Loading / empty ──────────────────────────────────────────────── */}
           {isLoading ? (
             <View style={{ alignItems: 'center', paddingVertical: 40 }}>
@@ -2562,11 +2770,23 @@ export default function DirectorTimesheetsScreen() {
               <Text style={sc.emptySub}>Try a different date range or filter.</Text>
             </View>
           ) : (
-            sections.map((section, si) => (
+            sections.map((section, si) => {
+              const allDaySelected = section.shifts.length > 0 && section.shifts.every(s => selectedIdSet.has(s.id));
+              return (
               <View key={section.key} style={{ gap: 8 }}>
                 {/* Section header */}
                 <View style={sc.sectionHeader}>
                   <Text style={sc.sectionDate}>{section.label}</Text>
+                  {canBulkDelete && selectMode && (
+                    <Pressable
+                      onPress={() => toggleSelectDay(section.shifts)}
+                      style={sc.selectDayBtn}
+                    >
+                      <Text style={sc.selectDayText}>
+                        {allDaySelected ? 'Deselect day' : 'Select day'}
+                      </Text>
+                    </Pressable>
+                  )}
                   {section.totalHrs > 0 && (
                     <View style={sc.sectionHrsBadge}>
                       <Text style={sc.sectionHrsText}>{formatHours(section.totalHrs)}</Text>
@@ -2579,11 +2799,20 @@ export default function DirectorTimesheetsScreen() {
                     key={shift.id}
                     shift={shift}
                     isManager={isManager}
-                    onPress={() => openEdit(shift)}
+                    selectable={canBulkDelete && selectMode}
+                    selected={selectedIdSet.has(shift.id)}
+                    onPress={() => {
+                      if (canBulkDelete && selectMode) {
+                        toggleShiftSelected(shift.id);
+                      } else {
+                        openEdit(shift);
+                      }
+                    }}
                   />
                 ))}
               </View>
-            ))
+              );
+            })
           )}
         </View>
       </ScrollView>
@@ -2658,8 +2887,8 @@ export default function DirectorTimesheetsScreen() {
 }
 
 // ── Shift Card ─────────────────────────────────────────────────────────────────
-function ShiftCard({ shift, isManager, onPress }: {
-  shift: DirectorShift; isManager: boolean; onPress: () => void;
+function ShiftCard({ shift, isManager, selectable = false, selected = false, onPress }: {
+  shift: DirectorShift; isManager: boolean; selectable?: boolean; selected?: boolean; onPress: () => void;
 }) {
   const isApproved = !!shift.approvedAt;
   const isActive   = !shift.clockOut;
@@ -2668,11 +2897,25 @@ function ShiftCard({ shift, isManager, onPress }: {
 
   return (
     <Pressable onPress={onPress}
-      style={({ pressed }) => [sc.shiftCard, pressed && { opacity: 0.75 }]}>
+      accessibilityRole={selectable ? 'checkbox' : 'button'}
+      accessibilityState={selectable ? { checked: selected } : undefined}
+      style={({ pressed }) => [
+        sc.shiftCard,
+        selectable && selected && sc.shiftCardSelected,
+        pressed && { opacity: 0.75 },
+      ]}>
       {/* Left accent line */}
       <View style={[sc.shiftAccent, {
-        backgroundColor: isActive ? GREEN : isApproved ? GREEN : AMBER,
+        backgroundColor: selectable && selected ? RED : isActive ? GREEN : isApproved ? GREEN : AMBER,
       }]} />
+
+      {selectable && (
+        <View style={sc.checkboxCol}>
+          <View style={[sc.checkboxBox, selected && sc.checkboxBoxChecked]}>
+            {selected && <Feather name="check" size={13} color="#fff" />}
+          </View>
+        </View>
+      )}
 
       <View style={{ flex: 1, padding: 12, gap: 8 }}>
         {/* Row 1: Avatar + Name + status badge */}
@@ -2820,9 +3063,34 @@ const sc = StyleSheet.create({
   payRow:        { flexDirection: 'row', alignItems: 'center', gap: 4 },
   payText:       { fontSize: 11 },
   // Header buttons
+  selectToggleBtn:      { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10 },
+  selectToggleBtnActive:{ backgroundColor: TEXT, borderColor: TEXT },
+  selectToggleBtnText:  { fontSize: 12, fontWeight: '700', color: RED },
   exportBtn:     { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: BLUE, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   exportBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   addBtn:        { width: 36, height: 36, borderRadius: 18, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
+  // Desktop bulk-delete controls
+  bulkBar:          { backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: '#FECACA', padding: 14, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  bulkBarRow:       { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  bulkBarLeft:      { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bulkBarRight:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bulkCountText:    { fontSize: 13, fontWeight: '600', color: MUTED },
+  bulkSecondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: BORDER, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  bulkSecondaryText:{ fontSize: 13, fontWeight: '600', color: TEXT },
+  bulkDeleteBtn:    { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, minHeight: 36, justifyContent: 'center' },
+  bulkDeleteBtnText:{ fontSize: 13, fontWeight: '700', color: '#fff' },
+  bulkConfirmBox:   { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, padding: 12 },
+  bulkConfirmTitle: { fontSize: 14, fontWeight: '700', color: '#991B1B' },
+  bulkConfirmSub:   { fontSize: 12, color: '#B91C1C' },
+  bulkErrorText:    { fontSize: 12, fontWeight: '600', color: RED },
+  bulkNoticeBar:    { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  bulkNoticeText:   { flex: 1, fontSize: 13, fontWeight: '600', color: '#166534' },
+  selectDayBtn:     { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: BORDER },
+  selectDayText:    { fontSize: 11, fontWeight: '600', color: TEXT },
+  shiftCardSelected:{ borderColor: '#FCA5A5', backgroundColor: '#FFF5F5' },
+  checkboxCol:      { justifyContent: 'center', alignItems: 'center', paddingLeft: 12 },
+  checkboxBox:      { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: '#CBD5E1', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  checkboxBoxChecked:{ backgroundColor: RED, borderColor: RED },
   // Custom date-range panel
   customPanel:      { marginHorizontal: 16, marginBottom: 12, backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER, padding: 12, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 3 },
   customPanelRow:   { flexDirection: 'row', gap: 0 },
