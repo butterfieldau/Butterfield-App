@@ -37,9 +37,15 @@ export default function SalesSummarySection({ from, to }: { from: string; to: st
         </View>
         <View style={[s.divider, { marginVertical: 12 }]} />
         <View style={s.statRow}>
+          <StatCard label="POS Sales" value={fmtAUD(d.posCents ?? 0)} color={BLUE} />
+          <StatCard label="App Sales" value={fmtAUD(d.retailAppCents ?? 0)} />
+          <StatCard label="Wholesale Paid" value={fmtAUD(d.wholesalePaidCents ?? 0)} color={MUTED} />
+        </View>
+        <View style={[s.divider, { marginVertical: 12 }]} />
+        <View style={s.statRow}>
           <StatCard label="Refunds" value={String(d.refundCount)} color={RED} icon="rotate-ccw" />
           <StatCard label="Cancelled" value={String(d.cancelCount)} color={AMBER} icon="x-circle" />
-          <View style={s.statCard} />
+          <StatCard label="Voided" value={String(d.voidCount ?? 0)} color={MUTED} />
         </View>
       </View>
     </View>

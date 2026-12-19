@@ -165,6 +165,7 @@ export const MANAGER_SEGMENT_PERMS: Record<string, string | null> = {
   'users':             'users',
   'customers':         'users',
   'reports':           'reports',
+  'finance':           'reports',
   'timesheets':        'timesheets',
   'stock':             'stock',
   'pricing':           'pricing',
@@ -292,8 +293,22 @@ const ALL_MORE_WORKSPACES: MoreWorkspace[] = [
     label: 'Finance',
     icon: 'file-text',
     color: BLUE,
-    description: 'Wholesale billing, pricing tiers, POS & recipe costing',
+    description: 'Reconciled sales, payments, refunds, receivables, payroll & exports',
     groups: [
+      {
+        label: 'Financial Workspace',
+        items: [
+          {
+            icon: 'dollar-sign',
+            label: 'Finance & Reporting Workspace',
+            sub: 'Sales, tenders, refunds, receivables, payroll costs, wastage & exports',
+            color: BLUE,
+            perm: 'reports',
+            href: '/director-finance' as Href,
+            onPress: () => router.push('/director-finance' as any),
+          },
+        ],
+      },
       {
         label: 'Wholesale Billing',
         items: [
@@ -497,15 +512,24 @@ const ALL_MORE_WORKSPACES: MoreWorkspace[] = [
     label: 'Reports',
     icon: 'bar-chart-2',
     color: BLUE,
-    description: 'Sales analytics, register summaries, inventory & exports',
+    description: 'Unified financial reports, sales analytics, register summaries & exports',
     groups: [
       {
         label: 'Analytics & Exports',
         items: [
           {
+            icon: 'dollar-sign',
+            label: 'Finance & Reporting Workspace',
+            sub: 'Reconciled P&L, tenders, receivables, payroll costs & CSV/XLSX exports',
+            color: BLUE,
+            perm: 'reports',
+            href: '/director-finance' as Href,
+            onPress: () => router.push('/director-finance' as any),
+          },
+          {
             icon: 'bar-chart-2',
             label: 'Sales & Analytics',
-            sub: 'Revenue trends, register reports & CSV exports',
+            sub: 'Revenue trends, register reports & exports',
             color: BLUE,
             perm: 'reports',
             href: '/director-reports' as Href,

@@ -47,6 +47,12 @@ import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
 import { wholesaleStatementsRouter } from './wholesale-statements.js';
 import { queryUnifiedOrders, type OrderChannel } from '../lib/unifiedOrders.js';
 import {
+  aggregateReconciledItemSales,
+  getRefundsSummaryForRange,
+  parseSydneyDateRange,
+  querySalesAndTendersForRange,
+} from '../lib/financialService.js';
+import {
   getForbiddenStaffEditFields,
   getForbiddenWholesaleEditFields,
   sanitizeStaffProfileForViewer,
@@ -266,10 +272,10 @@ router.get('/stats', async (req, res) => {
     db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`source = 'pos'`, sql`status NOT IN ('cancelled','refunded','voided')`)),
     // Channel breakdown — Wholesale active orders + outstanding value (excludes paid so paid orders are never double-counted)
     db.select({ count: count(), total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(sql`status IN ('pending','confirmed','processing')`, eq(wholesaleOrdersTable.isPaid, false))),
-    // Wholesale paid revenue — counted on paidAt so it lands in the period the cash actually arrived
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, gte(wholesaleOrdersTable.paidAt, startOfToday))),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, gte(wholesaleOrdersTable.paidAt, startOfWeekMonday))),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, gte(wholesaleOrdersTable.paidAt, startOfMonth))),
+    // Wholesale paid revenue — counted on COALESCE(paid_at, created_at) so it matches financialService
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${startOfToday}`)),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${startOfWeekMonday}`)),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${startOfMonth}`)),
   ]);
 
   const weekShifts = await db.select({
@@ -3747,111 +3753,56 @@ function parseDateRange(query: Record<string, any>): { fromDate: Date; toDate: D
 
 // ── Analytics: Sales Summary ──────────────────────────────────────────────────
 router.get('/reports/summary', async (req, res) => {
-  const { fromDate, toDate } = parseDateRange(req.query as any);
+  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
 
-  const [
-    [revenue],
-    [orderCount],
-    [refundCount],
-    [cancelCount],
-    [discountTotal],
-  ] = await Promise.all([
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
-      )),
-    db.select({ count: count() }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
-      )),
-    db.select({ count: count() }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        eq(ordersTable.status, 'refunded' as any),
-      )),
-    db.select({ count: count() }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        eq(ordersTable.status, 'cancelled' as any),
-      )),
-    db.select({ total: sum(ordersTable.discountCents) }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
-        isNotNull(ordersTable.discountCents),
-        sql`${ordersTable.discountCents} > 0`,
-      )),
+  const [{ sales }, refunds] = await Promise.all([
+    querySalesAndTendersForRange({ startUtc, endUtc }),
+    getRefundsSummaryForRange({ startUtc, endUtc }),
   ]);
-
-  const totalRevenueCents = Number(revenue.total ?? 0);
-  const totalOrders = orderCount.count;
-  const avgOrderValueCents = totalOrders > 0 ? Math.round(totalRevenueCents / totalOrders) : 0;
-  // Australian GST is 10% included in price; net = gross / 1.1
-  const gstCents = Math.round(totalRevenueCents - totalRevenueCents / 1.1);
-  const netRevenueCents = totalRevenueCents - gstCents;
 
   return res.json({
     data: {
-      totalRevenueCents,
-      orderCount: totalOrders,
-      avgOrderValueCents,
-      gstCents,
-      netRevenueCents,
-      refundCount: refundCount.count,
-      cancelCount: cancelCount.count,
-      totalDiscountCents: Number(discountTotal.total ?? 0),
+      totalRevenueCents:       sales.totalRevenueCents,
+      retailAndPosRevenueCents: sales.retailAndPosRevenueCents,
+      retailAppCents:          sales.retailAppCents,
+      posCents:                sales.posCents,
+      wholesalePaidCents:      sales.wholesalePaidCents,
+      wholesaleInvoicedCents:  sales.wholesaleInvoicedCents,
+      orderCount:              sales.orderCount,
+      avgOrderValueCents:      sales.avgOrderValueCents,
+      gstCents:                sales.gstCents,
+      netRevenueCents:         sales.netRevenueCents,
+      refundCount:             refunds.refundCount,
+      cancelCount:             refunds.cancelCount,
+      voidCount:               refunds.voidCount,
+      totalDiscountCents:      sales.totalDiscountCents,
     },
   });
 });
 
 // ── Analytics: Product Sales ──────────────────────────────────────────────────
 router.get('/reports/products', async (req, res) => {
-  const { fromDate, toDate } = parseDateRange(req.query as any);
+  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
 
-  const orders = await db.select({ items: ordersTable.items }).from(ordersTable)
+  const orders = await db.select({
+    status:         ordersTable.status,
+    totalCents:     ordersTable.totalCents,
+    discountCents:  ordersTable.discountCents,
+    surchargeCents: ordersTable.surchargeCents,
+    tipCents:       ordersTable.tipCents,
+    items:          ordersTable.items,
+  }).from(ordersTable)
     .where(and(
-      gte(ordersTable.createdAt, fromDate),
-      lte(ordersTable.createdAt, toDate),
-      sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+      gte(ordersTable.createdAt, startUtc),
+      lte(ordersTable.createdAt, endUtc),
+      sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
     ));
 
-  const productMap = new Map<string, { name: string; units: number; revenueCents: number }>();
-  for (const row of orders) {
-    const items = Array.isArray(row.items) ? row.items as any[] : [];
-    for (const item of items) {
-      const name = (
-        (typeof item?.name === 'string' && item.name.trim()) ||
-        (typeof item?.productName === 'string' && item.productName.trim()) ||
-        (typeof item?.title === 'string' && item.title.trim()) ||
-        'Unknown Item'
-      ).replace(/\s+/g, ' ').trim();
-      const qty = Math.max(1, Math.floor(Number(item?.quantity ?? 1) || 1));
-      // Prefer server-enriched line totals (lineCents / totalPriceCents) which are
-      // already quantity-multiplied. Fall back to per-unit fields for older orders.
-      const lineTotal = Number(item?.lineCents ?? item?.totalCents ?? item?.totalPriceCents ?? 0);
-      const revenueCents = lineTotal > 0
-        ? lineTotal
-        : Math.max(0, Number(item?.unitPriceCents ?? item?.priceCents ?? item?.price ?? 0)) * qty;
-      const existing = productMap.get(name);
-      if (existing) {
-        existing.units += qty;
-        existing.revenueCents += revenueCents;
-      } else {
-        productMap.set(name, { name, units: qty, revenueCents });
-      }
-    }
-  }
-
-  const products = Array.from(productMap.values())
+  const reconciled = aggregateReconciledItemSales(orders);
+  const products = reconciled.items
     .sort((a, b) => b.units - a.units || b.revenueCents - a.revenueCents)
-    .slice(0, 30);
+    .slice(0, 30)
+    .map(p => ({ name: p.name, units: p.units, revenueCents: p.revenueCents }));
 
   return res.json({ data: products });
 });
@@ -3860,7 +3811,7 @@ router.get('/reports/products', async (req, res) => {
 router.get('/reports/busy-times', async (req, res) => {
   // Honour the same from/to range as other report endpoints so the whole dashboard
   // is consistent. avgPerDay = rawCount / rangeDays gives the daily average per hour.
-  const { fromDate, toDate } = parseDateRange(req.query as any);
+  const { startUtc: fromDate, endUtc: toDate, dayCount: rangeDays } = parseSydneyDateRange(req.query as any);
 
   const rows = await db.select({
     hour: sql<number>`EXTRACT(HOUR FROM ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')::int`,
@@ -3869,13 +3820,10 @@ router.get('/reports/busy-times', async (req, res) => {
     .where(and(
       gte(ordersTable.createdAt, fromDate),
       lte(ordersTable.createdAt, toDate),
-      sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+      sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
     ))
     .groupBy(sql`EXTRACT(HOUR FROM ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')::int`)
     .orderBy(sql`EXTRACT(HOUR FROM ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')::int`);
-
-  // Number of Sydney calendar days in the selected range (minimum 1)
-  const rangeDays = Math.max(1, Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000));
 
   const buckets = Array.from({ length: 24 }, (_, h) => ({ hour: h, orderCount: 0, avgPerDay: 0 }));
   for (const row of rows) {
@@ -3921,7 +3869,7 @@ router.get('/reports/staff', async (req, res) => {
         gte(ordersTable.createdAt, fromDate),
         lte(ordersTable.createdAt, toDate),
         isNotNull((ordersTable as any).processedByUserId),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
       )),
   ]);
 
@@ -3980,164 +3928,45 @@ router.get('/reports/staff', async (req, res) => {
 
 // ── Analytics: Payment Breakdown ──────────────────────────────────────────────
 router.get('/reports/payments', async (req, res) => {
-  const { fromDate, toDate } = parseDateRange(req.query as any);
+  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
+  const { tenders } = await querySalesAndTendersForRange({ startUtc, endUtc });
 
-  const rows = await db.execute(sql`
-    SELECT
-      COALESCE(payment_method_type, payment_method, 'unknown') AS method,
-      split_payments,
-      total_cents
-    FROM orders
-    WHERE created_at >= ${fromDate}
-      AND created_at <= ${toDate}
-      AND status NOT IN ('cancelled','refunded','voided')
-  `);
-
-  const rawRows = ((rows as any).rows ?? (rows as unknown as any[])) as Array<{
-    method: string | null;
-    split_payments: unknown;
-    total_cents: string | number;
-  }>;
-
-  const totals = new Map<string, { orderCount: number; revenueCents: number }>();
-  const add = (method: string, revenueCents: number, countInc = 1) => {
-    const prev = totals.get(method) ?? { orderCount: 0, revenueCents: 0 };
-    prev.orderCount += countInc;
-    prev.revenueCents += revenueCents;
-    totals.set(method, prev);
-  };
-
-  for (const r of rawRows) {
-    const splits = normalizeSplitPayments(r.split_payments);
-    if (splits.length > 0) {
-      const seenMethods = new Set<string>();
-      for (const sp of splits) {
-        add(sp.method, sp.amountCents, seenMethods.has(sp.method) ? 0 : 1);
-        seenMethods.add(sp.method);
-      }
-    } else {
-      add(String(r.method ?? 'unknown').toLowerCase(), Number(r.total_cents ?? 0), 1);
-    }
-  }
-
-  const breakdown = Array.from(totals.entries())
-    .map(([method, stats]) => ({
-      method,
-      orderCount: stats.orderCount,
-      revenueCents: stats.revenueCents,
-    }))
-    .sort((a, b) => b.revenueCents - a.revenueCents);
-
-  return res.json({ data: breakdown });
+  return res.json({
+    data: tenders.breakdown.map(b => ({
+      method:       b.method,
+      label:        b.label,
+      orderCount:   b.orderCount,
+      revenueCents: b.revenueCents,
+      sharePct:     b.sharePct,
+    })),
+    meta: {
+      totalCents:            tenders.totalCents,
+      splitTransactionCount: tenders.splitTransactionCount,
+      splitTotalCents:       tenders.splitTotalCents,
+    },
+  });
 });
 
 // ── Analytics: Refunds & Discounts ────────────────────────────────────────────
 router.get('/reports/refunds', async (req, res) => {
-  const { fromDate, toDate } = parseDateRange(req.query as any);
-
-  const [refundedOrders, cancelledOrders, discountedOrders] = await Promise.all([
-    db.select({
-      totalCents:   ordersTable.totalCents,
-      cancelReason: (ordersTable as any).cancelReason,
-    }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        eq(ordersTable.status, 'refunded' as any),
-      )),
-    // Cancelled orders also have cancelReason and represent lost revenue
-    db.select({
-      totalCents:   ordersTable.totalCents,
-      cancelReason: (ordersTable as any).cancelReason,
-    }).from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        eq(ordersTable.status, 'cancelled' as any),
-      )),
-    // Discounted orders — LEFT JOIN discount_codes to get type
-    db.select({
-      discountCode:   ordersTable.discountCode,
-      discountCodeId: ordersTable.discountCodeId,
-      discountCents:  ordersTable.discountCents,
-      loyaltyPointsUsed: ordersTable.loyaltyPointsUsed,
-      discountType:   discountCodesTable.discountType,
-    }).from(ordersTable)
-      .leftJoin(discountCodesTable, eq(ordersTable.discountCodeId, discountCodesTable.id))
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
-        sql`(${ordersTable.discountCents} > 0 OR ${ordersTable.loyaltyPointsUsed} > 0)`,
-      )),
-  ]);
-
-  const totalRefundCents = refundedOrders.reduce((s, o) => s + (o.totalCents ?? 0), 0);
-
-  // Aggregate top cancel/refund reasons across both refunded and cancelled orders
-  const reasonMap = new Map<string, { reason: string; count: number; totalCents: number }>();
-  for (const o of [...refundedOrders, ...cancelledOrders]) {
-    const reason = ((o as any).cancelReason as string | null | undefined)?.trim() || 'No reason given';
-    const ex = reasonMap.get(reason);
-    if (ex) {
-      ex.count++;
-      ex.totalCents += Number(o.totalCents ?? 0);
-    } else {
-      reasonMap.set(reason, { reason, count: 1, totalCents: Number(o.totalCents ?? 0) });
-    }
-  }
-  const topReasons = Array.from(reasonMap.values())
-    .sort((a, b) => b.count - a.count || b.totalCents - a.totalCents)
-    .slice(0, 10);
-
-  // Group discounts by type:
-  //   loyalty_redemption — loyalty points used (even if also has code)
-  //   percentage         — % off promo code (from discountType)
-  //   fixed_amount       — flat $ off promo code
-  //   free_delivery      — delivery waiver promo code
-  //   promo_code         — promo code but type unknown (no matching code row)
-  const typeMap = new Map<string, { type: string; count: number; totalDiscountCents: number }>();
-  for (const o of discountedOrders) {
-    let type: string;
-    if ((o.loyaltyPointsUsed ?? 0) > 0 && !o.discountCodeId) {
-      type = 'loyalty_redemption';
-    } else if (o.discountType) {
-      type = o.discountType;
-    } else if (o.discountCode || o.discountCodeId) {
-      type = 'promo_code';
-    } else {
-      type = 'other';
-    }
-    const cents = Number(o.discountCents ?? 0);
-    const ex = typeMap.get(type);
-    if (ex) { ex.count++; ex.totalDiscountCents += cents; }
-    else typeMap.set(type, { type, count: 1, totalDiscountCents: cents });
-  }
-  const totalDiscountCents = discountedOrders.reduce((s, o) => s + Number(o.discountCents ?? 0), 0);
-  const byType = Array.from(typeMap.values()).sort((a, b) => b.totalDiscountCents - a.totalDiscountCents);
-
-  // Also keep byCode for drill-down
-  const codeMap = new Map<string, { code: string; count: number; totalDiscountCents: number }>();
-  for (const o of discountedOrders) {
-    const code = o.discountCode ?? 'no_code';
-    const ex = codeMap.get(code);
-    if (ex) { ex.count++; ex.totalDiscountCents += Number(o.discountCents ?? 0); }
-    else codeMap.set(code, { code, count: 1, totalDiscountCents: Number(o.discountCents ?? 0) });
-  }
+  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
+  const summary = await getRefundsSummaryForRange({ startUtc, endUtc });
 
   return res.json({
     data: {
       refunds: {
-        count:      refundedOrders.length,
-        totalCents: totalRefundCents,
-        topReasons,
+        count:                summary.refundCount,
+        totalCents:           summary.totalRefundCents,
+        posRefundCents:       summary.posRefundCents,
+        appRefundCents:       summary.appRefundCents,
+        wholesaleRefundCents: summary.wholesaleRefundCents,
+        voidCount:            summary.voidCount,
+        voidCents:            summary.voidCents,
+        cancelCount:          summary.cancelCount,
+        cancelCents:          summary.cancelCents,
+        topReasons:           summary.topReasons,
       },
-      discounts: {
-        count:         discountedOrders.length,
-        totalCents:    totalDiscountCents,
-        byType,
-        byCode:        Array.from(codeMap.values()).sort((a, b) => b.totalDiscountCents - a.totalDiscountCents),
-      },
+      discounts: summary.discounts,
     },
   });
 });
@@ -5241,8 +5070,9 @@ router.get('/stats/revenue', async (req, res) => {
         db.select({ total: sum(wholesaleOrdersTable.totalCents) })
           .from(wholesaleOrdersTable)
           .where(and(
-            gte(wholesaleOrdersTable.createdAt, fromDate),
-            lte(wholesaleOrdersTable.createdAt, toDate),
+            eq(wholesaleOrdersTable.isPaid, true),
+            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${fromDate}`,
+            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) <= ${toDate}`,
             sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
           )),
       ]);
@@ -5259,26 +5089,9 @@ router.get('/stats/revenue', async (req, res) => {
     }
   }
 
-  // Live fallback — includes both app/POS orders and wholesale orders so the
-  // channel composition matches the fast-path calculation above exactly.
-  const [[appResult], [wholesaleResult]] = await Promise.all([
-    db.select({ total: sum(ordersTable.totalCents) })
-      .from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
-      )),
-    db.select({ total: sum(wholesaleOrdersTable.totalCents) })
-      .from(wholesaleOrdersTable)
-      .where(and(
-        gte(wholesaleOrdersTable.createdAt, fromDate),
-        lte(wholesaleOrdersTable.createdAt, toDate),
-        sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
-      )),
-  ]);
-  const total = Number(appResult?.total ?? 0) + Number(wholesaleResult?.total ?? 0);
-  return res.json({ data: { total, from: fromDate.toISOString(), to: toDate.toISOString() } });
+  // Live fallback — uses the same authoritative collected-revenue rule as /stats and /finance/overview
+  const { sales } = await querySalesAndTendersForRange({ startUtc: fromDate, endUtc: toDate });
+  return res.json({ data: { total: sales.totalRevenueCents, from: fromDate.toISOString(), to: toDate.toISOString() } });
 });
 
 // ── Deleted accounts (30-day soft-delete recovery) ─────────────────────────

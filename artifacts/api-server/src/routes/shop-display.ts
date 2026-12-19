@@ -42,6 +42,12 @@ import {
   buildOpenDrawerBytes,
   buildStarOpenDrawerBytes,
 } from '../lib/printer.js';
+import { allocatePaymentBreakdown } from '../lib/registers.js';
+import {
+  extractItemLineCents,
+  isActiveOrderStatus,
+  normalizePaymentMethodLabel,
+} from '../lib/financialService.js';
 
 const router = Router();
 router.use(requireRole('shop_display'));
@@ -1739,7 +1745,7 @@ router.get('/analytics', async (req, res) => {
           gte(ordersTable.createdAt, periodStart),
           lte(ordersTable.createdAt, periodEnd),
           sql`orders.source != 'pos'`,
-          sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+          sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
           storeFilter,
         )),
         // Non-POS (app) orders for previous period
@@ -1748,22 +1754,24 @@ router.get('/analytics', async (req, res) => {
             gte(ordersTable.createdAt, prevStart),
             lte(ordersTable.createdAt, prevEnd),
             sql`orders.source != 'pos'`,
-            sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+            sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
             storeFilter,
           )),
-        // Wholesale orders for current period
+        // Wholesale paid orders for current period (matches authoritative collected-revenue rule)
         db.select({ totalCents: wholesaleOrdersTable.totalCents, items: wholesaleOrdersTable.items })
           .from(wholesaleOrdersTable).where(and(
-            gte(wholesaleOrdersTable.createdAt, periodStart),
-            lte(wholesaleOrdersTable.createdAt, periodEnd),
-            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
+            eq(wholesaleOrdersTable.isPaid, true),
+            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${periodStart}`,
+            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) <= ${periodEnd}`,
+            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
           )),
-        // Wholesale orders for previous period
+        // Wholesale paid orders for previous period
         db.select({ totalCents: wholesaleOrdersTable.totalCents })
           .from(wholesaleOrdersTable).where(and(
-            gte(wholesaleOrdersTable.createdAt, prevStart),
-            lte(wholesaleOrdersTable.createdAt, prevEnd),
-            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
+            eq(wholesaleOrdersTable.isPaid, true),
+            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${prevStart}`,
+            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) <= ${prevEnd}`,
+            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
           )),
       ]);
 
@@ -1848,7 +1856,9 @@ router.get('/analytics', async (req, res) => {
       id: ordersTable.id,
       totalCents: ordersTable.totalCents,
       discountCents: ordersTable.discountCents,
+      paymentMethod: ordersTable.paymentMethod,
       paymentMethodType: ordersTable.paymentMethodType,
+      splitPayments: ordersTable.splitPayments,
       items: ordersTable.items,
       status: ordersTable.status,
       source: sql<string>`orders.source`,
@@ -1865,7 +1875,7 @@ router.get('/analytics', async (req, res) => {
     }).from(ordersTable).where(and(
       gte(ordersTable.createdAt, prevStart),
       lte(ordersTable.createdAt, prevEnd),
-      sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+      sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
       storeFilter,
     )),
     db.select({
@@ -1873,24 +1883,26 @@ router.get('/analytics', async (req, res) => {
       totalCents: wholesaleOrdersTable.totalCents,
       items: wholesaleOrdersTable.items,
       status: wholesaleOrdersTable.status,
-      createdAt: wholesaleOrdersTable.createdAt,
+      createdAt: sql<Date>`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt})`,
     }).from(wholesaleOrdersTable).where(and(
-      gte(wholesaleOrdersTable.createdAt, periodStart),
-      lte(wholesaleOrdersTable.createdAt, periodEnd),
+      eq(wholesaleOrdersTable.isPaid, true),
+      sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${periodStart}`,
+      sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) <= ${periodEnd}`,
     )),
     db.select({
       totalCents: wholesaleOrdersTable.totalCents,
-      createdAt: wholesaleOrdersTable.createdAt,
+      createdAt: sql<Date>`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt})`,
     }).from(wholesaleOrdersTable).where(and(
-      gte(wholesaleOrdersTable.createdAt, prevStart),
-      lte(wholesaleOrdersTable.createdAt, prevEnd),
-      sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
+      eq(wholesaleOrdersTable.isPaid, true),
+      sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${prevStart}`,
+      sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) <= ${prevEnd}`,
+      sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
     )),
   ]);
 
-  const validOrders = currentOrders.filter(o => o.status !== 'cancelled' && o.status !== 'refunded');
-  const cancelledOrders = currentOrders.filter(o => o.status === 'cancelled' || o.status === 'refunded');
-  const validWholesale = currentWholesale.filter(o => o.status !== 'cancelled' && o.status !== 'refunded');
+  const validOrders = currentOrders.filter(o => isActiveOrderStatus(o.status));
+  const cancelledOrders = currentOrders.filter(o => !isActiveOrderStatus(o.status));
+  const validWholesale = currentWholesale.filter(o => isActiveOrderStatus(o.status));
 
   // Channel breakdown
   const appCents = validOrders.filter(o => o.source !== 'pos').reduce((s, o) => s + (o.totalCents ?? 0), 0);
@@ -1906,19 +1918,17 @@ router.get('/analytics', async (req, res) => {
     prevOrders.reduce((s, o) => s + (o.totalCents ?? 0), 0) +
     prevWholesale.reduce((s, o) => s + (o.totalCents ?? 0), 0);
 
-  // Items sold + top sellers (all channels)
+  // Items sold + top sellers (all channels, using authoritative lineCents)
   let itemsSold = 0;
   const productMap = new Map<string, { name: string; units: number; revenueCents: number }>();
   for (const order of [...validOrders, ...validWholesale]) {
     const items = Array.isArray(order.items) ? order.items as any[] : [];
     for (const item of items) {
-      const qty = Number(item.quantity ?? item.qty ?? 1);
-      const price = Number(item.unitPriceCents ?? item.priceCents ?? 0) * qty;
-      itemsSold += qty;
-      const name = String(item.name ?? item.productName ?? 'Unknown');
+      const { name, quantity, lineCents } = extractItemLineCents(item);
+      itemsSold += quantity;
       const ex = productMap.get(name);
-      if (ex) { ex.units += qty; ex.revenueCents += price; }
-      else productMap.set(name, { name, units: qty, revenueCents: price });
+      if (ex) { ex.units += quantity; ex.revenueCents += lineCents; }
+      else productMap.set(name, { name, units: quantity, revenueCents: lineCents });
     }
   }
 
@@ -1932,21 +1942,32 @@ router.get('/analytics', async (req, res) => {
       pct: totalCents > 0 ? Math.round((p.revenueCents / totalCents) * 100) : 0,
     }));
 
-  // Tender types (orders only — wholesale invoiced separately)
-  const tenderMap = new Map<string, number>();
+  // Tender types (split-safe via allocatePaymentBreakdown, no revenue duplication)
+  let eftposCents = 0, cashCents = 0, otherCents = 0;
+  let eftposCount = 0, cashCount = 0, otherCount = 0;
   for (const order of validOrders) {
-    const t = (order.paymentMethodType ?? '').toLowerCase();
-    const key = t === 'cash' ? 'Cash'
-      : (t === 'card' || t === 'eftpos' || t === 'credit_card' || t.includes('card') || t === 'stripe') ? 'Card'
-      : t === 'split' ? 'Split'
-      : t === 'loyalty' ? 'Loyalty'
-      : t ? t.charAt(0).toUpperCase() + t.slice(1)
-      : 'Other';
-    tenderMap.set(key, (tenderMap.get(key) ?? 0) + 1);
+    const fallback = normalizePaymentMethodLabel(order.paymentMethod || order.paymentMethodType);
+    const alloc = allocatePaymentBreakdown(order.totalCents ?? 0, fallback, order.splitPayments);
+    eftposCents += alloc.card;
+    cashCents += alloc.cash;
+    otherCents += alloc.other;
+    if (alloc.card > 0) eftposCount += 1;
+    if (alloc.cash > 0) cashCount += 1;
+    if (alloc.other > 0) otherCount += 1;
   }
-  const tenderTypes = [...tenderMap.entries()]
-    .map(([type, cnt]) => ({ type, count: cnt, pct: transactionCount > 0 ? Math.round((cnt / transactionCount) * 100) : 0 }))
-    .sort((a, b) => b.count - a.count);
+  const tenderDenominator = eftposCents + cashCents + otherCents;
+  const tenderTypes = [
+    { type: 'Eftpos', count: eftposCount, cents: eftposCents },
+    { type: 'Cash',   count: cashCount,   cents: cashCents },
+    { type: 'Other',  count: otherCount,  cents: otherCents },
+  ]
+    .filter(t => t.cents > 0 || t.count > 0)
+    .map(t => ({
+      type: t.type,
+      count: t.count,
+      pct: tenderDenominator > 0 ? Math.round((t.cents / tenderDenominator) * 100) : 0,
+    }))
+    .sort((a, b) => b.pct - a.pct);
 
   // Chart data — combined total across all channels
   const prevOffset = periodStart.getTime() - prevStart.getTime();

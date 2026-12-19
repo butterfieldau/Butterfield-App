@@ -1249,11 +1249,34 @@ export const api = {
     reportsStaff: (from: string, to: string) =>
       request<{ data: ReportsStaffMember[] }>(`/director/reports/staff?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     reportsPayments: (from: string, to: string) =>
-      request<{ data: ReportsPaymentBreakdown[] }>(`/director/reports/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+      request<{ data: ReportsPaymentBreakdown[]; meta?: { totalCents: number; splitTransactionCount: number; splitTotalCents: number } }>(`/director/reports/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     reportsRefunds: (from: string, to: string) =>
       request<{ data: ReportsRefundsData }>(`/director/reports/refunds?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     reportsCustomers: (from: string, to: string) =>
       request<{ data: ReportsCustomerGrowth }>(`/director/reports/customers?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+
+    // Unified Finance Workspace
+    financeOverview: (params: { from: string; to: string; channel?: 'all' | 'app' | 'pos' | 'wholesale'; storeId?: string }) => {
+      const qs = new URLSearchParams({ from: params.from, to: params.to });
+      if (params.channel && params.channel !== 'all') qs.set('channel', params.channel);
+      if (params.storeId && params.storeId !== 'all') qs.set('storeId', params.storeId);
+      return request<{ data: FinanceOverviewResponse }>(`/director/finance/overview?${qs.toString()}`);
+    },
+    financeTransactions: (params: {
+      from: string;
+      to: string;
+      channel?: 'all' | 'app' | 'pos' | 'wholesale';
+      tender?: 'all' | 'eftpos' | 'cash' | 'split' | 'other' | 'wholesale';
+      status?: 'all' | 'active' | 'refunded' | 'voided' | 'cancelled';
+      limit?: number;
+    }) => {
+      const qs = new URLSearchParams({ from: params.from, to: params.to });
+      if (params.channel && params.channel !== 'all') qs.set('channel', params.channel);
+      if (params.tender && params.tender !== 'all') qs.set('tender', params.tender);
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.limit) qs.set('limit', String(params.limit));
+      return request<{ data: FinanceTransactionsResponse }>(`/director/finance/transactions?${qs.toString()}`);
+    },
     registerReports: (params?: { from?: string; to?: string; register?: string; staffUserId?: string; closeMethod?: 'manual' | 'auto'; variance?: 'all' | 'with_variance' | 'without_variance'; activity?: 'all' | 'meaningful' | 'empty' }) => {
       const qs = new URLSearchParams();
       if (params?.from) qs.set('from', params.from);
@@ -2685,13 +2708,190 @@ export interface DirectorReports {
 // ── Analytics / Reports types ─────────────────────────────────────────────────
 export interface ReportsSummary {
   totalRevenueCents: number;
+  retailAndPosRevenueCents?: number;
+  retailAppCents?: number;
+  posCents?: number;
+  wholesalePaidCents?: number;
+  wholesaleInvoicedCents?: number;
   orderCount: number;
   avgOrderValueCents: number;
   gstCents: number;
   netRevenueCents: number;
   refundCount: number;
   cancelCount: number;
+  voidCount?: number;
   totalDiscountCents: number;
+}
+
+export interface FinanceOverviewResponse {
+  period: { from: string; to: string; startUtc: string; endUtc: string; dayCount: number };
+  previousPeriod: { from: string; to: string; totalRevenueCents: number; orderCount: number; avgOrderValueCents: number };
+  sales: {
+    totalRevenueCents: number;
+    retailAndPosRevenueCents: number;
+    retailAppCents: number;
+    posCents: number;
+    wholesalePaidCents: number;
+    wholesaleInvoicedCents: number;
+    orderCount: number;
+    retailAppCount: number;
+    posCount: number;
+    wholesalePaidCount: number;
+    wholesaleInvoicedCount: number;
+    avgOrderValueCents: number;
+    gstCents: number;
+    netRevenueCents: number;
+    totalDiscountCents: number;
+    totalSurchargeCents: number;
+    totalTipCents: number;
+  };
+  tenders: {
+    eftposCents: number;
+    cashCents: number;
+    otherCents: number;
+    wholesaleCents: number;
+    totalCents: number;
+    eftposOrderCount: number;
+    cashOrderCount: number;
+    otherOrderCount: number;
+    wholesaleOrderCount: number;
+    splitTransactionCount: number;
+    splitTotalCents: number;
+    breakdown: Array<{ method: string; label: string; orderCount: number; revenueCents: number; sharePct: number }>;
+  };
+  refunds: {
+    totalRefundCents: number;
+    refundCount: number;
+    posRefundCents: number;
+    appRefundCents: number;
+    wholesaleRefundCents: number;
+    voidCount: number;
+    voidCents: number;
+    cancelCount: number;
+    cancelCents: number;
+    topReasons: Array<{ reason: string; count: number; totalCents: number }>;
+    recentRefunds: Array<{
+      id: string;
+      channel: 'pos' | 'app' | 'wholesale';
+      reference: string;
+      amountCents: number;
+      method: string;
+      reason: string | null;
+      operatorName: string;
+      createdAt: string;
+    }>;
+    discounts: {
+      count: number;
+      totalCents: number;
+      byType: Array<{ type: string; count: number; totalDiscountCents: number }>;
+      byCode: Array<{ code: string; count: number; totalDiscountCents: number }>;
+    };
+  };
+  receivables: {
+    totalOutstandingCents: number;
+    currentCents: number;
+    overdueCents: number;
+    days1To30Cents: number;
+    days31To60Cents: number;
+    days61To90Cents: number;
+    daysOver90Cents: number;
+    undatedCents: number;
+    unpaidInvoiceCount: number;
+    overdueInvoiceCount: number;
+    accountsWithBalanceCount: number;
+    topAccounts: Array<{
+      accountId: string;
+      companyName: string;
+      paymentTerms: string | null;
+      outstandingCents: number;
+      overdueCents: number;
+      unpaidInvoiceCount: number;
+      overdueInvoiceCount: number;
+    }>;
+  };
+  payroll: {
+    finalisedGrossCents: number;
+    finalisedSuperCents: number;
+    finalisedTaxEstCents: number;
+    finalisedNetEstCents: number;
+    finalisedTotalCostCents: number;
+    finalisedHours: number;
+    finalisedShiftCount: number;
+    finalisedRunCount: number;
+    pendingRunCostCents: number;
+    pendingHours: number;
+    pendingShiftCount: number;
+    pendingRunCount: number;
+    approvedUnbatchedCostCents: number;
+    approvedUnbatchedHours: number;
+    approvedUnbatchedShiftCount: number;
+    totalRecordedLabourCents: number;
+    runs: Array<{
+      id: string;
+      periodStart: string;
+      periodEnd: string;
+      status: string;
+      actualHours: number;
+      totalGrossCents: number;
+      totalSuperCents: number;
+      totalLabourCostCents: number;
+      staffCount: number;
+      shiftCount: number;
+      finalisedAt: string | null;
+    }>;
+  };
+  expenses: {
+    wastageTotalCents: number;
+    wastageCount: number;
+    byReason: Array<{ reason: string; count: number; totalCostCents: number }>;
+    recentEntries: Array<{
+      id: string;
+      productName: string;
+      quantity: string;
+      unit: string;
+      reason: string;
+      estimatedCostCents: number;
+      staffName: string;
+      createdAt: string;
+    }>;
+  };
+  operatingSummary: {
+    grossRevenueCents: number;
+    gstCents: number;
+    netRevenueExGstCents: number;
+    totalRefundsCents: number;
+    finalisedPayrollCostCents: number;
+    approvedUnbatchedPayrollCents: number;
+    wastageCostCents: number;
+    totalTrackedCostsCents: number;
+    estimatedOperatingSurplusCents: number;
+  };
+  calculationRules: string[];
+}
+
+export interface FinanceTransactionItem {
+  id: string;
+  reference: string;
+  channel: 'pos' | 'app' | 'wholesale';
+  customerName: string;
+  operatorName: string | null;
+  status: string;
+  isActiveRevenue: boolean;
+  totalCents: number;
+  discountCents: number;
+  refundedCents: number;
+  tenderLabel: string;
+  isSplit: boolean;
+  tenders: { eftposCents: number; cashCents: number; otherCents: number; wholesaleCents: number };
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface FinanceTransactionsResponse {
+  period: { from: string; to: string };
+  totalCount: number;
+  activeRevenueCents: number;
+  transactions: FinanceTransactionItem[];
 }
 
 export interface ReportsProduct {

@@ -248,6 +248,7 @@ export default function DirectorLayout() {
         <Tabs.Screen name="pricing"                    options={{ href: null }} />
         <Tabs.Screen name="discounts"        options={{ href: null }} />
         <Tabs.Screen name="reports"          options={{ href: null }} />
+        <Tabs.Screen name="finance"          options={{ href: null }} />
         <Tabs.Screen name="timesheets"       options={{ href: null }} />
         <Tabs.Screen name="settings"         options={{ href: null }} />
         <Tabs.Screen name="settings-banner"  options={{ href: null }} />
