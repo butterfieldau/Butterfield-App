@@ -1,6 +1,6 @@
 import React from 'react';
-import { DirectorUsersScreen } from './(director)/users';
+import { Redirect } from 'expo-router';
 
-export default function DirectorWholesaleAccountsPage() {
-  return <DirectorUsersScreen modeOverride="wholesale" />;
+export default function DirectorWholesaleAccountsRedirect() {
+  return <Redirect href={'/(director)/users?tab=Wholesale' as any} />;
 }

@@ -46,6 +46,12 @@ import {
 import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
 import { wholesaleStatementsRouter } from './wholesale-statements.js';
 import { queryUnifiedOrders, type OrderChannel } from '../lib/unifiedOrders.js';
+import {
+  getForbiddenStaffEditFields,
+  getForbiddenWholesaleEditFields,
+  sanitizeStaffProfileForViewer,
+  sanitizeWholesaleAccountForViewer,
+} from '../lib/peoplePrivacy.js';
 
 const router = Router();
 router.use(requireRole('director', 'manager', 'master'));
@@ -1989,8 +1995,8 @@ router.get('/users', async (req, res) => {
   const waMap = Object.fromEntries(wholesaleAccounts.map(w => [w.userId, w]));
   const result = users.map(({ passwordHash: _pw, ...u }) => ({
     ...u,
-    staffProfile:     spMap[u.id] ?? null,
-    wholesaleAccount: waMap[u.id] ?? null,
+    staffProfile: sanitizeStaffProfileForViewer(spMap[u.id] ?? null, req.user!.role, { isSelf: u.id === req.user!.id }),
+    wholesaleAccount: sanitizeWholesaleAccountForViewer(waMap[u.id] ?? null, req.user!.role),
   }));
   return res.json({ data: result });
 });
@@ -2402,14 +2408,11 @@ router.get('/staff/:userId', async (req, res) => {
       parsedEmergencyContact = null;
     }
   }
-  const staffProfile = profile
-    ? { ...profile, emergencyContact: parsedEmergencyContact }
-    : null;
-
-  // Strip tax file number from manager responses — TFNs are director/payroll-only
-  if (staffProfile && req.user!.role === 'manager') {
-    (staffProfile as any).taxFileNumber = undefined;
-  }
+  const staffProfile = sanitizeStaffProfileForViewer(
+    profile ? { ...profile, emergencyContact: parsedEmergencyContact } : null,
+    req.user!.role,
+    { isSelf: userId === req.user!.id },
+  );
 
   return res.json({
     data: {
@@ -2422,6 +2425,12 @@ router.get('/staff/:userId', async (req, res) => {
 
 router.patch('/staff/:userId', async (req, res) => {
   const { userId } = req.params;
+  const forbidden = getForbiddenStaffEditFields(req.body, req.user!.role);
+  if (forbidden.length > 0) {
+    return res.status(403).json({
+      error: 'Forbidden: only directors can modify tax file numbers, dates of birth, or pay rates.',
+    });
+  }
   const { name, email, phone, address, taxFileNumber, position, department, hourlyRateCents, employmentStatus, dateOfBirth, emergencyContact } = req.body;
 
   const userUpdates: Record<string, any> = { updatedAt: new Date() };
@@ -2459,12 +2468,16 @@ router.patch('/staff/:userId', async (req, res) => {
   return res.json({
     data: {
       ...safeUser,
-      staffProfile: updatedProfile
-        ? {
-            ...updatedProfile,
-            emergencyContact: parsedEmergencyContact,
-          }
-        : null,
+      staffProfile: sanitizeStaffProfileForViewer(
+        updatedProfile
+          ? {
+              ...updatedProfile,
+              emergencyContact: parsedEmergencyContact,
+            }
+          : null,
+        req.user!.role,
+        { isSelf: userId === req.user!.id },
+      ),
     },
   });
 });
@@ -2704,14 +2717,11 @@ router.patch('/wholesale/:accountId/status', async (req, res) => {
 router.patch('/wholesale/:accountId', async (req, res) => {
   const { accountId } = req.params;
 
-  // Credit limits, pricing tier, and payment terms are director/master-only fields.
+  // Credit limits, pricing tier, payment terms, and internal notes are director/master-only fields.
   // Managers with the 'users' permission can edit business details but not financial controls.
-  const DIRECTOR_ONLY_FIELDS = ['creditEnabled', 'creditLimitCents', 'creditNotes', 'pricingTier', 'paymentTerms'] as const;
-  if (req.user!.role === 'manager') {
-    const attempted = DIRECTOR_ONLY_FIELDS.filter(f => req.body[f] !== undefined);
-    if (attempted.length > 0) {
-      return res.status(403).json({ error: 'Forbidden: only directors can modify credit, pricing tier, and payment term settings.' });
-    }
+  const forbiddenWholesaleFields = getForbiddenWholesaleEditFields(req.body, req.user!.role);
+  if (forbiddenWholesaleFields.length > 0) {
+    return res.status(403).json({ error: 'Forbidden: only directors can modify credit, pricing tier, payment term, and internal note settings.' });
   }
 
   const updates: Record<string, any> = {};
@@ -2741,11 +2751,13 @@ router.patch('/wholesale/:accountId', async (req, res) => {
   if (req.body.accountManagerEmail !== undefined) updates.accountManagerEmail = req.body.accountManagerEmail ? String(req.body.accountManagerEmail) : null;
   // Accounts team email (for invoice delivery)
   if (req.body.accountsEmail       !== undefined) updates.accountsEmail       = req.body.accountsEmail ? String(req.body.accountsEmail) : null;
+  if (req.body.notes               !== undefined) updates.notes               = req.body.notes ? String(req.body.notes) : null;
+  if (req.body.internalNotes       !== undefined) updates.internalNotes       = req.body.internalNotes ? String(req.body.internalNotes) : null;
   if (!Object.keys(updates).length) return res.status(400).json({ error: 'No updatable fields provided.' });
   updates.updatedAt = new Date();
   const [updated] = await db.update(wholesaleAccountsTable).set(updates).where(eq(wholesaleAccountsTable.id, accountId)).returning();
   if (!updated) return res.status(404).json({ error: 'Wholesale account not found.' });
-  return res.json({ data: updated });
+  return res.json({ data: sanitizeWholesaleAccountForViewer(updated, req.user!.role) });
 });
 
 // ── Director: wholesale invoice management ────────────────────────────────────
@@ -3307,11 +3319,17 @@ router.post('/printer/bytes', async (req, res) => {
 // ── Wholesale accounts list ──────────────────────────────────────────────────
 router.get('/wholesale', async (req, res) => {
   const accounts = await db.select().from(wholesaleAccountsTable).orderBy(desc(wholesaleAccountsTable.createdAt));
-  return res.json({ data: accounts });
+  return res.json({ data: accounts.map((a) => sanitizeWholesaleAccountForViewer(a, req.user!.role)) });
 });
 
 // ── Create staff account ─────────────────────────────────────────────────────
 router.post('/create-staff', async (req, res) => {
+  const forbidden = getForbiddenStaffEditFields(req.body, req.user!.role);
+  if (forbidden.length > 0) {
+    return res.status(403).json({
+      error: 'Forbidden: only directors can set tax file numbers, dates of birth, or pay rates.',
+    });
+  }
   const { name, email, password, position, department, isManager, hourlyRateCents, phone, address, taxFileNumber, employmentStatus } = req.body;
   if (!name?.trim() || !email?.trim() || !password?.trim()) {
     return res.status(400).json({ error: 'Name, email and password are required.' });
@@ -3334,7 +3352,16 @@ router.post('/create-staff', async (req, res) => {
     taxFileNumber:    taxFileNumber?.trim()    ?? null,
     employmentStatus: employmentStatus?.trim() ?? 'casual',
   }).returning();
-  return res.status(201).json({ data: { userId, email, name, role: 'staff', employeeId: empId, profile } });
+  return res.status(201).json({
+    data: {
+      userId,
+      email,
+      name,
+      role: 'staff',
+      employeeId: empId,
+      profile: sanitizeStaffProfileForViewer(profile, req.user!.role),
+    },
+  });
 });
 
 // ── Create wholesale account ──────────────────────────────────────────────────

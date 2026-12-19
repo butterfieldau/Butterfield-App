@@ -1363,6 +1363,14 @@ export const api = {
       insights:     () => request<{ data: CrmInsights }>('/director/customers/insights'),
       segments:     () => request<{ data: CrmSegment[] }>('/director/customers/segments'),
       get:          (id: string) => request<{ data: CrmCustomerDetail }>(`/director/customers/${id}`),
+      orders:       (id: string, params?: { limit?: number; offset?: number }) => {
+        const qs = new URLSearchParams();
+        if (params?.limit  != null) qs.set('limit',  String(params.limit));
+        if (params?.offset != null) qs.set('offset', String(params.offset));
+        return request<{ data: ApiOrder[]; total: number; offset: number; limit: number }>(
+          `/director/customers/${id}/orders${qs.toString() ? `?${qs}` : ''}`
+        );
+      },
       timeline:     (id: string, params?: { limit?: number; offset?: number }) => {
         const qs = new URLSearchParams();
         if (params?.limit  != null) qs.set('limit',  String(params.limit));
@@ -1393,6 +1401,28 @@ export const api = {
         request<{ ok: boolean }>(`/director/customers/${id}/badges/${badgeId}`, { method: 'DELETE' }),
       segmentNotify: (segment: string, title: string, body: string) =>
         request<{ ok: boolean; sent: number }>(`/director/customers/segments/${segment}/notify`, { method: 'POST', body: JSON.stringify({ title, body }) }),
+    },
+
+    // Unified People workspace
+    people: {
+      summary: () => request<{ data: PeopleSummary }>('/director/people/summary'),
+      wholesaleList: (params?: { search?: string; status?: string }) => {
+        const qs = new URLSearchParams();
+        if (params?.search) qs.set('search', params.search);
+        if (params?.status) qs.set('status', params.status);
+        return request<{ data: PeopleWholesaleRow[] }>(`/director/people/wholesale${qs.toString() ? `?${qs}` : ''}`);
+      },
+      wholesaleDetail: (accountId: string) =>
+        request<{ data: PeopleWholesaleProfile }>(`/director/people/wholesale/${accountId}`),
+      staffList: (params?: { search?: string; status?: string; role?: string }) => {
+        const qs = new URLSearchParams();
+        if (params?.search) qs.set('search', params.search);
+        if (params?.status) qs.set('status', params.status);
+        if (params?.role)   qs.set('role', params.role);
+        return request<{ data: PeopleStaffRow[] }>(`/director/people/staff${qs.toString() ? `?${qs}` : ''}`);
+      },
+      staffDetail: (userId: string) =>
+        request<{ data: PeopleStaffProfile }>(`/director/people/staff/${userId}`),
     },
 
     // Audit Logs
@@ -2770,6 +2800,17 @@ export interface CrmBadge {
   createdAt: string;
 }
 
+export interface LinkedAccountsInfo {
+  userId: string;
+  role: string;
+  hasCustomerProfile: boolean;
+  hasWholesaleAccount: boolean;
+  wholesaleAccountId?: string | null;
+  wholesaleCompanyName?: string | null;
+  hasStaffProfile: boolean;
+  staffEmployeeId?: string | null;
+}
+
 export interface CrmCustomerDetail extends CrmCustomer {
   paymentMethods?: {
     id: string;
@@ -2779,6 +2820,8 @@ export interface CrmCustomerDetail extends CrmCustomer {
     expYear: number | null;
     isDefault: boolean;
   }[];
+  paymentMethodsRedacted?: boolean;
+  linkedAccounts?: LinkedAccountsInfo;
   addresses: {
     id: string; label: string; street: string; apt?: string | null;
     suburb: string; postcode: string; state: string; isDefault: boolean;
@@ -2786,16 +2829,228 @@ export interface CrmCustomerDetail extends CrmCustomer {
   orders: ApiOrder[];
   orderStats: {
     orderCount: number;
+    totalOrderRecords?: number;
     totalSpentCents: number;
     avgOrderCents: number;
     cancelledCount: number;
     refundedCount: number;
     lastOrderAt?: string | null;
     daysSinceLastOrder?: number | null;
+    pickupCount?: number;
+    deliveryCount?: number;
     topProducts: { name: string; qty: number }[];
   };
   notes: CrmNote[];
   wholesaleAccount: WholesaleAccount | null;
+  loyaltyStats?: { totalEarnedPoints: number; totalRedeemedPoints: number };
+  loyaltyTransactions?: LoyaltyTransaction[];
+}
+
+export interface PeopleSummary {
+  customers: { total: number };
+  wholesale: { total: number; pending: number; suspended: number };
+  staff: { active: number; pending: number; terminated: number };
+}
+
+export interface PeopleWholesaleRow extends WholesaleAccount {
+  financialTermsRedacted?: boolean;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string | null;
+    role: string;
+    status: string;
+    profileImage?: string | null;
+    createdAt: string;
+    lastLogin?: string | null;
+  } | null;
+  tier?: { id: string; name: string; defaultDiscountPct: number } | null;
+  orderStats: {
+    orderCount: number;
+    totalValueCents: number;
+    outstandingCents: number;
+    lastOrderAt: string | null;
+  };
+}
+
+export interface PeopleWholesaleProfile {
+  account: WholesaleAccount & {
+    financialTermsRedacted?: boolean;
+    notes?: string | null;
+    internalNotes?: string | null;
+  };
+  user: PeopleWholesaleRow['user'];
+  contacts: Array<{ role: string; name: string; email: string | null; phone: string | null }>;
+  financialSummary: {
+    outstandingBalanceCents: number;
+    overdueCents: number;
+    currentCents: number;
+    undatedCents: number;
+    unpaidInvoiceCount: number;
+    totalOrderedCents: number;
+    totalPaidCents: number;
+    orderCount: number;
+    creditLimitCents: number | null;
+    availableCreditCents: number | null;
+    reconciled: boolean;
+    reconcileWarning: string | null;
+    financialTermsRedacted: boolean;
+  };
+  orders: WholesaleOrderRecord[];
+  invoices: Array<{
+    id: string;
+    orderNumber: string | null;
+    invoiceNumber: string;
+    status: string;
+    invoiceStatus: string | null;
+    isPaid: boolean;
+    paidAt: string | null;
+    invoiceDueDate: string | null;
+    totalCents: number;
+    refundedCents: number;
+    paymentMethodType: string | null;
+    poReference: string | null;
+    createdAt: string;
+  }>;
+  payments: Array<{
+    id: string;
+    orderNumber: string | null;
+    invoiceNumber: string;
+    amountCents: number;
+    refundedCents: number;
+    paidAt: string;
+    paymentMethodType: string;
+    stripePaymentStatus: string;
+  }>;
+  savedCards: WholesaleCard[];
+  pricing: {
+    tier: PricingTier | null;
+    pricingTierLabel: string | null;
+    customPricingEnabled: boolean;
+    customOverrides: Array<{
+      id: string;
+      productId: string | null;
+      productName: string | null;
+      category: string | null;
+      unitPriceCents: number | null;
+      discountPct: number | null;
+      startsAt: string | null;
+      endsAt: string | null;
+      isActive: boolean;
+      notes: string | null;
+    }>;
+    redacted: boolean;
+  };
+  notes: {
+    customerNotes: string | null;
+    internalNotes: string | null;
+    creditNotes: string | null;
+    redacted: boolean;
+  };
+  linkedAccounts: LinkedAccountsInfo;
+}
+
+export interface PeopleStaffRow {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: string;
+  status: string;
+  profileImage?: string | null;
+  createdAt: string;
+  lastLogin?: string | null;
+  staffProfile: (StaffProfile & {
+    hasClockPin?: boolean;
+    sensitiveFieldsRedacted?: boolean;
+    emergencyContact?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
+  }) | null;
+  managerPermissions: string[];
+  stores: Array<{ storeId: string; storeName: string | null; isPrimary: boolean }>;
+  isClockedIn: boolean;
+  clockedInAt: string | null;
+}
+
+export interface PeopleStaffProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: string;
+  status: string;
+  profileImage?: string | null;
+  createdAt: string;
+  lastLogin?: string | null;
+  staffProfile: (StaffProfile & {
+    hasClockPin?: boolean;
+    sensitiveFieldsRedacted?: boolean;
+    dateOfBirth?: string | null;
+    startDate?: string | null;
+    emergencyContact?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
+    permissionsList?: string[];
+    trainingCompletedList?: string[];
+  }) | null;
+  permissions: {
+    role: string;
+    isManager: boolean;
+    canViewOrders: boolean;
+    taskPermissions: string[];
+    managerPermissions: string[];
+  };
+  storeAssignments: Array<{
+    id: string;
+    storeId: string;
+    isPrimary: boolean;
+    isActive: boolean;
+    storeName: string | null;
+    suburb: string | null;
+  }>;
+  availability: {
+    leaveRequests: StaffLeaveRequest[];
+    pendingLeaveCount: number;
+    approvedLeaveCount: number;
+  };
+  rosteredShifts: Array<{
+    id: string;
+    userId: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    role: string;
+    notes: string | null;
+    isConfirmed: boolean;
+    confirmedAt: string | null;
+  }>;
+  timesheets: Array<{
+    id: string;
+    userId: string;
+    clockIn: string;
+    clockOut: string | null;
+    hoursWorked: string | null;
+    unpaidBreakMins: number;
+    approvedAt: string | null;
+    approvedBy: string | null;
+    storeId: string | null;
+    storeName: string | null;
+    notes: string | null;
+    wasOverride: boolean;
+    paidMins: number | null;
+    estimatedPayCents: number | null;
+  }>;
+  recentShifts: StaffShift[];
+  payrollHistory: Array<{
+    weekStart: string;
+    shiftCount: number;
+    approvedShiftCount: number;
+    totalHours: number;
+    approvedHours: number;
+    grossPayCents: number | null;
+    approvedPayCents: number | null;
+    payRedacted: boolean;
+  }>;
+  sensitiveFieldsRedacted: boolean;
+  linkedAccounts: LinkedAccountsInfo;
 }
 
 export interface DirectorShift {

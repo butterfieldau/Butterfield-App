@@ -13,6 +13,7 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 import { requireRole } from '../middlewares/auth.js';
+import { isDirectorOrMaster } from '../lib/peoplePrivacy.js';
 
 import { queryUnifiedOrders } from '../lib/unifiedOrders.js';
 
@@ -329,7 +330,17 @@ router.get('/timesheet', async (req, res) => {
       .where(and(...shiftConditions))
       .orderBy(desc(staffShiftsTable.clockIn));
 
-    return res.json({ data: shifts, staff: staffList, isManager: true, profile: myProfile });
+    const canViewAllPayRates = isDirectorOrMaster(req.user!.role);
+    const safeStaffList = staffList.map((s) => ({
+      ...s,
+      hourlyRateCents: canViewAllPayRates || s.userId === req.user!.id ? s.hourlyRateCents : null,
+    }));
+    const safeShifts = shifts.map((s) => ({
+      ...s,
+      hourlyRateCents: canViewAllPayRates || s.userId === req.user!.id ? s.hourlyRateCents : null,
+    }));
+
+    return res.json({ data: safeShifts, staff: safeStaffList, isManager: true, profile: myProfile });
   } else {
     const shifts = await db.select().from(staffShiftsTable)
       .where(and(
