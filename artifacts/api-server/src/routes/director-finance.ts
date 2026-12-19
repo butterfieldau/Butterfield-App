@@ -70,6 +70,7 @@ router.get('/finance/transactions', ...guardFinance, async (req, res) => {
   const status = VALID_STATUSES.has(rawStatus) ? rawStatus : 'all';
   const storeId = q.storeId && q.storeId !== 'all' ? q.storeId : null;
   const limit = q.limit ? Number(q.limit) : 150;
+  const offset = q.offset ? Number(q.offset) : 0;
 
   const data = await getUnifiedFinancialTransactions({
     from: q.from,
@@ -79,6 +80,7 @@ router.get('/finance/transactions', ...guardFinance, async (req, res) => {
     status,
     storeId,
     limit,
+    offset,
   });
 
   res.setHeader('Cache-Control', 'private, no-store');

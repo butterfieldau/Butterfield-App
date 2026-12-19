@@ -1175,7 +1175,7 @@ router.post('/pos/transactions/:id/refund', async (req, res) => {
 
 // ── Unified Orders endpoint (App + POS + Wholesale) ─────────────────────────
 router.get('/orders/unified', async (req, res) => {
-  const { channel, status, paymentStatus, date, from, to, search, limit } = req.query as Record<string, string | undefined>;
+  const { channel, status, paymentStatus, date, from, to, search, limit, offset } = req.query as Record<string, string | undefined>;
   const validChannels = new Set(['all', 'app', 'pos', 'wholesale']);
   const safeChannel = (channel && validChannels.has(channel) ? channel : 'all') as 'all' | OrderChannel;
   const result = await queryUnifiedOrders({
@@ -1187,6 +1187,7 @@ router.get('/orders/unified', async (req, res) => {
     to: to ?? null,
     search: search ?? null,
     limit: limit ? Number(limit) : 300,
+    offset: offset ? Number(offset) : 0,
     includePos: true,
     includeWholesale: true,
   });
@@ -1194,7 +1195,7 @@ router.get('/orders/unified', async (req, res) => {
 });
 
 router.get('/orders', async (req, res) => {
-  const { channel, status, paymentStatus, date, from, to, search, limit, unified } = req.query as Record<string, string | undefined>;
+  const { channel, status, paymentStatus, date, from, to, search, limit, offset, unified } = req.query as Record<string, string | undefined>;
   const includePos = unified === 'true' || channel === 'all' || channel === 'pos';
   const validChannels = new Set(['all', 'app', 'pos', 'wholesale']);
   const safeChannel = (channel && validChannels.has(channel) ? channel : 'all') as 'all' | OrderChannel;
@@ -1207,6 +1208,7 @@ router.get('/orders', async (req, res) => {
     to: to ?? null,
     search: search ?? null,
     limit: limit ? Number(limit) : 300,
+    offset: offset ? Number(offset) : 0,
     includePos,
     includeWholesale: true,
   });

@@ -117,13 +117,35 @@ router.get('/reports/export', requireRole('director', 'master', 'manager'), requ
   }
 
   const period = parseSydneyDateRange({ from, to });
+  if (period.dayCount > 366) {
+    return res.status(400).json({ error: 'Export date range cannot exceed 366 days.' });
+  }
   const dateFromLabel = fmtDateOnly(period.startUtc);
   const dateToLabel   = fmtDateOnly(period.endUtc);
 
   // Authoritative financial overview + date-bounded retail/POS orders + new customers
   const [overview, orders, newCustomers] = await Promise.all([
     getUnifiedFinancialOverview({ from: period.from, to: period.to }),
-    db.select().from(ordersTable)
+    db.select({
+      id: ordersTable.id,
+      orderNumber: ordersTable.orderNumber,
+      userId: ordersTable.userId,
+      status: ordersTable.status,
+      type: ordersTable.type,
+      source: ordersTable.source,
+      totalCents: ordersTable.totalCents,
+      discountCents: ordersTable.discountCents,
+      surchargeCents: ordersTable.surchargeCents,
+      tipCents: ordersTable.tipCents,
+      items: ordersTable.items,
+      contactName: ordersTable.contactName,
+      contactEmail: ordersTable.contactEmail,
+      contactPhone: ordersTable.contactPhone,
+      paymentMethod: ordersTable.paymentMethod,
+      paymentMethodType: ordersTable.paymentMethodType,
+      stripePaymentStatus: ordersTable.stripePaymentStatus,
+      createdAt: ordersTable.createdAt,
+    }).from(ordersTable)
       .where(and(gte(ordersTable.createdAt, period.startUtc), lte(ordersTable.createdAt, period.endUtc)))
       .orderBy(desc(ordersTable.createdAt)),
     db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, createdAt: usersTable.createdAt })

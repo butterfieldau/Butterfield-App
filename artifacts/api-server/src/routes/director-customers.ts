@@ -48,7 +48,7 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
   const thirtyDaysAgo = monthAgo;
 
   const [[totalCustomers], [newThisMonth], [newThisWeek], [totalWholesale],
-    orderCounts, profileData] = await Promise.all([
+    orderCounts, [profileAgg]] = await Promise.all([
     db.select({ count: count() }).from(usersTable).where(eq(usersTable.role, 'customer')),
     db.select({ count: count() }).from(usersTable).where(
       and(eq(usersTable.role, 'customer'), gte(usersTable.createdAt, monthAgo))
@@ -66,11 +66,8 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
       .where(sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)
       .groupBy(ordersTable.userId),
     db.select({
-      userId: customerProfilesTable.userId,
-      loyaltyPoints: customerProfilesTable.loyaltyPoints,
-      coffeeStampCount: customerProfilesTable.coffeeStampCount,
-      stampCount: customerProfilesTable.stampCount,
-      coffeeStampGoal: customerProfilesTable.coffeeStampGoal,
+      rewardsMemberCount: sql<number>`COUNT(*) FILTER (WHERE COALESCE(${customerProfilesTable.loyaltyPoints}, 0) > 0)`,
+      coffeeStampUserCount: sql<number>`COUNT(*) FILTER (WHERE COALESCE(${customerProfilesTable.coffeeStampCount}, 0) > 0 OR COALESCE(${customerProfilesTable.stampCount}, 0) > 0)`,
     }).from(customerProfilesTable),
   ]);
 
@@ -107,8 +104,8 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
     if (od.totalCents > 0) { totalSpendSum += od.totalCents; spendingCustomers++; }
   }
 
-  const rewardsMemberCount  = profileData.filter(p => (p.loyaltyPoints ?? 0) > 0).length;
-  const coffeeStampUserCount = profileData.filter(p => (p.coffeeStampCount ?? 0) > 0 || (p.stampCount ?? 0) > 0).length;
+  const rewardsMemberCount  = Number(profileAgg?.rewardsMemberCount ?? 0);
+  const coffeeStampUserCount = Number(profileAgg?.coffeeStampUserCount ?? 0);
   const avgSpendCents = spendingCustomers > 0 ? Math.round(totalSpendSum / spendingCustomers) : 0;
 
   return res.json({
@@ -328,28 +325,75 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
     minOrders = '', maxOrders = '',
     lastOrderFrom = '', lastOrderTo = '',
     searchOrders = '',
+    limit: rawLimit = '',
+    offset: rawOffset = '',
   } = req.query as Record<string, string>;
 
+  const limit = Math.min(Math.max(parseInt(rawLimit || '200', 10) || 200, 1), 500);
+  const offset = Math.max(parseInt(rawOffset || '0', 10) || 0, 0);
+
+  // Push role, registration date range, and text search directly into SQL
+  const userConds: any[] = [sql`${usersTable.role} IN ('customer', 'wholesale')`];
+  if (dateFrom) {
+    const from = new Date(dateFrom);
+    if (!isNaN(from.getTime())) userConds.push(gte(usersTable.createdAt, from));
+  }
+  if (dateTo) {
+    const to = new Date(dateTo);
+    to.setHours(23, 59, 59, 999);
+    if (!isNaN(to.getTime())) userConds.push(sql`${usersTable.createdAt} <= ${to}`);
+  }
+  if (search.trim()) {
+    const q = `%${search.trim()}%`;
+    userConds.push(sql`(
+      ${usersTable.name} ILIKE ${q}
+      OR ${usersTable.email} ILIKE ${q}
+      OR COALESCE(${usersTable.phone}, '') ILIKE ${q}
+      OR EXISTS (
+        SELECT 1 FROM wholesale_accounts wa
+        WHERE wa.user_id = ${usersTable.id} AND wa.company_name ILIKE ${q}
+      )
+    )`);
+  }
+
   const customers = await db
-    .select()
+    .select({
+      id: usersTable.id,
+      name: usersTable.name,
+      email: usersTable.email,
+      phone: usersTable.phone,
+      profileImage: usersTable.profileImage,
+      role: usersTable.role,
+      status: usersTable.status,
+      createdAt: usersTable.createdAt,
+      lastLogin: usersTable.lastLogin,
+    })
     .from(usersTable)
-    .where(sql`${usersTable.role} IN ('customer', 'wholesale')`)
+    .where(and(...userConds))
     .orderBy(desc(usersTable.createdAt))
     .limit(500);
 
-  if (customers.length === 0) return res.json({ data: [] });
+  if (customers.length === 0) {
+    return res.json({ data: [], total: 0, limit, offset, hasMore: false });
+  }
 
   const userIds = customers.map(c => c.id);
 
-  // Order-history keyword search: find userIds that have matching items
+  // Structured JSONB item search (avoids full-text casting of entire JSON blobs)
   let orderSearchUserIds: Set<string> | null = null;
   if (searchOrders.trim()) {
-    const kw = `%${searchOrders.trim().toLowerCase()}%`;
-    const matchingOrders = await db.select({ userId: ordersTable.userId })
+    const kw = `%${searchOrders.trim()}%`;
+    const matchingOrders = await db.selectDistinct({ userId: ordersTable.userId })
       .from(ordersTable)
       .where(and(
         inArray(ordersTable.userId, userIds),
-        sql`lower(${ordersTable.items}::text) LIKE ${kw}`,
+        sql`EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(${ordersTable.items}) = 'array' THEN ${ordersTable.items} ELSE '[]'::jsonb END
+          ) AS elem
+          WHERE COALESCE(elem->>'name', elem->>'productName', elem->>'title', '') ILIKE ${kw}
+        )`,
       ));
     orderSearchUserIds = new Set(matchingOrders.map(o => o.userId));
   }
@@ -507,7 +551,16 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
     });
   }
 
-  return res.json({ data: result });
+  const total = result.length;
+  const paged = result.slice(offset, offset + limit);
+
+  return res.json({
+    data: paged,
+    total,
+    limit,
+    offset,
+    hasMore: offset + paged.length < total,
+  });
 });
 
 // ── GET /director/customers/:id ───────────────────────────────────────────────
@@ -520,7 +573,7 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
     profile,
     orders,
     [orderAgg],
-    validOrderItemsRows,
+    topProductsResult,
     waList,
     [staffProfile],
     addresses,
@@ -544,12 +597,27 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
     })
       .from(ordersTable)
       .where(eq(ordersTable.userId, id)),
-    db.select({ items: ordersTable.items })
-      .from(ordersTable)
-      .where(and(
-        eq(ordersTable.userId, id),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
-      )),
+    db.execute(sql`
+      SELECT
+        COALESCE(elem->>'name', elem->>'productName') AS name,
+        SUM(
+          CASE
+            WHEN COALESCE(elem->>'quantity', elem->>'qty', '1') ~ '^[0-9]+$'
+            THEN GREATEST(1, COALESCE(elem->>'quantity', elem->>'qty', '1')::int)
+            ELSE 1
+          END
+        )::int AS qty
+      FROM orders,
+        LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(orders.items) = 'array' THEN orders.items ELSE '[]'::jsonb END
+        ) AS elem
+      WHERE orders.user_id = ${id}
+        AND orders.status NOT IN ('cancelled', 'refunded', 'voided')
+        AND COALESCE(elem->>'name', elem->>'productName', '') <> ''
+      GROUP BY COALESCE(elem->>'name', elem->>'productName')
+      ORDER BY qty DESC
+      LIMIT 5
+    `),
     db.select().from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.userId, id)),
     db.select({ userId: staffProfilesTable.userId, employeeId: staffProfilesTable.employeeId })
       .from(staffProfilesTable)
@@ -610,16 +678,11 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
   const pickupCount     = Number(orderAgg?.pickupCount ?? 0);
   const deliveryCount   = Number(orderAgg?.deliveryCount ?? 0);
 
-  const freq: Record<string, number> = {};
-  for (const row of validOrderItemsRows) {
-    const items = Array.isArray(row.items) ? row.items : [];
-    for (const item of items as any[]) {
-      const itemName = item?.name ?? item?.productName;
-      if (itemName) freq[itemName] = (freq[itemName] ?? 0) + (Number(item.quantity ?? item.qty ?? 1) || 1);
-    }
-  }
-  const topProducts = Object.entries(freq)
-    .sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, qty]) => ({ name, qty }));
+  const topProductRows = ((topProductsResult as any).rows ?? topProductsResult ?? []) as Array<{ name: string; qty: number }>;
+  const topProducts = topProductRows.map((r) => ({
+    name: String(r.name),
+    qty: Number(r.qty ?? 0),
+  }));
 
   const autoBadges  = computeAutoBadges(orderCount, totalSpentCents, daysSince, !!wa);
   const manualList  = badges.map(b => b.badge);

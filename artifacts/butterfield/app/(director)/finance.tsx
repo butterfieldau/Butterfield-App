@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import * as Sharing from 'expo-sharing';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,7 +15,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { getFinanceFilterSnapshot, patchFinanceFilterSnapshot } from '@/lib/directorFilterStore';
 import {
   api,
   getFreshAccessToken,
@@ -234,12 +235,25 @@ function KeyValueRow({
 
 export default function DirectorFinanceScreen() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<FinanceTab>('overview');
-  const [preset, setPreset] = useState<RangePreset>('month');
-  const [customRange, setCustomRange] = useState<DateRange>(() => getPresetRange('month'));
-  const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all');
-  const [tenderFilter, setTenderFilter] = useState<TenderFilter>('all');
+  const savedFinance = getFinanceFilterSnapshot();
+  const [tab, setTab] = useState<FinanceTab>(savedFinance.tab);
+  const [preset, setPreset] = useState<RangePreset>(savedFinance.preset as RangePreset);
+  const [customRange, setCustomRange] = useState<DateRange>(() =>
+    savedFinance.customRange ?? getPresetRange((savedFinance.preset === 'custom' ? 'month' : savedFinance.preset) as RangePreset),
+  );
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>(savedFinance.channelFilter);
+  const [tenderFilter, setTenderFilter] = useState<TenderFilter>(savedFinance.tenderFilter);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    patchFinanceFilterSnapshot({
+      tab,
+      preset: preset as any,
+      customRange: preset === 'custom' ? customRange : null,
+      channelFilter,
+      tenderFilter,
+    });
+  }, [tab, preset, customRange, channelFilter, tenderFilter]);
 
   const range = useMemo<DateRange>(
     () => (preset === 'custom' ? customRange : getPresetRange(preset)),
@@ -261,6 +275,7 @@ export default function DirectorFinanceScreen() {
     queryKey: ['director-finance-overview', range.from, range.to],
     queryFn: () => api.director.financeOverview({ from: range.from, to: range.to }),
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
 
   const {
@@ -281,6 +296,7 @@ export default function DirectorFinanceScreen() {
       }),
     enabled: tab === 'transactions',
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
 
   const overview: FinanceOverviewResponse | undefined = overviewRes?.data;

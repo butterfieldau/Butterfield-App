@@ -41,7 +41,7 @@ export interface UnifiedOrderRowProps {
   printing?: boolean;
 }
 
-export function UnifiedOrderRow({
+export const UnifiedOrderRow = React.memo(function UnifiedOrderRow({
   order,
   onPress,
   variant = 'row',
@@ -247,7 +247,7 @@ export function UnifiedOrderRow({
       <Feather name="chevron-right" size={18} color={TEXT_FAINT} style={{ marginLeft: 8, alignSelf: 'center' }} />
     </Pressable>
   );
-}
+});
 
 const s = StyleSheet.create({
   row: {

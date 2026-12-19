@@ -85,6 +85,14 @@ from = "/director-feedback/"
 to = "/portal.html"
 
 [[services.production.rewrites]]
+from = "/director-finance"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-finance/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
 from = "/director-inventory"
 to = "/portal.html"
 

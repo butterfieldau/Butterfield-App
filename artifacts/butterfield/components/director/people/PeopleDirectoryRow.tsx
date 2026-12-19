@@ -34,7 +34,7 @@ export interface PeopleDirectoryRowProps {
   footer?: ReactNode;
 }
 
-export function PeopleDirectoryRow({
+export const PeopleDirectoryRow = React.memo(function PeopleDirectoryRow({
   title,
   subtitle,
   meta,
@@ -112,7 +112,7 @@ export function PeopleDirectoryRow({
       {footer ? <View style={styles.footer}>{footer}</View> : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

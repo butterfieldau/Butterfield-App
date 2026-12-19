@@ -219,15 +219,16 @@ router.get('/orders', async (req, res) => {
         .orderBy(desc(ordersTable.createdAt)).limit(150)
     : db.select().from(ordersTable).where(sql`source != 'pos'`).orderBy(desc(ordersTable.createdAt)).limit(150);
 
-  const [orders, users] = await Promise.all([
-    ordersQuery,
-    db.select({
-      id: usersTable.id,
-      name: usersTable.name,
-      email: usersTable.email,
-      phone: usersTable.phone,
-    }).from(usersTable),
-  ]);
+  const orders = await ordersQuery;
+  const orderUserIds = Array.from(new Set(orders.map((o) => o.userId).filter(Boolean)));
+  const users = orderUserIds.length > 0
+    ? await db.select({
+        id: usersTable.id,
+        name: usersTable.name,
+        email: usersTable.email,
+        phone: usersTable.phone,
+      }).from(usersTable).where(inArray(usersTable.id, orderUserIds))
+    : [];
 
   const userMap = Object.fromEntries(users.map((user) => [user.id, user]));
   const data = orders

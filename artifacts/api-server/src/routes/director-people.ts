@@ -28,6 +28,7 @@ import {
 import { buildWholesaleAccountStatement } from '../lib/wholesaleAccountStatement.js';
 import { formatInvoiceNumber } from '../lib/formatInvoiceNumber.js';
 import { sydneyDateParts } from '../lib/sydneyTime.js';
+import { ensureWorkforceSchemaReady } from '../lib/ensureWorkforceSchemaReady.js';
 
 const router = Router();
 
@@ -119,6 +120,8 @@ router.get('/people/summary', allowedRoles, requireUsers, async (_req, res) => {
 router.get('/people/wholesale', allowedRoles, requireUsers, async (req, res) => {
   const search = String(req.query.search ?? '').trim().toLowerCase();
   const statusFilter = String(req.query.status ?? 'all').trim().toLowerCase();
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? '200'), 10) || 200, 1), 500);
+  const offset = Math.max(parseInt(String(req.query.offset ?? '0'), 10) || 0, 0);
   const canViewFinancials = isDirectorOrMaster(req.user!.role);
 
   const [accounts, tiers, orderStats] = await Promise.all([
@@ -197,7 +200,16 @@ router.get('/people/wholesale', allowedRoles, requireUsers, async (req, res) => 
     );
   }
 
-  return res.json({ data: result });
+  const total = result.length;
+  const paged = result.slice(offset, offset + limit);
+
+  return res.json({
+    data: paged,
+    total,
+    limit,
+    offset,
+    hasMore: offset + paged.length < total,
+  });
 });
 
 // ── GET /director/people/wholesale/:accountId ────────────────────────────────
@@ -418,9 +430,12 @@ router.get('/people/wholesale/:accountId', allowedRoles, requireUsers, async (re
 
 // ── GET /director/people/staff ───────────────────────────────────────────────
 router.get('/people/staff', allowedRoles, requireUsers, async (req, res) => {
+  await ensureWorkforceSchemaReady();
   const search = String(req.query.search ?? '').trim().toLowerCase();
   const statusFilter = String(req.query.status ?? 'active').trim().toLowerCase();
   const roleFilter = String(req.query.role ?? 'all').trim().toLowerCase();
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? '200'), 10) || 200, 1), 500);
+  const offset = Math.max(parseInt(String(req.query.offset ?? '0'), 10) || 0, 0);
 
   const staffUsers = await db.select({
     id: usersTable.id,
@@ -514,11 +529,21 @@ router.get('/people/staff', allowedRoles, requireUsers, async (req, res) => {
     );
   }
 
-  return res.json({ data: result });
+  const total = result.length;
+  const paged = result.slice(offset, offset + limit);
+
+  return res.json({
+    data: paged,
+    total,
+    limit,
+    offset,
+    hasMore: offset + paged.length < total,
+  });
 });
 
 // ── GET /director/people/staff/:userId ───────────────────────────────────────
 router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res) => {
+  await ensureWorkforceSchemaReady();
   const userId = getRouteParam(req.params.userId);
   const isSelf = userId === req.user!.id;
   const canViewSensitive = isDirectorOrMaster(req.user!.role) || isSelf;

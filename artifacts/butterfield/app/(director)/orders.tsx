@@ -75,6 +75,7 @@ import {
   RED,
 } from '@/components/director/commandCenterColors';
 import { normalizeOrderItems } from '@/lib/orderItems';
+import { getOrdersFilterSnapshot, patchOrdersFilterSnapshot } from '@/lib/directorFilterStore';
 
 type ChannelTabKey = 'all' | 'app' | 'pos' | 'wholesale';
 
@@ -110,7 +111,7 @@ type LiveFilterKey = (typeof LIVE_FILTER_TABS)[number]['key'];
 const LIVE_STRIP_STATUSES = ['received', 'being_prepared', 'ready_for_pickup', 'pending_customer_approval'];
 
 // ── Live active order card (pinned in-flight strip for App orders) ───────────
-function LiveOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => void }) {
+const LiveOrderCard = React.memo(function LiveOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => void }) {
   const col = STATUS_COLORS[order.status] ?? STATUS_COLORS.received;
   const items = normalizeOrderItems(order.items);
   const label = STATUS_LABEL[order.status] ?? order.status;
@@ -182,7 +183,7 @@ function LiveOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => voi
       </View>
     </Pressable>
   );
-}
+});
 
 // ── Unified Revenue Summary Strip (strictly excludes cancelled/refunded/voided) ──
 function UnifiedSummaryStrip({
@@ -271,11 +272,12 @@ export default function DirectorOrdersScreen() {
   const params = useLocalSearchParams<{ drillMode?: string; drillValue?: string; tab?: string; filterParam?: string }>();
 
   const isStaff = user?.role === 'staff';
-  const [channelTab, setChannelTab] = useState<ChannelTabKey>(isStaff ? 'app' : 'all');
+  const savedOrders = getOrdersFilterSnapshot();
+  const [channelTab, setChannelTab] = useState<ChannelTabKey>(isStaff ? 'app' : savedOrders.channelTab);
   const [posDayStr, setPosDayStr] = useState<string>(sydneyDateStr());
-  const [filter, setFilter] = useState('all');
-  const [paymentFilter, setPaymentFilter] = useState('all');
-  const [viewMode, setViewMode] = useState<'today' | 'week' | 'month' | 'date' | 'all'>(isStaff ? 'week' : 'today');
+  const [filter, setFilter] = useState(savedOrders.filter);
+  const [paymentFilter, setPaymentFilter] = useState(savedOrders.paymentFilter);
+  const [viewMode, setViewMode] = useState<'today' | 'week' | 'month' | 'date' | 'all'>(isStaff ? 'week' : savedOrders.viewMode);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [selectedOrder, setSelectedOrder] = useState<ApiOrder | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -288,11 +290,24 @@ export default function DirectorOrdersScreen() {
   const [markingPaid, setMarkingPaid] = useState(false);
   const [drillHour, setDrillHour] = useState<number | null>(null);
   const [productFilter, setProductFilter] = useState<string | null>(null);
-  const [wsFilterParam, setWsFilterParam] = useState<string>('all');
-  const [liveFilter, setLiveFilter] = useState<LiveFilterKey>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [wsFilterParam, setWsFilterParam] = useState<string>(savedOrders.wsFilterParam);
+  const [liveFilter, setLiveFilter] = useState<LiveFilterKey>(savedOrders.liveFilter);
+  const [searchQuery, setSearchQuery] = useState(savedOrders.searchQuery);
   const drillModeRef = useRef<string | null>(null);
   const tabParamAppliedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isStaff) return;
+    patchOrdersFilterSnapshot({
+      channelTab,
+      viewMode,
+      filter,
+      paymentFilter,
+      searchQuery,
+      wsFilterParam,
+      liveFilter,
+    });
+  }, [isStaff, channelTab, viewMode, filter, paymentFilter, searchQuery, wsFilterParam, liveFilter]);
 
   const { data: staffProfileData, isLoading: staffProfileLoading } = useQuery({
     queryKey: ['staff-profile'],
@@ -305,6 +320,7 @@ export default function DirectorOrdersScreen() {
   const { data, isLoading, refetch } = useQuery({
     queryKey: isStaff ? ['staff-orders'] : ['director-orders'],
     queryFn: () => (isStaff ? api.staff.allOrders() : api.director.unifiedOrders({ channel: 'all', limit: 350 })),
+    staleTime: 15_000,
     refetchInterval: 20000,
     placeholderData: keepPreviousData,
     enabled: !isStaff || canViewOrders,
@@ -370,6 +386,7 @@ export default function DirectorOrdersScreen() {
   const { data: settingsData } = useQuery({
     queryKey: ['director-settings'],
     queryFn: () => api.director.settings(),
+    staleTime: 60_000,
     retry: 1,
     enabled: !isStaff,
   });

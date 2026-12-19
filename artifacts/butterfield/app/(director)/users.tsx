@@ -19,6 +19,8 @@ import {
 } from 'react-native';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { getPeopleFilterSnapshot, patchPeopleFilterSnapshot } from '@/lib/directorFilterStore';
 import { DirectorTabScreen } from '@/components/DirectorTabScreen';
 import { api } from '@/lib/api';
 import type {
@@ -129,11 +131,14 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
 
   const qc = useQueryClient();
 
+  const savedPeople = getPeopleFilterSnapshot();
+
   const resolveInitialTab = (): PeopleTab => {
     const raw = (params.tab ?? '').toLowerCase();
     if (raw === 'staff' || screenMode === 'staff') return 'Staff';
     if (raw === 'wholesale' || screenMode === 'wholesale') return 'Wholesale';
-    return 'Customers';
+    if (raw === 'customers') return 'Customers';
+    return savedPeople.tab;
   };
 
   const [tab, setTab] = useState<PeopleTab>(resolveInitialTab);
@@ -144,13 +149,30 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     else if (raw === 'customers') setTab('Customers');
   }, [params.tab]);
 
-  // Search & filters per tab
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [customerSegment, setCustomerSegment] = useState('');
-  const [wholesaleSearch, setWholesaleSearch] = useState('');
-  const [wholesaleStatus, setWholesaleStatus] = useState('all');
-  const [staffSearch, setStaffSearch] = useState('');
-  const [staffStatus, setStaffStatus] = useState('active');
+  // Search & filters per tab (preserved across navigation transitions)
+  const [customerSearch, setCustomerSearch] = useState(savedPeople.customerSearch);
+  const [customerSegment, setCustomerSegment] = useState(savedPeople.customerSegment);
+  const [wholesaleSearch, setWholesaleSearch] = useState(savedPeople.wholesaleSearch);
+  const [wholesaleStatus, setWholesaleStatus] = useState(savedPeople.wholesaleStatus);
+  const [staffSearch, setStaffSearch] = useState(savedPeople.staffSearch);
+  const [staffStatus, setStaffStatus] = useState(savedPeople.staffStatus);
+
+  const debouncedCustomerSearch = useDebouncedValue(customerSearch, 250);
+  const debouncedWholesaleSearch = useDebouncedValue(wholesaleSearch, 250);
+  const debouncedStaffSearch = useDebouncedValue(staffSearch, 250);
+
+  useEffect(() => {
+    if (dedicatedSpecialMode) return;
+    patchPeopleFilterSnapshot({
+      tab,
+      customerSearch,
+      customerSegment,
+      wholesaleSearch,
+      wholesaleStatus,
+      staffSearch,
+      staffStatus,
+    });
+  }, [dedicatedSpecialMode, tab, customerSearch, customerSegment, wholesaleSearch, wholesaleStatus, staffSearch, staffStatus]);
 
   // Unified profile modal selections
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -181,13 +203,14 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     isLoading: customersLoading,
     refetch: refetchCustomers,
   } = useQuery({
-    queryKey: ['director-customers', customerSearch, customerSegment],
+    queryKey: ['director-customers', debouncedCustomerSearch, customerSegment],
     queryFn: () =>
       api.director.customers.list({
-        search: customerSearch.trim() || undefined,
+        search: debouncedCustomerSearch.trim() || undefined,
         segment: customerSegment || undefined,
       }),
     enabled: !dedicatedSpecialMode && tab === 'Customers',
+    staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
   const customers: CrmCustomer[] = customersData?.data ?? [];
@@ -198,13 +221,14 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     isLoading: wholesaleLoading,
     refetch: refetchWholesale,
   } = useQuery({
-    queryKey: ['people-wholesale-list', wholesaleSearch, wholesaleStatus],
+    queryKey: ['people-wholesale-list', debouncedWholesaleSearch, wholesaleStatus],
     queryFn: () =>
       api.director.people.wholesaleList({
-        search: wholesaleSearch.trim() || undefined,
+        search: debouncedWholesaleSearch.trim() || undefined,
         status: wholesaleStatus,
       }),
     enabled: !dedicatedSpecialMode && tab === 'Wholesale',
+    staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
   const wholesaleAccounts: PeopleWholesaleRow[] = wholesaleData?.data ?? [];
@@ -215,13 +239,14 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     isLoading: staffLoading,
     refetch: refetchStaff,
   } = useQuery({
-    queryKey: ['people-staff-list', staffSearch, staffStatus],
+    queryKey: ['people-staff-list', debouncedStaffSearch, staffStatus],
     queryFn: () =>
       api.director.people.staffList({
-        search: staffSearch.trim() || undefined,
+        search: debouncedStaffSearch.trim() || undefined,
         status: staffStatus,
       }),
     enabled: !dedicatedSpecialMode && tab === 'Staff',
+    staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
   const staffMembers: PeopleStaffRow[] = staffData?.data ?? [];

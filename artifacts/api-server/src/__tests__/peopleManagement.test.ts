@@ -23,6 +23,7 @@ import {
   sanitizeWholesaleAccountForViewer,
 } from '../lib/peoplePrivacy.js';
 import { buildWholesaleAccountStatement } from '../lib/wholesaleAccountStatement.js';
+import { ensureWorkforceSchemaReady } from '../lib/ensureWorkforceSchemaReady.js';
 
 vi.mock('../middlewares/auth.js', () => ({
   requireRole: (...roles: string[]) => (req: any, res: any, next: any) =>
@@ -258,6 +259,9 @@ describe('Unified People & Account Management API integration', () => {
         createdAt: new Date(now - 2 * 86400_000),
       },
     ]);
+
+    // Ensure workforce schema columns (roster_id, approved_hourly_rate_cents) exist
+    await ensureWorkforceSchemaReady();
 
     // Staff profile + shift + roster + leave
     await db.insert(staffProfilesTable).values({

@@ -71,6 +71,8 @@ router.get('/workforce/reconciliation', requireTimesheets, async (req, res) => {
   const storeId = q.storeId && q.storeId !== 'all' ? q.storeId : null;
   const userId = q.userId && q.userId !== 'all' ? q.userId : null;
   const canViewAllPayRates = isDirectorOrMaster(req.user!.role);
+  const rawLimit = q.limit ? Math.min(Math.max(parseInt(q.limit, 10) || 200, 1), 500) : null;
+  const offset = Math.max(parseInt(q.offset ?? '0', 10) || 0, 0);
 
   const result = await reconcileWorkforcePeriod({
     from,
@@ -81,7 +83,25 @@ router.get('/workforce/reconciliation', requireTimesheets, async (req, res) => {
     viewerUserId: req.user!.id,
   });
 
-  return res.json({ data: result });
+  const total = result.entries.length;
+  const entries = rawLimit !== null
+    ? result.entries.slice(offset, offset + rawLimit)
+    : offset > 0
+      ? result.entries.slice(offset)
+      : result.entries;
+
+  return res.json({
+    data: {
+      ...result,
+      entries,
+      pagination: {
+        total,
+        limit: rawLimit ?? total,
+        offset,
+        hasMore: offset + entries.length < total,
+      },
+    },
+  });
 });
 
 // ── POST /director/workforce/link-shift ──────────────────────────────────────
@@ -185,12 +205,14 @@ router.get('/workforce/audit-logs', requireTimesheets, async (req, res) => {
   }
 
   const maxRows = Math.min(Math.max(parseInt(limit ?? '50', 10) || 50, 1), 200);
+  const offset = Math.max(parseInt(String(req.query.offset ?? '0'), 10) || 0, 0);
   const rows = await db
     .select()
     .from(auditLogsTable)
     .where(and(...conditions))
     .orderBy(desc(auditLogsTable.createdAt))
-    .limit(maxRows);
+    .limit(maxRows)
+    .offset(offset);
 
   const safeRows = canViewPayroll
     ? rows

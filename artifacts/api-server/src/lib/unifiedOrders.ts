@@ -6,7 +6,7 @@ import {
   usersTable,
   posOrderRefundsTable,
 } from '@workspace/db';
-import { desc, inArray, sql } from 'drizzle-orm';
+import { and, desc, gte, inArray, lte, sql } from 'drizzle-orm';
 import { normalizeSplitPayments, type SplitTenderMethod } from './registers.js';
 import { syncWholesaleInvoiceStatuses } from './stripeWholesaleInvoices.js';
 import { formatInvoiceNumber } from './formatInvoiceNumber.js';
@@ -124,6 +124,7 @@ export interface UnifiedOrdersQueryFilters {
   to?: string | null;
   search?: string | null;
   limit?: number;
+  offset?: number;
   includePos?: boolean;
   includeWholesale?: boolean;
 }
@@ -677,12 +678,18 @@ export function computeUnifiedOrdersSummary(orders: UnifiedOrder[]): UnifiedOrde
 
 export async function queryUnifiedOrders(
   filters: UnifiedOrdersQueryFilters = {},
-): Promise<{ data: UnifiedOrder[]; summary: UnifiedOrdersSummary }> {
+): Promise<{
+  data: UnifiedOrder[];
+  summary: UnifiedOrdersSummary;
+  pagination: { total: number; limit: number; offset: number; hasMore: boolean };
+}> {
   const channelFilter = filters.channel ?? 'all';
   const includeApp = channelFilter === 'all' || channelFilter === 'app';
   const includePos = (filters.includePos ?? true) && (channelFilter === 'all' || channelFilter === 'pos');
   const includeWholesale = (filters.includeWholesale ?? true) && (channelFilter === 'all' || channelFilter === 'wholesale');
   const limit = Math.min(Math.max(1, Number(filters.limit ?? 300) || 300), 500);
+  const offset = Math.max(0, Math.floor(Number(filters.offset ?? 0) || 0));
+  const fetchLimit = Math.min(limit + offset, 500);
 
   // Date bounds (Sydney-local YYYY-MM-DD)
   let rangeStart: Date | null = null;
@@ -704,39 +711,75 @@ export async function queryUnifiedOrders(
     }
   }
 
-  const [appRows, posRows, wholesaleRows, allUsers, wsAccounts] = await Promise.all([
+  // Push date range bounds directly into SQL so historical date queries don't miss older orders
+  const appConds = [sql`(source IS NULL OR source != 'pos')`];
+  const posConds = [sql`source = 'pos'`];
+  const wsConds: any[] = [];
+  if (rangeStart) {
+    appConds.push(gte(ordersTable.createdAt, rangeStart));
+    posConds.push(gte(ordersTable.createdAt, rangeStart));
+    wsConds.push(gte(wholesaleOrdersTable.createdAt, rangeStart));
+  }
+  if (rangeEnd) {
+    appConds.push(lte(ordersTable.createdAt, rangeEnd));
+    posConds.push(lte(ordersTable.createdAt, rangeEnd));
+    wsConds.push(lte(wholesaleOrdersTable.createdAt, rangeEnd));
+  }
+
+  const [appRows, posRows, wholesaleRows] = await Promise.all([
     includeApp
       ? db
           .select()
           .from(ordersTable)
-          .where(sql`(source IS NULL OR source != 'pos')`)
+          .where(and(...appConds))
           .orderBy(desc(ordersTable.createdAt))
-          .limit(limit)
+          .limit(fetchLimit)
       : Promise.resolve([]),
     includePos
       ? db
           .select()
           .from(ordersTable)
-          .where(sql`source = 'pos'`)
+          .where(and(...posConds))
           .orderBy(desc(ordersTable.createdAt))
-          .limit(limit)
+          .limit(fetchLimit)
       : Promise.resolve([]),
     includeWholesale
       ? db
           .select()
           .from(wholesaleOrdersTable)
+          .where(wsConds.length > 0 ? and(...wsConds) : undefined)
           .orderBy(desc(wholesaleOrdersTable.createdAt))
-          .limit(Math.min(limit, 200))
+          .limit(Math.min(fetchLimit, 300))
       : Promise.resolve([]),
-    db
-      .select({
-        id: usersTable.id,
-        name: usersTable.name,
-        email: usersTable.email,
-        phone: usersTable.phone,
-      })
-      .from(usersTable),
-    includeWholesale
+  ]);
+
+  // Bounded lookups: only fetch users and wholesale accounts referenced by the returned orders
+  const referencedUserIds = Array.from(
+    new Set([
+      ...appRows.map((o) => o.userId),
+      ...appRows.map((o) => o.processedByUserId),
+      ...posRows.map((o) => o.userId),
+      ...posRows.map((o) => o.staffUserId),
+      ...wholesaleRows.map((wo) => wo.userId),
+    ].filter((id): id is string => Boolean(id))),
+  );
+  const referencedWsUserIds = Array.from(
+    new Set(wholesaleRows.map((wo) => wo.userId).filter((id): id is string => Boolean(id))),
+  );
+
+  const [referencedUsers, wsAccounts, syncedWholesaleMap, posRefundRows] = await Promise.all([
+    referencedUserIds.length > 0
+      ? db
+          .select({
+            id: usersTable.id,
+            name: usersTable.name,
+            email: usersTable.email,
+            phone: usersTable.phone,
+          })
+          .from(usersTable)
+          .where(inArray(usersTable.id, referencedUserIds))
+      : Promise.resolve([]),
+    referencedWsUserIds.length > 0
       ? db
           .select({
             id: wholesaleAccountsTable.id,
@@ -746,10 +789,8 @@ export async function queryUnifiedOrders(
             deliveryAddress: wholesaleAccountsTable.deliveryAddress,
           })
           .from(wholesaleAccountsTable)
+          .where(inArray(wholesaleAccountsTable.userId, referencedWsUserIds))
       : Promise.resolve([]),
-  ]);
-
-  const [syncedWholesaleMap, posRefundRows] = await Promise.all([
     includeWholesale && wholesaleRows.length > 0
       ? syncWholesaleInvoiceStatuses(wholesaleRows.map((o) => o.id)).catch(() => ({} as Record<string, any>))
       : Promise.resolve({} as Record<string, any>),
@@ -762,7 +803,7 @@ export async function queryUnifiedOrders(
       : Promise.resolve([]),
   ]);
 
-  const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
+  const userMap = Object.fromEntries(referencedUsers.map((u) => [u.id, u]));
   const wsMap = Object.fromEntries(wsAccounts.map((w) => [w.userId, w]));
   const refundsByOrderId = new Map<string, typeof posRefundRows>();
   for (const r of posRefundRows) {
@@ -1014,11 +1055,19 @@ export async function queryUnifiedOrders(
 
       return true;
     })
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, limit);
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const total = filtered.length;
+  const paged = filtered.slice(offset, offset + limit);
 
   return {
-    data: filtered,
+    data: paged,
     summary: computeUnifiedOrdersSummary(filtered),
+    pagination: {
+      total,
+      limit,
+      offset,
+      hasMore: offset + paged.length < total,
+    },
   };
 }

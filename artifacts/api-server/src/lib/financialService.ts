@@ -1269,12 +1269,15 @@ export async function getUnifiedFinancialTransactions(params: {
   status?: 'all' | 'active' | 'refunded' | 'voided' | 'cancelled';
   storeId?: string | null;
   limit?: number;
+  offset?: number;
 }) {
   const period = parseSydneyDateRange({ from: params.from, to: params.to });
   const channel: FinanceChannel = params.channel ?? 'all';
   const tenderFilter = params.tender ?? 'all';
   const statusFilter = params.status ?? 'all';
   const limit = Math.min(500, Math.max(1, Math.floor(Number(params.limit ?? 150))));
+  const offset = Math.max(0, Math.floor(Number(params.offset ?? 0) || 0));
+  const fetchLimit = Math.min(limit + offset + 1, 501);
   const storeId = params.storeId && params.storeId !== 'all' ? params.storeId : null;
 
   const fetchRetail = channel !== 'wholesale' && tenderFilter !== 'wholesale';
@@ -1331,7 +1334,7 @@ export async function getUnifiedFinancialTransactions(params: {
   const [retailRows, wsRows] = await Promise.all([
     fetchRetail
       ? tenderFilter === 'all'
-        ? retailQuery.limit(limit)
+        ? retailQuery.limit(fetchLimit)
         : retailQuery
       : Promise.resolve([]),
     fetchWholesale
@@ -1352,7 +1355,7 @@ export async function getUnifiedFinancialTransactions(params: {
           .from(wholesaleOrdersTable)
           .where(and(...wsConds))
           .orderBy(desc(wholesaleOrdersTable.createdAt))
-          .limit(limit)
+          .limit(fetchLimit)
       : Promise.resolve([]),
   ]);
 
@@ -1384,7 +1387,7 @@ export async function getUnifiedFinancialTransactions(params: {
           : 'EFTPOS / Card';
 
     matchedRetail.push({ row: r, isSplit, alloc, tenderLabel });
-    if (matchedRetail.length >= limit) break;
+    if (matchedRetail.length >= fetchLimit) break;
   }
 
   // Bounded lookup for only the users and wholesale accounts referenced in the matched rows
@@ -1473,13 +1476,17 @@ export async function getUnifiedFinancialTransactions(params: {
   }
 
   transactions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const sliced = transactions.slice(0, limit);
+  const sliced = transactions.slice(offset, offset + limit);
+  const hasMore = transactions.length > offset + sliced.length;
 
   const activeTotalCents = sliced.reduce((sum, t) => sum + (t.isActiveRevenue ? t.totalCents : 0), 0);
 
   return {
     period: { from: period.from, to: period.to },
     totalCount: sliced.length,
+    limit,
+    offset,
+    hasMore,
     activeRevenueCents: activeTotalCents,
     transactions: sliced,
   };
