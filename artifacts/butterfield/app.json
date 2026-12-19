@@ -2,7 +2,7 @@
   "expo": {
     "name": "Butterfield",
     "slug": "butterfield",
-    "version": "1.4.6",
+    "version": "1.5.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "butterfield",
@@ -51,7 +51,7 @@
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
-    "runtimeVersion": "1.4.6",
+    "runtimeVersion": "1.5.0",
     "plugins": [
       "expo-updates",
       [
