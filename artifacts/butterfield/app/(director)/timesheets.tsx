@@ -307,7 +307,11 @@ const tb = StyleSheet.create({
 });
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
-function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDate?: Date | null }) {
+function RosterTab({ onAddShift, onEditShift, focusDate }: {
+  onAddShift: () => void;
+  onEditShift: (shift: RosterShift) => void;
+  focusDate?: Date | null;
+}) {
   const qc = useQueryClient();
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
@@ -574,25 +578,29 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
             const isDeletingThis = deleteRosterMutation.isPending && deleteRosterMutation.variables === shift.id;
             return (
               <View key={shift.id} style={rs.shiftCard}>
-                {/* Avatar */}
-                <View style={{ position: 'relative', flexShrink: 0 }}>
-                  <View style={[rs.shiftAvatar, { backgroundColor: color }]}>
-                    <Text style={rs.shiftAvatarText}>{initials(name)}</Text>
+                {/* Avatar + Name + position (tap to edit) */}
+                <Pressable
+                  onPress={() => onEditShift(shift)}
+                  style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                >
+                  <View style={{ position: 'relative', flexShrink: 0 }}>
+                    <View style={[rs.shiftAvatar, { backgroundColor: color }]}>
+                      <Text style={rs.shiftAvatarText}>{initials(name)}</Text>
+                    </View>
+                    {isLive && <View style={rs.shiftLiveDot} />}
                   </View>
-                  {isLive && <View style={rs.shiftLiveDot} />}
-                </View>
-                {/* Name + position */}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT }} numberOfLines={1}>{name}</Text>
-                    {isLive && (
-                      <View style={rs.liveBadge}>
-                        <Text style={rs.liveBadgeText}>LIVE</Text>
-                      </View>
-                    )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT }} numberOfLines={1}>{name}</Text>
+                      {isLive && (
+                        <View style={rs.liveBadge}>
+                          <Text style={rs.liveBadgeText}>LIVE</Text>
+                        </View>
+                      )}
+                    </View>
+                    {position && <Text style={{ fontSize: 12, color: MUTED }}>{capitalize(position)}</Text>}
                   </View>
-                  {position && <Text style={{ fontSize: 12, color: MUTED }}>{capitalize(position)}</Text>}
-                </View>
+                </Pressable>
                 {/* Time + status OR remove confirmation */}
                 {isConfirming ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -614,8 +622,8 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
                     </Pressable>
                   </View>
                 ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    <Pressable onPress={() => onEditShift(shift)} style={{ alignItems: 'flex-end', gap: 4 }}>
                       <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>
                         {formatTime12h(shift.startTime)}–{formatTime12h(shift.endTime)}
                       </Text>
@@ -627,7 +635,15 @@ function RosterTab({ onAddShift, focusDate }: { onAddShift: () => void; focusDat
                           </Text>
                         </View>
                       </View>
-                    </View>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => onEditShift(shift)}
+                      hitSlop={8}
+                      accessibilityLabel={`Edit ${name}'s shift`}
+                      style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Feather name="edit-2" size={14} color={BLUE} />
+                    </Pressable>
                     <Pressable
                       onPress={() => {
                         setRemoveError(null);
@@ -1087,10 +1103,11 @@ const sp = StyleSheet.create({
 });
 
 // ── Add / Edit Timesheet or Roster Shift Modal ────────────────────────────────
-function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManager, visible, onClose, onSaved }: {
+function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffList, isManager, visible, onClose, onSaved }: {
   mode: 'add' | 'edit';
   target?: 'timesheet' | 'roster';
   shift?: DirectorShift | null;
+  rosterShift?: RosterShift | null;
   staffList: Array<{ id: string; name: string; role: string; position?: string | null }>;
   isManager: boolean;
   visible: boolean;
@@ -1117,7 +1134,20 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
 
   React.useEffect(() => {
     if (!visible) return;
-    if (mode === 'edit' && shift) {
+    if (mode === 'edit' && target === 'roster' && rosterShift) {
+      const s = staffList.find(x => x.id === rosterShift.userId);
+      setSelectedStaff(s ?? {
+        id: rosterShift.userId,
+        name: rosterShift.userName ?? 'Unknown',
+        role: rosterShift.role ?? 'crew',
+        position: rosterShift.role ?? undefined,
+      });
+      const [y, m, d] = rosterShift.date.split('-').map(Number);
+      setSelectedDate(new Date(y, m - 1, d, 12, 0, 0));
+      setStartHHMM(rosterShift.startTime);
+      setEndHHMM(rosterShift.endTime);
+      setBreakMins(0);
+    } else if (mode === 'edit' && shift) {
       const s = staffList.find(x => x.id === shift.userId);
       setSelectedStaff(s ?? { id: shift.userId, name: shift.name ?? 'Unknown', role: 'staff', position: shift.position ?? undefined });
       setSelectedDate(new Date(shift.clockIn));
@@ -1137,7 +1167,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
     setShowEndPick(false);
     setConfirmDelete(false);
     setFormError(null);
-  }, [visible, mode, shift]);
+  }, [visible, mode, target, shift, rosterShift]);
 
   // Compute total hours badge
   const totalHoursDisplay = useMemo(() => {
@@ -1183,9 +1213,18 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
     setSaving(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
+      const dateStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
       if (mode === 'add' && target === 'roster') {
-        const dateStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
         await api.director.rosterCreate({
+          userId: selectedStaff!.id,
+          date: dateStr,
+          startTime: startHHMM,
+          endTime: endHHMM,
+          role: selectedStaff!.position ?? selectedStaff!.role ?? 'crew',
+        });
+        await qc.invalidateQueries({ queryKey: ['director-roster'] });
+      } else if (mode === 'edit' && target === 'roster' && rosterShift) {
+        await api.director.rosterUpdate(rosterShift.id, {
           userId: selectedStaff!.id,
           date: dateStr,
           startTime: startHHMM,
@@ -1219,7 +1258,8 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
   };
 
   const handleDelete = async () => {
-    if (!shift) return;
+    const targetId = target === 'roster' ? rosterShift?.id : shift?.id;
+    if (!targetId) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1228,20 +1268,26 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
     setFormError(null);
     setDeleting(true);
     try {
-      await api.director.deleteTimesheet(shift.id);
-      await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
+      if (target === 'roster') {
+        await api.director.rosterDelete(targetId);
+        await qc.invalidateQueries({ queryKey: ['director-roster'] });
+      } else {
+        await api.director.deleteTimesheet(targetId);
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setConfirmDelete(false);
       onSaved();
     } catch (e: unknown) {
-      const msg = getErrorMessage(e, 'Could not delete timesheet.');
+      const msg = getErrorMessage(e, target === 'roster' ? 'Could not remove roster shift.' : 'Could not delete timesheet.');
       setFormError(msg);
       if (Platform.OS !== 'web') Alert.alert('Error', msg);
     } finally { setDeleting(false); }
   };
 
-  const isApproved = mode === 'edit' && !!shift?.approvedAt;
-  const isActive   = mode === 'edit' && !shift?.clockOut;
+  const isRosterEdit = mode === 'edit' && target === 'roster';
+  const isApproved = mode === 'edit' && target !== 'roster' && !!shift?.approvedAt;
+  const isActive   = mode === 'edit' && target !== 'roster' && !shift?.clockOut;
   const staffPosition = selectedStaff
     ? (selectedStaff.position ?? capitalize(selectedStaff.role))
     : null;
@@ -1255,7 +1301,9 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
             <Feather name="x" size={18} color={TEXT} />
           </Pressable>
           <Text style={tm.title}>
-            {mode === 'edit' ? 'Edit Timesheet' : target === 'roster' ? 'Add Roster Shift' : 'Add Timesheet'}
+            {mode === 'edit'
+              ? (target === 'roster' ? 'Edit Roster Shift' : 'Edit Timesheet')
+              : (target === 'roster' ? 'Add Roster Shift' : 'Add Timesheet')}
           </Text>
           <View style={{ width: 32 }} />
         </View>
@@ -1268,7 +1316,19 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
             </View>
           )}
           {/* Status banner (edit mode) */}
-          {mode === 'edit' && (
+          {mode === 'edit' && isRosterEdit && rosterShift && (
+            <View style={[tm.statusBanner, {
+              backgroundColor: rosterShift.isConfirmed ? '#DCFCE7' : '#EBF8FF',
+              borderColor:     rosterShift.isConfirmed ? GREEN     : BLUE,
+            }]}>
+              <Feather name={rosterShift.isConfirmed ? 'check-circle' : 'calendar'}
+                size={15} color={rosterShift.isConfirmed ? GREEN : BLUE} />
+              <Text style={[tm.statusBannerText, { color: rosterShift.isConfirmed ? GREEN : BLUE }]}>
+                {rosterShift.isConfirmed ? 'Confirmed by staff' : 'Rostered'}
+              </Text>
+            </View>
+          )}
+          {mode === 'edit' && !isRosterEdit && (
             <View style={[tm.statusBanner, {
               backgroundColor: isActive ? '#EBF8FF' : isApproved ? '#DCFCE7' : '#FFF7ED',
               borderColor:     isActive ? BLUE     : isApproved ? GREEN     : AMBER,
@@ -1369,8 +1429,8 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
             )}
           </View>
 
-          {/* Approve / Unapprove (edit only, completed shifts) */}
-          {mode === 'edit' && !isActive && (
+          {/* Approve / Unapprove (edit only, completed timesheet shifts) */}
+          {mode === 'edit' && !isRosterEdit && !isActive && (
             <View style={[tm.card, { padding: 16 }]}>
               <Text style={tm.sectionLabel}>APPROVAL</Text>
               <Text style={[tm.approvalHint, { color: MUTED }]}>
@@ -1400,9 +1460,9 @@ function TimesheetModal({ mode, target = 'timesheet', shift, staffList, isManage
           )}
         </ScrollView>
 
-        {/* Footer: Delete (edit + director only) + Save */}
+        {/* Footer: Delete (edit + director or roster) + Save */}
         <View style={[tm.footer, { paddingBottom: insets.bottom + 16, gap: 10 }]}>
-          {mode === 'edit' && !isManager && (
+          {mode === 'edit' && (isRosterEdit || !isManager) && (
             confirmDelete ? (
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Pressable onPress={() => setConfirmDelete(false)} disabled={deleting}
@@ -2223,6 +2283,7 @@ export default function DirectorTimesheetsScreen() {
   const [modalTarget,  setModalTarget]  = useState<'timesheet' | 'roster'>('timesheet');
   const [rosterFocusDate, setRosterFocusDate] = useState<Date | null>(null);
   const [selected,     setSelected]     = useState<DirectorShift | null>(null);
+  const [selectedRosterShift, setSelectedRosterShift] = useState<RosterShift | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [bulkVisible,  setBulkVisible]  = useState(false);
   const [exporting,    setExporting]    = useState(false);
@@ -2382,6 +2443,7 @@ export default function DirectorTimesheetsScreen() {
     setModalMode('add');
     setModalTarget(activeTab === 'roster' ? 'roster' : 'timesheet');
     setSelected(null);
+    setSelectedRosterShift(null);
     setModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -2389,6 +2451,15 @@ export default function DirectorTimesheetsScreen() {
     setModalMode('edit');
     setModalTarget('timesheet');
     setSelected(s);
+    setSelectedRosterShift(null);
+    setModalVisible(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+  const openEditRoster = (rs: RosterShift) => {
+    setModalMode('edit');
+    setModalTarget('roster');
+    setSelected(null);
+    setSelectedRosterShift(rs);
     setModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -2479,7 +2550,7 @@ export default function DirectorTimesheetsScreen() {
 
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
-        <RosterTab onAddShift={openAdd} focusDate={rosterFocusDate} />
+        <RosterTab onAddShift={openAdd} onEditShift={openEditRoster} focusDate={rosterFocusDate} />
       )}
 
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
@@ -2822,13 +2893,15 @@ export default function DirectorTimesheetsScreen() {
         mode={modalMode}
         target={modalTarget}
         shift={selected}
+        rosterShift={selectedRosterShift}
         staffList={staffList}
         isManager={isManager}
         visible={modalVisible}
-        onClose={() => { setModalVisible(false); setSelected(null); }}
+        onClose={() => { setModalVisible(false); setSelected(null); setSelectedRosterShift(null); }}
         onSaved={(savedDate) => {
           setModalVisible(false);
           setSelected(null);
+          setSelectedRosterShift(null);
           if (!savedDate) return;
           if (modalTarget === 'roster') {
             setRosterFocusDate(new Date(savedDate));
