@@ -1,20 +1,22 @@
-import { Dimensions, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import {
   GLASS_BG, GLASS_BORDER, GLASS_SHADOW,
   MUTED, TEXT, GREEN, RED, BORDER, BLUE,
 } from './directorColors';
 
-const SCREEN_W = Dimensions.get('window').width;
-const H_PAD    = 16;
-const INNER_W  = SCREEN_W - H_PAD * 2;
+export const DASHBOARD_H_PAD = 16;
+export const KPI_GAP = 10;
+export const QA_GAP = 8;
 
-const KPI_COLS = 2;
-const KPI_GAP  = 10;
-const KPI_W    = (INNER_W - KPI_GAP * (KPI_COLS - 1)) / KPI_COLS;
-
-const QA_COLS  = 4;
-const QA_GAP   = 8;
-const QA_W     = (INNER_W - QA_GAP * (QA_COLS - 1)) / QA_COLS;
+export function getDashboardTileWidth(
+  containerWidth: number,
+  columns: number,
+  gap: number,
+  hPad = DASHBOARD_H_PAD,
+): number {
+  const innerWidth = Math.max(240, containerWidth - hPad * 2);
+  return Math.floor((innerWidth - gap * (columns - 1)) / columns);
+}
 
 export const styles = StyleSheet.create({
   revCard:       { borderRadius: 20, padding: 20, gap: 16 },
@@ -52,7 +54,7 @@ export const styles = StyleSheet.create({
 });
 
 export const kpi = StyleSheet.create({
-  tile:     { width: KPI_W, backgroundColor: GLASS_BG, borderColor: GLASS_BORDER, borderRadius: 16, borderWidth: 1, padding: 14, gap: 6, ...GLASS_SHADOW },
+  tile:     { backgroundColor: GLASS_BG, borderColor: GLASS_BORDER, borderRadius: 16, borderWidth: 1, padding: 14, gap: 6, ...GLASS_SHADOW },
   iconBox:  { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', position: 'relative', borderWidth: 1.5 },
   alertDot: { position: 'absolute', top: 0, right: 0, width: 8, height: 8, borderRadius: 4, backgroundColor: RED },
   value:    { fontSize: 26, fontWeight: '700' },
@@ -61,7 +63,7 @@ export const kpi = StyleSheet.create({
 });
 
 export const qa = StyleSheet.create({
-  btn:   { width: QA_W, backgroundColor: GLASS_BG, borderColor: GLASS_BORDER, borderRadius: 20, borderWidth: 1, padding: 12, gap: 8, alignItems: 'center', ...GLASS_SHADOW },
+  btn:   { backgroundColor: GLASS_BG, borderColor: GLASS_BORDER, borderRadius: 20, borderWidth: 1, padding: 12, gap: 8, alignItems: 'center', ...GLASS_SHADOW },
   icon:  { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   label: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
 });

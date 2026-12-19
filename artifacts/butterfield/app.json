@@ -85,7 +85,8 @@
           ]
         }
       ],
-      "./plugins/withGoogleSignInFix"
+      "./plugins/withGoogleSignInFix",
+      "./plugins/withIphoneDuoSupport"
     ],
     "experiments": {
       "typedRoutes": true,

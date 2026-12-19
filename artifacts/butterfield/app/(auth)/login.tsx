@@ -9,7 +9,7 @@ import {
   Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useAuth } from '@/context/AuthContext';
 import { BUTTERFIELD_PRIVACY_URL, BUTTERFIELD_TERMS_URL } from '@/constants/legal';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
@@ -57,7 +57,8 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): st
 }
 
 export default function LoginScreen() {
-  const insets = useSafeAreaInsets();
+  const layout = useAdaptiveLayout();
+  const insets = layout.safeInsets;
   const {
     login,
     internalLogin,
@@ -258,10 +259,21 @@ export default function LoginScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
-        <LinearGradient colors={[BLUE, BLUE_DARK]} style={[s.hero, { paddingTop: insets.top + 28 }]}>
+        <LinearGradient
+          colors={[BLUE, BLUE_DARK]}
+          style={[
+            s.hero,
+            {
+              paddingTop: insets.top + (layout.isLandscape && !layout.isExpanded ? 12 : 28),
+              paddingBottom: layout.isLandscape && !layout.isExpanded ? 14 : undefined,
+              paddingLeft: Math.max(16, insets.left),
+              paddingRight: Math.max(16, insets.right),
+            },
+          ]}
+        >
           <Image
             source={require('@/assets/images/logo-white.png')}
-            style={{ width: 240, height: 88, marginBottom: 4 }}
+            style={layout.isLandscape && !layout.isExpanded ? { width: 170, height: 56, marginBottom: 2 } : { width: 240, height: 88, marginBottom: 4 }}
             resizeMode="contain"
           />
           <Text style={[s.tagline, { fontWeight: '400' }]}>Cookies · Coffee · Soft Serve</Text>
@@ -269,10 +281,18 @@ export default function LoginScreen() {
 
         <KeyboardAwareScrollViewCompat
           style={{ flex: 1 }}
-          contentContainerStyle={s.scrollContent}
+          contentContainerStyle={[
+            s.scrollContent,
+            {
+              paddingBottom: Math.max(insets.bottom + 24, 32),
+              paddingLeft: Math.max(0, insets.left),
+              paddingRight: Math.max(0, insets.right),
+              alignItems: layout.isExpanded ? 'center' : undefined,
+            },
+          ]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={s.body}>
+          <View style={[s.body, layout.isExpanded && { width: '100%', maxWidth: Math.min(layout.readableMaxWidth, 520) }]}>
           {!showInternal ? (
             <>
               <Text style={[s.signInAs, { fontWeight: '600' }]}>Sign in as</Text>

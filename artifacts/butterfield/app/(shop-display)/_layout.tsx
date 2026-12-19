@@ -7,6 +7,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Alert, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useAuth } from '@/context/AuthContext';
 import { PortalHeader } from '@/components/PortalHeader';
 import { getHomeRouteForRole } from '@/lib/roleRoutes';
@@ -253,12 +254,12 @@ const NAV_ITEMS = [
 
 export default function ShopDisplayLayout() {
   const { user, logout } = useAuth();
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  // On iOS, only use the sidebar/wide layout on iPad — never on iPhone (even wide-screen
-  // iPhones in landscape return insets.top=0 which breaks safe-area handling).
-  // On other platforms (web preview, Android) fall back to width-based detection.
-  const isWide = Platform.OS === 'ios' ? Platform.isPad : width >= 768;
+  const layout = useAdaptiveLayout();
+  const insets = layout.safeInsets;
+  // Use size-class and container geometry rather than device idiom so iPhone Duo
+  // unfolded inner displays and iPads get the sidebar layout, while standard iPhones
+  // (including landscape where verticalSizeClass is compact) stay on the compact tab layout.
+  const isWide = layout.useSidebarLayout;
   const pathname = usePathname();
   useShopDisplayAwakeMode(user?.role === 'shop_display');
 
@@ -776,7 +777,7 @@ export default function ShopDisplayLayout() {
 
       {/* ── Sidebar — wide screens only ───────────────────────────── */}
       {isWide && (
-        <Animated.View style={[styles.sidebar, { width: sidebarWidthAnim, paddingTop: Math.max(insets.top + 12, 40) }]}>
+        <Animated.View style={[styles.sidebar, { width: sidebarWidthAnim, paddingTop: Math.max(insets.top + 12, 40), paddingLeft: Math.max(insets.left, 0), paddingBottom: Math.max(insets.bottom, 0) }]}>
           {/* Brand — full logo when expanded, nothing when collapsed */}
           {!sidebarCollapsed && (
             <View style={styles.sidebarBrand}>
@@ -869,7 +870,7 @@ export default function ShopDisplayLayout() {
       )}
 
       {/* ── Content — always the same node at the same tree position ─ */}
-      <View style={{ flex: 1, paddingTop: isWide ? insets.top : 0 }}>
+      <View style={{ flex: 1, paddingTop: isWide ? insets.top : 0, paddingRight: isWide ? insets.right : 0 }}>
         {!isWide && (
           <PortalHeader
             badge="SHOP DISPLAY"

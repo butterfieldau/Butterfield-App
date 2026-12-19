@@ -12,6 +12,7 @@ import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { useQuery } from '@tanstack/react-query';
 import { getPalette } from '@/constants/categoryColors';
@@ -162,15 +163,19 @@ function WholesaleProductTile({ product, cartEntry, qty, onQtyChange, pricingCtx
 }
 
 export default function WholesaleCatalog() {
-  const insets = useSafeAreaInsets();
+  const layout = useAdaptiveLayout();
+  const insets = layout.safeInsets;
   const [search, setSearch]       = useState('');
   const [category, setCategory]   = useState('All');
   const [cart, setCart]           = useState<CartEntry[]>([]);
   const [gridWidth, setGridWidth] = useState(0);
   const [qtys, setQtys]           = useState<Record<string, string>>({});
 
-  const tileWidth = gridWidth > 0
-    ? Math.floor((gridWidth - TILE_PAD * 2 - TILE_GAP * (NUM_COLS - 1)) / NUM_COLS)
+  const effectivePad = Math.max(TILE_PAD, insets.left, insets.right);
+  const numCols = layout.getGridColumns(170, 4, TILE_GAP, effectivePad);
+  const resolvedGridWidth = gridWidth > 0 ? gridWidth : layout.width;
+  const tileWidth = resolvedGridWidth > 0
+    ? Math.floor((resolvedGridWidth - effectivePad * 2 - TILE_GAP * (numCols - 1)) / numCols)
     : 0;
 
   const { data: accountData } = useQuery({
@@ -340,7 +345,7 @@ export default function WholesaleCatalog() {
       <WholesaleConfidentialWatermark businessName={account?.companyName} email={account?.email ?? undefined} />
 
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <View style={styles.catalogHeader}>
+      <View style={[styles.catalogHeader, { paddingLeft: effectivePad, paddingRight: effectivePad }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ fontSize: 28, fontWeight: '700', color: TEXT }}>Catalog</Text>
           {totalCartQty > 0 && (
@@ -396,13 +401,14 @@ export default function WholesaleCatalog() {
         <ActivityIndicator color={BLUE} style={{ marginTop: 60 }} />
       ) : (
         <FlatList
+          key={`ws-catalog-${numCols}`}
           data={filtered}
           keyExtractor={(p) => p.id}
-          numColumns={NUM_COLS}
+          numColumns={numCols}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
           onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
-          contentContainerStyle={{ padding: TILE_PAD, gap: TILE_GAP, paddingBottom: listBottomPad }}
-          columnWrapperStyle={{ gap: TILE_GAP }}
+          contentContainerStyle={{ paddingHorizontal: effectivePad, paddingTop: TILE_PAD, gap: TILE_GAP, paddingBottom: listBottomPad }}
+          columnWrapperStyle={numCols > 1 ? { gap: TILE_GAP } : undefined}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <View style={{ alignItems: 'center', marginTop: 60, gap: 8, paddingHorizontal: 32 }}>

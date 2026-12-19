@@ -5,7 +5,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  Dimensions,
   FlatList,
   Pressable,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import type { HomeBannerSlide } from '@/lib/api';
 
 const CHERRY = '#D20001';
@@ -112,7 +112,10 @@ interface BannerPicksCarouselProps {
 export default function BannerPicksCarousel({ slides, hPad = 16 }: BannerPicksCarouselProps) {
   const flatRef = useRef<FlatList>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const cardWidth = Dimensions.get('window').width - hPad * 2;
+  const layout = useAdaptiveLayout();
+  const effectivePad = Math.max(hPad, layout.safeInsets.left, layout.safeInsets.right);
+  const usableWidth = Math.max(240, layout.width - effectivePad * 2);
+  const cardWidth = layout.isExpanded ? Math.min(usableWidth, 540) : usableWidth;
 
   const scrollTo = useCallback((index: number) => {
     flatRef.current?.scrollToIndex({ index, animated: true });
@@ -131,7 +134,7 @@ export default function BannerPicksCarousel({ slides, hPad = 16 }: BannerPicksCa
         snapToInterval={cardWidth + 12}
         decelerationRate="fast"
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingHorizontal: hPad, gap: 12 }}
+        contentContainerStyle={{ paddingHorizontal: effectivePad, gap: 12 }}
         onMomentumScrollEnd={(e) => {
           const index = Math.round(e.nativeEvent.contentOffset.x / (cardWidth + 12));
           setActiveIndex(Math.max(0, Math.min(index, slides.length - 1)));

@@ -3,9 +3,9 @@ import * as Haptics from 'expo-haptics';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Pressable, StyleSheet, Text, View,
+  ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { api } from '@/lib/api';
 
 const DARK  = '#0D0604';
@@ -37,13 +37,26 @@ export function StampScanScreen({ externalScanData = null, onExternalScanHandled
   externalScanData?: string | null;
   onExternalScanHandled?: () => void;
 } = {}) {
-  const insets = useSafeAreaInsets();
+  const layout = useAdaptiveLayout();
+  const insets = layout.safeInsets;
   const [permission, requestPermission] = useCameraPermissions();
+  const [facing, setFacing]       = useState<'back' | 'front'>('back');
   const [scanning, setScanning]   = useState(false);
   const [redeeming, setRedeeming] = useState(false);
   const [result, setResult]       = useState<ScanResult | null>(null);
   const [error, setError]         = useState<string | null>(null);
   const lastScanAt = useRef<number>(0);
+
+  const toggleFacing = useCallback(() => {
+    Haptics.selectionAsync();
+    setFacing((prev) => (prev === 'back' ? 'front' : 'back'));
+  }, []);
+
+  const usableMinEdge = Math.min(
+    layout.width - insets.left - insets.right - 48,
+    layout.height - insets.top - insets.bottom - 180,
+  );
+  const frameSize = Math.max(168, Math.min(FRAME, Math.floor(usableMinEdge)));
 
   const handleBarcode = useCallback(async ({ data }: { data: string }) => {
     const now = Date.now();
@@ -221,9 +234,20 @@ export function StampScanScreen({ externalScanData = null, onExternalScanHandled
     const busy          = scanning || redeeming;
 
     return (
-      <View style={[s.root, { paddingTop: insets.top + 20 }]}>
+      <ScrollView
+        style={s.root}
+        contentContainerStyle={{
+          paddingTop: insets.top + 20,
+          paddingBottom: Math.max(insets.bottom + 24, 32),
+          paddingLeft: Math.max(16, insets.left),
+          paddingRight: Math.max(16, insets.right),
+          alignItems: 'center',
+        }}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={[
           s.resultCard,
+          { width: '100%', maxWidth: Math.min(layout.readableMaxWidth, 560), marginHorizontal: 0 },
           result.earnedFree    && { borderColor: AMBER, borderWidth: 2 },
           result.justRedeemed  && { borderColor: GREEN, borderWidth: 2 },
         ]}>
@@ -376,7 +400,7 @@ export function StampScanScreen({ externalScanData = null, onExternalScanHandled
             </View>
           )}
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -384,20 +408,26 @@ export function StampScanScreen({ externalScanData = null, onExternalScanHandled
     <View style={s.root}>
       <CameraView
         style={StyleSheet.absoluteFill}
-        facing="back"
+        facing={facing}
         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
         onBarcodeScanned={scanning ? undefined : handleBarcode}
       />
 
-      <View style={[s.overlay, { height: insets.top + 80 }]} />
+      <View style={[s.overlay, { height: insets.top + 72 }]} />
 
-      <View style={[s.titleRow, { top: insets.top + 16 }]}>
-        <Feather name="maximize" size={20} color={WHITE} />
-        <Text style={s.titleTx}>Scan Customer QR</Text>
+      <View style={[s.titleRow, { top: insets.top + 14, paddingLeft: Math.max(16, insets.left), paddingRight: Math.max(16, insets.right) }]}>
+        <View style={{ width: 38 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Feather name="maximize" size={20} color={WHITE} />
+          <Text style={s.titleTx}>Scan Customer QR</Text>
+        </View>
+        <Pressable onPress={toggleFacing} style={s.flipBtn} hitSlop={10} accessibilityLabel="Switch camera">
+          <Feather name="refresh-cw" size={18} color={WHITE} />
+        </Pressable>
       </View>
 
-      <View style={s.frameWrap}>
-        <View style={s.frame}>
+      <View style={[s.frameWrap, { height: frameSize + 32 }]}>
+        <View style={[s.frame, { width: frameSize, height: frameSize }]}>
           <View style={[s.corner, s.cornerTL]} />
           <View style={[s.corner, s.cornerTR]} />
           <View style={[s.corner, s.cornerBL]} />
@@ -411,7 +441,7 @@ export function StampScanScreen({ externalScanData = null, onExternalScanHandled
         </View>
       </View>
 
-      <View style={[s.overlay, { flex: 1 }]}>
+      <View style={[s.overlay, { flex: 1, paddingBottom: Math.max(insets.bottom + 12, 20), paddingHorizontal: Math.max(16, insets.left, insets.right) }]}>
         {error ? (
           <View style={s.errorBox}>
             <Feather name="alert-circle" size={18} color="#FCA5A5" />
@@ -441,10 +471,11 @@ const s = StyleSheet.create({
   permBtnTx:  { color: WHITE, fontWeight: '700', fontSize: 15 },
 
   overlay:   { backgroundColor: 'rgba(0,0,0,0.62)', alignItems: 'center', justifyContent: 'center' },
-  titleRow:  { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, zIndex: 10 },
+  titleRow:  { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, zIndex: 10 },
   titleTx:   { color: WHITE, fontSize: 17, fontWeight: '700' },
+  flipBtn:   { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
 
-  frameWrap: { alignItems: 'center', justifyContent: 'center', width: '100%', aspectRatio: 1 },
+  frameWrap: { alignItems: 'center', justifyContent: 'center', width: '100%' },
   frame:     { width: FRAME, height: FRAME, alignItems: 'center', justifyContent: 'center' },
 
   corner:    { position: 'absolute', width: CORNER, height: CORNER, borderColor: WHITE },

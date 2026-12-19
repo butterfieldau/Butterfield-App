@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Dimensions, FlatList, KeyboardAvoidingView,
+  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView,
   Linking, Modal, Platform, Pressable,
   RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
@@ -27,7 +27,6 @@ const GREEN  = '#22C55E';
 const AMBER  = '#F59E0B';
 const RED    = '#EF4444';
 const PURPLE = '#8B5CF6';
-const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const TIER_CFG: Record<string, { label: string; color: string; bg: string }> = {
   blue:     { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },

@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions, FlatList, Pressable, ScrollView,
+  FlatList, Pressable, ScrollView,
   StyleSheet, Text, View, ViewToken,
 } from 'react-native';
 import Reanimated, {
@@ -17,8 +17,8 @@ import Reanimated, {
   runOnJS,
   Easing as RAnimEasing,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { LoginRequiredModal } from '@/components/LoginRequiredModal';
@@ -30,10 +30,6 @@ import { getPreselectedOptions, setPreselectedOptions } from '@/lib/preselectedO
 import { getSuggestedProducts, getProductCategory, getProductPriceCents } from '@/lib/productPairings';
 import { api, getProductShareUrl, type ApiOrderItemOption, type ApiProduct, type DirectorOption, type DirectorOptionGroup } from '@/lib/api';
 import type { SelectedCartOption } from '@/types';
-
-const { width: W, height: H } = Dimensions.get('window');
-const HERO_H = Math.round(H * 0.46);
-const PHOTO_SIZE = Math.round(W * 0.62);
 
 const BLUE   = '#1493FF';
 const RED    = '#D20001';
@@ -121,7 +117,17 @@ function StatusPill({ label, color, textColor }: { label: string; color: string;
 }
 
 export default function ProductDetailScreen() {
-  const insets = useSafeAreaInsets();
+  const layout = useAdaptiveLayout();
+  const insets = layout.safeInsets;
+  const isSplit = layout.isExpanded;
+  const hasVerticalFold = layout.fold.isActive && layout.fold.axis === 'vertical' && layout.fold.leadingSpan >= 280 && layout.fold.trailingSpan >= 280;
+  const heroWidth = isSplit
+    ? (hasVerticalFold ? layout.fold.leadingSpan + insets.left : Math.round(layout.width * 0.46))
+    : layout.width;
+  const heroHeight = isSplit
+    ? layout.height
+    : Math.max(220, Math.min(Math.round(layout.height * (layout.isLandscape ? 0.36 : 0.46)), 440));
+  const foldGap = isSplit && hasVerticalFold && layout.fold.rect ? layout.fold.rect.width : 0;
   const { addItemToCart } = useCart();
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -389,17 +395,17 @@ export default function ProductDetailScreen() {
 
     // Cart tab is the 4th of 5 tabs (index/menu/loyalty/cart/profile) — right of centre.
     // Fly down and to the right toward the cart tab icon, shrink, fade out.
-    flyTranslateX.value = withTiming(W * 0.18, { duration: 520, easing: RAnimEasing.out(RAnimEasing.quad) });
+    flyTranslateX.value = withTiming(layout.width * 0.18, { duration: 520, easing: RAnimEasing.out(RAnimEasing.quad) });
     flyScale.value = withTiming(0.18, { duration: 500, easing: RAnimEasing.in(RAnimEasing.quad) });
     flyOpacity.value = withDelay(280, withTiming(0, { duration: 260 }));
     // Callback drives navigation after arc completes
-    flyTranslateY.value = withTiming(H * 0.32, { duration: 520, easing: RAnimEasing.in(RAnimEasing.quad) }, () => {
+    flyTranslateY.value = withTiming(layout.height * 0.32, { duration: 520, easing: RAnimEasing.in(RAnimEasing.quad) }, () => {
       runOnJS(navBack)();
     });
   };
 
   return (
-    <View style={s.root}>
+    <View style={[s.root, isSplit && s.rootSplit]}>
       <LoginRequiredModal
         visible={showLoginRequired}
         redirectTo={productId ? `/product?id=${productId}` : '/(customer)'}
@@ -407,7 +413,7 @@ export default function ProductDetailScreen() {
       />
 
       {/* ── HERO: swipeable gallery ──────────────────────────────────────── */}
-      <View style={[s.hero, { height: HERO_H }]}>
+      <View style={[s.hero, { width: heroWidth, height: heroHeight }]}>
 
         {/* Horizontal pager — FlatList avoids gesture conflicts with the vertical sheet below */}
         {galleryUrls.length > 0 ? (
@@ -418,21 +424,21 @@ export default function ProductDetailScreen() {
             renderItem={({ item }) => (
               <Image
                 source={{ uri: item }}
-                style={{ width: W, height: HERO_H }}
+                style={{ width: heroWidth, height: heroHeight }}
                 contentFit="cover"
                 transition={200}
               />
             )}
             horizontal
-            snapToInterval={W}
+            snapToInterval={heroWidth}
             snapToAlignment="start"
             decelerationRate="fast"
             showsHorizontalScrollIndicator={false}
             bounces={false}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
-            getItemLayout={(_, index) => ({ length: W, offset: W * index, index })}
-            style={{ width: W, height: HERO_H }}
+            getItemLayout={(_, index) => ({ length: heroWidth, offset: heroWidth * index, index })}
+            style={{ width: heroWidth, height: heroHeight }}
             scrollEnabled={galleryUrls.length > 1}
           />
         ) : (
@@ -458,7 +464,7 @@ export default function ProductDetailScreen() {
         {/* Back button */}
         <Pressable
           onPress={() => router.back()}
-          style={[s.navBtn, { top: insets.top + 10, left: 16 }]}
+          style={[s.navBtn, { top: insets.top + 10, left: Math.max(16, insets.left + 8) }]}
           hitSlop={12}
         >
           <Feather name="arrow-left" size={20} color={TEXT} />
@@ -476,7 +482,7 @@ export default function ProductDetailScreen() {
                 title: product.name,
               }).catch(() => {});
             }}
-            style={[s.navBtn, { top: insets.top + 10, right: 16 }]}
+            style={[s.navBtn, { top: insets.top + 10, right: isSplit ? 16 : Math.max(16, insets.right + 8) }]}
             hitSlop={12}
           >
             <Feather name="share-2" size={18} color={TEXT} />
@@ -485,7 +491,7 @@ export default function ProductDetailScreen() {
 
         {/* Status pills */}
         {(isNew || isLimited || isComingSoon || isSoldOut) && (
-          <View style={s.pillRow}>
+          <View style={[s.pillRow, { top: insets.top + 56, right: isSplit ? 16 : Math.max(16, insets.right + 8) }]}>
             {isNew       && <StatusPill label="NEW"          color="#1C1C1E" />}
             {isLimited   && <StatusPill label="LIMITED"      color={RED} />}
             {isComingSoon&& <StatusPill label="COMING SOON"  color={AMBER} textColor={TEXT} />}
@@ -494,9 +500,11 @@ export default function ProductDetailScreen() {
         )}
       </View>
 
+      {foldGap > 0 && <View style={{ width: foldGap }} />}
+
       {/* ── WHITE SHEET ───────────────────────────────────────────────── */}
-      <View style={s.sheet}>
-        <View style={s.sheetInner}>
+      <View style={[s.sheet, isSplit && [s.sheetSplit, { paddingTop: insets.top, paddingRight: insets.right }]]}>
+        <View style={[s.sheetInner, !isSplit && { paddingHorizontal: Math.max(22, insets.left + 12, insets.right + 12) }]}>
           <ScrollView
             showsVerticalScrollIndicator={false}
             style={s.scroll}
@@ -734,7 +742,7 @@ export default function ProductDetailScreen() {
       {flyActive && (
         <Reanimated.View
           pointerEvents="none"
-          style={[s.flyOverlay, flyStyle]}
+          style={[s.flyOverlay, { top: Math.round(layout.height * 0.28) }, flyStyle]}
         >
           {flyImageUrl ? (
             <Image source={{ uri: flyImageUrl }} style={s.flyThumb} contentFit="cover" />
@@ -752,9 +760,10 @@ export default function ProductDetailScreen() {
 
 const s = StyleSheet.create({
   root:         { flex: 1, backgroundColor: '#EFF6FF' },
+  rootSplit:    { flexDirection: 'row', backgroundColor: '#fff' },
 
   // Hero
-  hero:         { position: 'relative', width: W, overflow: 'hidden' },
+  hero:         { position: 'relative', overflow: 'hidden' },
   navBtn:       { position: 'absolute', zIndex: 10, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 20, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
   photo:        { ...StyleSheet.absoluteFillObject },
   photoFallback:{ ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
@@ -768,6 +777,7 @@ const s = StyleSheet.create({
 
   // Sheet
   sheet:        { flex: 1, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -20, overflow: 'hidden' },
+  sheetSplit:   { borderTopLeftRadius: 0, borderTopRightRadius: 0, marginTop: 0, borderLeftWidth: 1, borderLeftColor: BORDER },
   sheetInner:   { flex: 1, paddingHorizontal: 22, paddingTop: 22 },
 
   // Text
@@ -821,7 +831,6 @@ const s = StyleSheet.create({
   flyOverlay:   {
     position:       'absolute',
     alignSelf:      'center',
-    top:            H * 0.28,
     zIndex:         999,
     borderRadius:   14,
     overflow:       'hidden',

@@ -2,6 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useAuth } from '@/context/AuthContext';
 
 const NAVY = '#1A2B4A';
@@ -32,7 +33,8 @@ type Props = {
 };
 
 export function PortalHeader({ badge, badgeColor = '#EF4444', backgroundColor = NAVY, onLogout, onLock, onSync, syncing, syncLabel }: Props) {
-  const insets = useSafeAreaInsets();
+  const layout = useAdaptiveLayout();
+  const insets = layout.safeInsets;
   const { user } = useAuth();
   const clock = useLiveClock();
   const todayStr = new Date().toLocaleDateString('en-AU', {
@@ -50,11 +52,11 @@ export function PortalHeader({ badge, badgeColor = '#EF4444', backgroundColor = 
   return (
     <View style={{ backgroundColor }}>
       <View style={{ height: insets.top, backgroundColor }} />
-      <View style={styles.strip}>
+      <View style={[styles.strip, { paddingLeft: Math.max(16, insets.left + 8), paddingRight: Math.max(16, insets.right + 8) }]}>
         <View style={styles.logoRow}>
           <Image
             source={require('@/assets/images/logo-white.png')}
-            style={{ width: 120, height: 38 }}
+            style={layout.isCompactOuter ? { width: 96, height: 30 } : { width: 120, height: 38 }}
             resizeMode="contain"
           />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

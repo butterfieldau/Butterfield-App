@@ -13,7 +13,8 @@
         "EXPO_PUBLIC_DOMAIN": "app.butterfieldcookies.com.au"
       },
       "ios": {
-        "simulator": false
+        "simulator": false,
+        "image": "latest"
       }
     },
     "preview": {
@@ -23,7 +24,8 @@
         "EXPO_PUBLIC_DOMAIN": "app.butterfieldcookies.com.au"
       },
       "ios": {
-        "simulator": false
+        "simulator": false,
+        "image": "latest"
       }
     },
     "production": {

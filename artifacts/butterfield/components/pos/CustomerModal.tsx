@@ -8,6 +8,7 @@ import type { PosCustomerResult } from '@/lib/api';
 import { useOffline } from '@/context/OfflineContext';
 import { searchCustomerCache, upsertCustomerCache } from '@/lib/posCache';
 import type { CachedPosCustomer } from '@/lib/posCache';
+import { DUO_SUPPORTED_ORIENTATIONS } from '@/lib/adaptiveLayout';
 import styles from './posStyles';
 import { BLUE, DARK, MUTED, MID, STAMP_GOAL, WHITE } from './types';
 import type { AttachedCustomer, AttachedCustomerClaimedReward } from './types';
@@ -31,6 +32,7 @@ export default function CustomerModal({
   const [searching, setSearching] = useState(false);
   const [loadingCustomerId, setLoadingCustomerId] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
+  const [cameraFacing, setCameraFacing] = useState<'back' | 'front'>('back');
   const lastScanAt = useRef<number>(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -96,7 +98,7 @@ export default function CustomerModal({
   }, [onSelect]);
 
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} supportedOrientations={DUO_SUPPORTED_ORIENTATIONS}>
       <View style={styles.customiseRoot}>
         <View style={styles.sheetHeader}>
           <Pressable onPress={onClose} hitSlop={12}>
@@ -296,12 +298,38 @@ export default function CustomerModal({
         {mode === 'scan' && (
           <View style={{ flex: 1 }}>
             {permission?.granted ? (
-              <CameraView
-                style={{ flex: 1, margin: 12, borderRadius: 12, overflow: 'hidden' }}
-                facing="back"
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                onBarcodeScanned={handleQrScan}
-              />
+              <View style={{ flex: 1, margin: 12, borderRadius: 12, overflow: 'hidden', position: 'relative' }}>
+                <CameraView
+                  style={{ flex: 1 }}
+                  facing={cameraFacing}
+                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                  onBarcodeScanned={handleQrScan}
+                />
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setCameraFacing((prev) => (prev === 'back' ? 'front' : 'back'));
+                  }}
+                  style={{
+                    position: 'absolute',
+                    top: 12,
+                    right: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    backgroundColor: 'rgba(15,23,42,0.72)',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                  }}
+                  hitSlop={8}
+                >
+                  <Feather name="refresh-cw" size={14} color={WHITE} />
+                  <Text style={{ color: WHITE, fontSize: 12, fontWeight: '600' }}>
+                    {cameraFacing === 'back' ? 'Front camera' : 'Back camera'}
+                  </Text>
+                </Pressable>
+              </View>
             ) : (
               <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 }}>
                 <Feather name="camera-off" size={48} color={MUTED} />

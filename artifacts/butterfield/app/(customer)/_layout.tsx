@@ -10,6 +10,7 @@ import { useCart } from '@/context/CartContext';
 import { useColors } from '@/hooks/useColors';
 import { LoginRequiredModal } from '@/components/LoginRequiredModal';
 import { getHomeRouteForRole } from '@/lib/roleRoutes';
+import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { AnimatedTabItem, GlassCircle, GlassPill } from '@/components/FloatingTabBar';
 import { navScale, snapNavScaleFull } from '@/hooks/useNavScroll';
 
@@ -26,11 +27,15 @@ const CUSTOMER_TABS = {
 const VISIBLE_ROUTES = ['index', 'menu', 'loyalty', 'profile'] as const;
 
 function FloatingCustomerTabBar({ state, navigation }: any) {
-  const insets         = useSafeAreaInsets();
+  const layout         = useAdaptiveLayout();
+  const insets         = layout.safeInsets;
   const router         = useRouter();
   const { user }       = useAuth();
   const { totalItems } = useCart();
   const [loginTarget, setLoginTarget] = useState<string | null>(null);
+  const circleSize     = layout.isCompactOuter ? 54 : CIRCLE_SZ;
+  const padLeft        = Math.max(layout.isCompactOuter ? 12 : 24, insets.left + 12);
+  const padRight       = Math.max(layout.isCompactOuter ? 12 : 24, insets.right + 12);
 
   const visibleRoutes = state.routes.filter((r: any) =>
     (VISIBLE_ROUTES as readonly string[]).includes(r.name),
@@ -63,9 +68,16 @@ function FloatingCustomerTabBar({ state, navigation }: any) {
     <>
       <View
         pointerEvents="box-none"
-        style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}
+        style={[
+          styles.wrap,
+          {
+            paddingBottom: Math.max(insets.bottom, 12),
+            paddingLeft: padLeft,
+            paddingRight: padRight,
+          },
+        ]}
       >
-        <Reanimated.View style={[styles.barRow, barAnimStyle]}>
+        <Reanimated.View style={[styles.barRow, layout.isCompactOuter && { gap: 8 }, barAnimStyle]}>
           <GlassPill>
             {visibleRoutes.map((route: any) => {
               const routeIndex = state.routes.findIndex((r: any) => r.key === route.key);
@@ -79,16 +91,17 @@ function FloatingCustomerTabBar({ state, navigation }: any) {
                   onPress={makeOnPress(route, focused)}
                   cfg={cfg}
                   activeColor={BLUE}
+                  compact={layout.isCompactOuter}
                 />
               );
             })}
           </GlassPill>
 
           <Pressable onPress={goToCart} hitSlop={8} style={styles.cartWrap}>
-            <GlassCircle size={CIRCLE_SZ}>
+            <GlassCircle size={circleSize}>
               <Feather
                 name="shopping-bag"
-                size={22}
+                size={layout.isCompactOuter ? 20 : 22}
                 color={totalItems > 0 ? BLUE : '#333'}
               />
             </GlassCircle>
