@@ -625,11 +625,12 @@ export function buildPosReceiptEmail(opts: {
   discountCents: number;
   totalCents: number;
   paymentMethod: string;
+  splitPayments?: Array<{ method: string; amountCents: number }> | null;
   loyaltyPointsEarned?: number | null;
   date: string;
 }): string {
   const fmt = (cents: number) => `$${(cents / 100).toFixed(2)}`;
-  const { orderNumber, customerName, items, subtotalCents, surchargeCents, discountCents, totalCents, paymentMethod, loyaltyPointsEarned, date } = opts;
+  const { orderNumber, customerName, items, subtotalCents, surchargeCents, discountCents, totalCents, paymentMethod, splitPayments, loyaltyPointsEarned, date } = opts;
 
   const itemRows = items.map(item => `
     <tr>
@@ -641,7 +642,24 @@ export function buildPosReceiptEmail(opts: {
       </td>
     </tr>`).join('');
 
-  const payLabel = paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'eftpos' ? 'EFTPOS' : 'Split';
+  const fmtPayMethod = (m: string) => {
+    const normalized = String(m ?? '').toLowerCase();
+    if (normalized === 'cash') return 'Cash';
+    if (normalized === 'eftpos' || normalized === 'card') return 'EFTPOS';
+    if (normalized === 'other') return 'Other';
+    if (normalized === 'split') return 'Split Payment';
+    return normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : 'In-Store';
+  };
+  const validSplits = Array.isArray(splitPayments) ? splitPayments.filter(sp => sp && Number(sp.amountCents) > 0) : [];
+  const isSplit = paymentMethod === 'split' || validSplits.length > 1;
+  const payLabel = fmtPayMethod(isSplit ? 'split' : paymentMethod);
+  const splitRows = validSplits.length > 0
+    ? validSplits.map(sp => `
+              <tr>
+                <td style="font-size:11px;color:#9CA3AF;padding-top:2px;padding-left:10px;">${fmtPayMethod(sp.method)}</td>
+                <td style="font-size:11px;color:#9CA3AF;text-align:right;padding-top:2px;">${fmt(Number(sp.amountCents))}</td>
+              </tr>`).join('')
+    : '';
 
   return `<!DOCTYPE html>
 <html>
@@ -709,6 +727,7 @@ export function buildPosReceiptEmail(opts: {
                 <td style="font-size:12px;color:#9CA3AF;padding-top:4px;">Payment</td>
                 <td style="font-size:12px;color:#9CA3AF;text-align:right;padding-top:4px;">${payLabel}</td>
               </tr>
+              ${splitRows}
             </table>
           </td>
         </tr>

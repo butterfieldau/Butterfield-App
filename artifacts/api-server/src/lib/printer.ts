@@ -51,6 +51,16 @@ function formatAUD(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+function formatPaymentMethodLabel(method?: string | null): string {
+  const m = String(method ?? '').toLowerCase();
+  if (m === 'cash') return 'Cash';
+  if (m === 'eftpos' || m === 'card') return 'EFTPOS';
+  if (m === 'other') return 'Other';
+  if (m === 'split') return 'Split Payment';
+  if (!m) return 'In-Store';
+  return m.charAt(0).toUpperCase() + m.slice(1);
+}
+
 // ── Receipt builder ───────────────────────────────────────────────────────────
 export interface PrintItem {
   name:          string;
@@ -76,6 +86,7 @@ export interface PrintJob {
   printerBrand?:       'epson' | 'star';
   jobType?:            'receipt' | 'tax_invoice';
   paymentMethod?:      string;
+  splitPayments?:      Array<{ method: string; amountCents: number }> | null;
   customerEmail?:      string;
   autoDrawer?:         boolean;
   drawerPin?:          0 | 1;
@@ -218,6 +229,18 @@ export function buildReceiptBytes(job: PrintJob): Buffer {
     CMD_BOLD_OFF,
   );
 
+  if (job.paymentMethod || (job.splitPayments && job.splitPayments.length > 0)) {
+    const isSplit = job.paymentMethod === 'split' || (Array.isArray(job.splitPayments) && job.splitPayments.length > 1);
+    parts.push(twoCol('Payment', formatPaymentMethodLabel(isSplit ? 'split' : job.paymentMethod)));
+    if (Array.isArray(job.splitPayments) && job.splitPayments.length > 0) {
+      for (const sp of job.splitPayments) {
+        if (sp && Number(sp.amountCents) > 0) {
+          parts.push(twoCol(`  ${formatPaymentMethodLabel(sp.method)}`, formatAUD(Number(sp.amountCents))));
+        }
+      }
+    }
+  }
+
   if (job.loyaltyPointsEarned && job.loyaltyPointsEarned > 0) {
     parts.push(
       lf(1),
@@ -278,9 +301,8 @@ export function buildTaxInvoiceBytes(job: PrintJob): Buffer {
   const subtotalCents  = afterDiscountCents + discountCents;
   const gstCents       = Math.round(job.totalCents / 11);
 
-  const payLabel = job.paymentMethod
-    ? job.paymentMethod.charAt(0).toUpperCase() + job.paymentMethod.slice(1)
-    : 'In-Store';
+  const isSplit = job.paymentMethod === 'split' || (Array.isArray(job.splitPayments) && job.splitPayments.length > 1);
+  const payLabel = formatPaymentMethodLabel(isSplit ? 'split' : job.paymentMethod);
 
   const parts: Buffer[] = [
     ...(isStar ? [] : [CMD_INIT, lf(1)]),
@@ -306,8 +328,15 @@ export function buildTaxInvoiceBytes(job: PrintJob): Buffer {
 
   if (job.customerEmail) parts.push(row(`Email: ${job.customerEmail}`));
 
+  parts.push(twoCol('Payment', payLabel));
+  if (Array.isArray(job.splitPayments) && job.splitPayments.length > 0) {
+    for (const sp of job.splitPayments) {
+      if (sp && Number(sp.amountCents) > 0) {
+        parts.push(twoCol(`  ${formatPaymentMethodLabel(sp.method)}`, formatAUD(Number(sp.amountCents))));
+      }
+    }
+  }
   parts.push(
-    twoCol('Payment', payLabel),
     divider(),
     CMD_BOLD_ON,
     twoCol('ITEM', 'AMOUNT'),

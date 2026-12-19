@@ -186,7 +186,7 @@ export default function HistoryModal({
           return { name: i.productName, quantity: i.quantity, unitPriceCents, variantName: i.variantName ?? undefined, options: (pi.selectedOptions ?? []).map((o: any) => o.optionName ?? o.textValue ?? '').filter(Boolean) as string[], notes: pi.notes?.trim() || undefined };
         }),
         totalCents: order.totalCents, discountCents: order.discountCents, surchargeCents: order.surchargeCents,
-        notes: order.notes?.trim() || undefined, printerBrand: (store.printerBrand ?? 'epson') as 'epson' | 'star', paymentMethod: order.paymentMethod,
+        notes: order.notes?.trim() || undefined, printerBrand: (store.printerBrand ?? 'epson') as 'epson' | 'star', paymentMethod: order.paymentMethod, splitPayments: order.splitPayments,
       }, store.printerIp, store.printerPort ?? 9100, fetchBytes as Parameters<typeof sendReceiptPrint>[3]);
       onUpdatePrintStatus?.(order.id, 'printed');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -390,8 +390,19 @@ export default function HistoryModal({
                     <View style={{ alignItems: 'flex-end', gap: 4 }}>
                       <Text style={[styles.historyTotal, item.status === 'cancelled' && { color: MUTED, textDecorationLine: 'line-through' }]}>{fmtCents(item.totalCents)}</Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <Feather name={item.paymentMethod === 'cash' ? 'dollar-sign' : 'credit-card'} size={12} color={MUTED} />
-                        <Text style={styles.historyPayMethod}>{item.paymentMethod === 'cash' ? 'Cash' : 'EFTPOS'}</Text>
+                        {(() => {
+                          const isSplit = item.paymentMethod === 'split' || (Array.isArray(item.splitPayments) && item.splitPayments.length > 1);
+                          const m = isSplit ? 'split' : String(item.paymentMethod ?? 'eftpos').toLowerCase();
+                          const icon: 'dollar-sign' | 'credit-card' | 'git-branch' | 'layers' =
+                            m === 'cash' ? 'dollar-sign' : m === 'split' ? 'git-branch' : m === 'other' ? 'layers' : 'credit-card';
+                          const label = m === 'cash' ? 'Cash' : m === 'split' ? 'Split' : m === 'other' ? 'Other' : 'EFTPOS';
+                          return (
+                            <>
+                              <Feather name={icon} size={12} color={MUTED} />
+                              <Text style={styles.historyPayMethod}>{label}</Text>
+                            </>
+                          );
+                        })()}
                       </View>
                     </View>
                     <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={MUTED} style={{ marginLeft: 8 }} />
@@ -423,7 +434,9 @@ export default function HistoryModal({
                             <View style={{ gap: 2 }}>
                               {(item as any).splitPayments.map((sp: any, si: number) => (
                                 <View key={si} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                                  <Text style={styles.historyLineNote}>{sp.method === 'cash' ? 'Cash' : 'EFTPOS'}</Text>
+                                  <Text style={styles.historyLineNote}>
+                                    {sp.method === 'cash' ? 'Cash' : sp.method === 'other' ? 'Other' : 'EFTPOS'}
+                                  </Text>
                                   <Text style={styles.historyLineNote}>{fmtCents(sp.amountCents)}</Text>
                                 </View>
                               ))}
@@ -483,7 +496,8 @@ export default function HistoryModal({
             onSuccess={async (pin) => {
               const { order, reason } = pinForRefund;
               setPinForRefund(null);
-              if (order.paymentMethod === 'eftpos') {
+              const isPureEftpos = order.paymentMethod === 'eftpos' && !(Array.isArray(order.splitPayments) && order.splitPayments.length > 1);
+              if (isPureEftpos) {
                 setRefundLinklyStep('initiating');
                 setRefundLinklyText('Connecting to terminal…');
                 setPendingRefundPayload({ orderId: order.id, amountCents: order.totalCents, reason });

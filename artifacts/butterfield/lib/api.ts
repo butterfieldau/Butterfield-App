@@ -1524,10 +1524,11 @@ export const api = {
       items: PosOrderItem[];
       coffeeItemCount?: number;
       orderType: 'dine_in' | 'takeaway' | 'counter';
-      paymentMethod: 'cash' | 'eftpos' | 'split';
+      paymentMethod: 'cash' | 'eftpos' | 'split' | 'other';
+      otherPaymentConfirmed?: boolean;
       amountTenderedCents?: number;
       surchargeCents?: number;
-      splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+      splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null; confirmed?: boolean }[];
       linklySessionId?: string;
       customerId?: string;
       customerDetails?: { firstName: string; lastName: string; email?: string; inviteConsent: boolean };
@@ -1548,10 +1549,11 @@ export const api = {
       items: PosOrderItem[];
       coffeeItemCount?: number;
       orderType: 'dine_in' | 'takeaway' | 'counter';
-      paymentMethod: 'cash' | 'eftpos' | 'split';
+      paymentMethod: 'cash' | 'eftpos' | 'split' | 'other';
+      otherPaymentConfirmed?: boolean;
       amountTenderedCents?: number;
       surchargeCents?: number;
-      splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+      splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null; confirmed?: boolean }[];
       linklySessionId?: string;
       customerId?: string;
       customerDetails?: { firstName: string; lastName: string; email?: string; inviteConsent: boolean };
@@ -1793,8 +1795,10 @@ export interface RegisterSessionSummary {
   startingFloatCents: number | null;
   cashSalesCents: number;
   cardSalesCents: number;
+  otherSalesCents?: number;
   cashRefundsCents: number;
   cardRefundsCents: number;
+  otherRefundsCents?: number;
   totalRefundsCents: number;
   discountsCents: number;
   surchargesCents: number;
@@ -2025,6 +2029,7 @@ export interface PosSummary {
   avgTicketCents: number;
   cashCents: number;
   eftposCents: number;
+  otherCents?: number;
   voidCount: number;
   refundCount: number;
   topItem: { name: string; qty: number } | null;

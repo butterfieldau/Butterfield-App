@@ -23,8 +23,10 @@ export interface RegisterSessionSummary {
   startingFloatCents: number | null;
   cashSalesCents: number;
   cardSalesCents: number;
+  otherSalesCents: number;
   cashRefundsCents: number;
   cardRefundsCents: number;
+  otherRefundsCents: number;
   totalRefundsCents: number;
   discountsCents: number;
   surchargesCents: number;
@@ -97,32 +99,38 @@ function isManagerish(role: string | null | undefined): boolean {
   return role === 'manager' || role === 'director' || role === 'master';
 }
 
-function normalizeSplitPayments(raw: unknown): Array<{ method: 'cash' | 'eftpos'; amountCents: number }> {
+export type SplitTenderMethod = 'cash' | 'eftpos' | 'other';
+
+export function normalizeSplitPayments(raw: unknown): Array<{ method: SplitTenderMethod; amountCents: number }> {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => {
-      const method = item && typeof item === 'object' ? String((item as any).method ?? '') : '';
+      const rawMethod = item && typeof item === 'object' ? String((item as any).method ?? '').toLowerCase() : '';
+      const method = rawMethod === 'card' ? 'eftpos' : rawMethod;
       const amountCents = item && typeof item === 'object' ? Number((item as any).amountCents ?? 0) : 0;
-      if (!['cash', 'eftpos'].includes(method) || !Number.isFinite(amountCents) || amountCents <= 0) return null;
-      return { method: method as 'cash' | 'eftpos', amountCents: Math.round(amountCents) };
+      if (!['cash', 'eftpos', 'other'].includes(method) || !Number.isFinite(amountCents) || amountCents <= 0) return null;
+      return { method: method as SplitTenderMethod, amountCents: Math.round(amountCents) };
     })
-    .filter(Boolean) as Array<{ method: 'cash' | 'eftpos'; amountCents: number }>;
+    .filter(Boolean) as Array<{ method: SplitTenderMethod; amountCents: number }>;
 }
 
-function allocatePaymentBreakdown(totalCents: number, paymentMethod: string | null, splitPayments: unknown) {
+export function allocatePaymentBreakdown(totalCents: number, paymentMethod: string | null, splitPayments: unknown) {
   const normalizedSplits = normalizeSplitPayments(splitPayments);
   if (normalizedSplits.length > 0) {
     return normalizedSplits.reduce(
       (acc, item) => {
         if (item.method === 'cash') acc.cash += item.amountCents;
+        else if (item.method === 'other') acc.other += item.amountCents;
         else acc.card += item.amountCents;
         return acc;
       },
-      { cash: 0, card: 0 },
+      { cash: 0, card: 0, other: 0 },
     );
   }
-  if (paymentMethod === 'cash') return { cash: totalCents, card: 0 };
-  return { cash: 0, card: totalCents };
+  const normalizedMethod = String(paymentMethod ?? '').toLowerCase();
+  if (normalizedMethod === 'cash') return { cash: totalCents, card: 0, other: 0 };
+  if (normalizedMethod === 'other') return { cash: 0, card: 0, other: totalCents };
+  return { cash: 0, card: totalCents, other: 0 };
 }
 
 function shouldRequireCashRemovalApproval(role: string, amountCents: number): boolean {
@@ -166,10 +174,11 @@ export async function ensureRegisterSchemaReady() {
             CREATE TYPE register_cash_movement_type AS ENUM ('add', 'remove');
           END IF;
           IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'register_refund_method') THEN
-            CREATE TYPE register_refund_method AS ENUM ('cash', 'eftpos', 'split');
+            CREATE TYPE register_refund_method AS ENUM ('cash', 'eftpos', 'split', 'other');
           END IF;
         END $$;
       `);
+      await db.execute(sql`ALTER TYPE register_refund_method ADD VALUE IF NOT EXISTS 'other'`);
 
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS register_sessions (
@@ -465,11 +474,16 @@ export async function recordPosRefundEvent(params: {
   const amountCents = Math.max(0, Math.round(params.refundAmountCents));
   if (amountCents <= 0) return;
   const normalizedSplits = normalizeSplitPayments(params.splitPayments);
-  const refundMethod = normalizedSplits.length > 0
+  const normalizedMethod = String(params.paymentMethod ?? '').toLowerCase();
+  const refundMethod: 'cash' | 'eftpos' | 'split' | 'other' = normalizedSplits.length > 0
     ? 'split'
-    : (params.paymentMethod === 'cash' ? 'cash' : 'eftpos');
+    : normalizedMethod === 'cash'
+    ? 'cash'
+    : normalizedMethod === 'other'
+    ? 'other'
+    : 'eftpos';
 
-  let splitPayments = null as Array<{ method: 'cash' | 'eftpos'; amountCents: number }> | null;
+  let splitPayments = null as Array<{ method: SplitTenderMethod; amountCents: number }> | null;
   if (normalizedSplits.length > 0) {
     const originalTotal = normalizedSplits.reduce((sum, item) => sum + item.amountCents, 0);
     if (originalTotal > 0) {
@@ -553,6 +567,7 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
 
   let cashSalesCents = 0;
   let cardSalesCents = 0;
+  let otherSalesCents = 0;
   let discountsCents = 0;
   let surchargesCents = 0;
 
@@ -561,20 +576,25 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
     const breakdown = allocatePaymentBreakdown(totalCents, order.payment_method, order.split_payments);
     cashSalesCents += breakdown.cash;
     cardSalesCents += breakdown.card;
+    otherSalesCents += breakdown.other;
     discountsCents += Number(order.discount_cents ?? 0);
     surchargesCents += Number(order.surcharge_cents ?? 0);
   }
 
   let cashRefundsCents = 0;
   let cardRefundsCents = 0;
+  let otherRefundsCents = 0;
   for (const refund of refunds) {
     const amountCents = Number(refund.refund_amount_cents ?? 0);
     if (refund.refund_method === 'split') {
       const breakdown = allocatePaymentBreakdown(amountCents, 'eftpos', refund.split_payments);
       cashRefundsCents += breakdown.cash;
       cardRefundsCents += breakdown.card;
+      otherRefundsCents += breakdown.other;
     } else if (refund.refund_method === 'cash') {
       cashRefundsCents += amountCents;
+    } else if (refund.refund_method === 'other') {
+      otherRefundsCents += amountCents;
     } else {
       cardRefundsCents += amountCents;
     }
@@ -597,9 +617,11 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
     startingFloatCents,
     cashSalesCents,
     cardSalesCents,
+    otherSalesCents,
     cashRefundsCents,
     cardRefundsCents,
-    totalRefundsCents: cashRefundsCents + cardRefundsCents,
+    otherRefundsCents,
+    totalRefundsCents: cashRefundsCents + cardRefundsCents + otherRefundsCents,
     discountsCents,
     surchargesCents,
     cashAddedCents,
@@ -607,7 +629,7 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
     expectedCashCents,
     actualCountedCashCents,
     varianceCents,
-    totalSalesCents: cashSalesCents + cardSalesCents,
+    totalSalesCents: cashSalesCents + cardSalesCents + otherSalesCents,
   };
 }
 

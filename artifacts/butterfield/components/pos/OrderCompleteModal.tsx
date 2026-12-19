@@ -4,15 +4,25 @@ import { Alert, Modal, Text, TextInput, TouchableOpacity, View } from 'react-nat
 import { api } from '@/lib/api';
 import type { PosLoyaltyResult } from '@/lib/api';
 import styles from './posStyles';
-import { BLUE, CHERRY, DARK, WHITE, STAMP_GOAL, fmtCents } from './types';
+import { BLUE, CHERRY, DARK, MID, MUTED, WHITE, BORDER, STAMP_GOAL, fmtCents } from './types';
+import type { PosPaymentMethod, PosSplitPaymentItem } from './types';
+
+function formatMethodLabel(method: string): string {
+  const m = method.toLowerCase();
+  if (m === 'cash') return 'Cash';
+  if (m === 'eftpos' || m === 'card') return 'EFTPOS';
+  if (m === 'other') return 'Other';
+  if (m === 'split') return 'Split Payment';
+  return m.toUpperCase();
+}
 
 export default function OrderCompleteModal({ order, customerEmail: initialEmail, onClose, onPrintTaxInvoice }: {
   order: {
     id: string; orderNumber: string; invoiceNumber?: string; totalCents: number;
-    paymentMethod: 'cash' | 'eftpos' | 'split';
+    paymentMethod: PosPaymentMethod;
     amountTenderedCents?: number;
     surchargeCents: number;
-    splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+    splitPayments?: PosSplitPaymentItem[];
     loyaltyResult: PosLoyaltyResult | null;
     customerName: string;
     ticketItems: Array<{ name: string; quantity: number; unitPriceCents: number; variantName?: string; options: string[] }>;
@@ -67,6 +77,16 @@ export default function OrderCompleteModal({ order, customerEmail: initialEmail,
             </Text>
           ) : null}
           <Text style={styles.completeTotal}>{fmtCents(order.totalCents)}</Text>
+          <View style={{ backgroundColor: '#F1F5F9', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 12, alignItems: 'center' }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: MID }}>
+              Paid via {formatMethodLabel(order.paymentMethod)}
+            </Text>
+            {order.splitPayments && order.splitPayments.length > 0 && (
+              <Text style={{ fontSize: 11, color: MUTED, marginTop: 2, textAlign: 'center' }}>
+                {order.splitPayments.map(sp => `${formatMethodLabel(sp.method)} ${fmtCents(sp.amountCents)}`).join(' · ')}
+              </Text>
+            )}
+          </View>
           {changeCents !== null && changeCents > 0 && (
             <View style={styles.changeRowComplete}>
               <Text style={styles.changeLabelComplete}>Change Due</Text>

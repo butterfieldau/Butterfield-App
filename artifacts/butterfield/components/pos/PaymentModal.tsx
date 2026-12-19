@@ -8,17 +8,28 @@ import type { PosSurcharge } from '@/lib/api';
 import { saveSurchargesCache } from '@/lib/posCache';
 import styles from './posStyles';
 import { BLUE, CHERRY, DARK, MID, MUTED, WHITE, BORDER, fmtCents } from './types';
+import type { AppliedDiscount, PosPaymentMethod, PosSplitPaymentItem } from './types';
 import { LINKLY_ACTIVE_SESSION_KEY, LINKLY_POLL_CONFIG, startLinklyStream } from './linklyStream';
 import type { LinklyStreamControl } from './linklyStream';
-import type { AppliedDiscount } from './types';
 
 export type PaymentConfirmParams = {
-  method: 'cash' | 'eftpos' | 'split';
+  method: PosPaymentMethod;
+  otherPaymentConfirmed?: boolean;
   amountTenderedCents?: number;
   surchargeCents: number;
-  splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+  splitPayments?: PosSplitPaymentItem[];
   linklySessionId?: string;
 };
+
+type SplitPart = {
+  amountCents: number;
+  method: 'cash' | 'eftpos' | 'other';
+  linklySessionId?: string | null;
+  confirmed?: boolean;
+};
+
+const AMBER = '#D97706';
+const GREEN = '#16A34A';
 
 export default function PaymentModal({
   totalCents, subtotalCents, discount, cashEnabled, onClose, onConfirm, onPrintReceipt, loading, isOnline,
@@ -33,11 +44,18 @@ export default function PaymentModal({
   loading: boolean;
   isOnline: boolean;
 }) {
-  const [method, setMethod] = useState<'cash' | 'eftpos' | 'split'>(!isOnline && cashEnabled ? 'cash' : 'eftpos');
+  const [method, setMethod] = useState<PosPaymentMethod>(
+    isOnline ? 'eftpos' : cashEnabled ? 'cash' : 'other',
+  );
   const [tendered, setTendered] = useState('');
-  const [splitParts, setSplitParts] = useState<{ amountCents: number; method: 'cash' | 'eftpos'; linklySessionId?: string | null }[]>([]);
-  const [splitInput, setSplitInput] = useState('');
+  const [otherConfirmed, setOtherConfirmed] = useState(false);
 
+  // Split payment state
+  const [splitParts, setSplitParts] = useState<SplitPart[]>([]);
+  const [splitInput, setSplitInput] = useState('');
+  const [pendingSplitOtherCents, setPendingSplitOtherCents] = useState<number | null>(null);
+
+  // Linkly single-EFTPOS state
   const [linklyStep, setLinklyStep] = useState<'idle' | 'initiating' | 'waiting' | 'approved' | 'declined'>('idle');
   const [linklySessionId, setLinklySessionId] = useState<string | null>(null);
   const [linklyText, setLinklyText] = useState('');
@@ -45,16 +63,28 @@ export default function PaymentModal({
   const linklyPollRef = useRef<LinklyStreamControl | null>(null);
   const receiptPrintedRef = useRef<Set<string>>(new Set());
 
+  // Linkly split-EFTPOS state
   const [splitCardStep, setSplitCardStep] = useState<'idle' | 'initiating' | 'waiting' | 'declined'>('idle');
   const [splitCardSessionId, setSplitCardSessionId] = useState<string | null>(null);
   const [splitCardText, setSplitCardText] = useState('');
   const [splitCardConsecErrors, setSplitCardConsecErrors] = useState(0);
   const splitCardPollRef = useRef<LinklyStreamControl | null>(null);
 
+  // Duplicate submission guard
+  const submitLockRef = useRef(false);
+  useEffect(() => {
+    if (!loading) submitLockRef.current = false;
+  }, [loading]);
+
+  // Terminal status heartbeat
   const [terminalStatus, setTerminalStatus] = useState<'checking' | 'ok' | 'warn' | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const checkTerminalStatus = useCallback(async () => {
+    if (!isOnline) {
+      setTerminalStatus('warn');
+      return;
+    }
     setTerminalStatus('checking');
     try {
       const res = await api.pos.linklyTerminalStatus() as any;
@@ -62,7 +92,7 @@ export default function PaymentModal({
     } catch {
       setTerminalStatus('warn');
     }
-  }, []);
+  }, [isOnline]);
 
   const linklyStepRef = useRef(linklyStep);
   useEffect(() => { linklyStepRef.current = linklyStep; }, [linklyStep]);
@@ -70,7 +100,7 @@ export default function PaymentModal({
   useEffect(() => { splitCardStepRef.current = splitCardStep; }, [splitCardStep]);
 
   useEffect(() => {
-    if (method !== 'eftpos') return;
+    if ((method !== 'eftpos' && method !== 'split') || !isOnline) return;
     checkTerminalStatus().catch(() => {});
     heartbeatRef.current = setInterval(() => {
       if (linklyStepRef.current === 'idle' && splitCardStepRef.current === 'idle') {
@@ -80,7 +110,7 @@ export default function PaymentModal({
     return () => {
       if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
     };
-  }, [method, checkTerminalStatus]);
+  }, [method, isOnline, checkTerminalStatus]);
 
   const { data: surchargesData } = useQuery({
     queryKey: ['pos-surcharges'],
@@ -94,7 +124,7 @@ export default function PaymentModal({
   });
   const surcharges: PosSurcharge[] = (surchargesData as any)?.data ?? [];
 
-  const DAY_NAMES = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'] as const;
+  const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
   const dayOfWeek = DAY_NAMES[new Date().getDay()]!;
   const applicableSurcharges = useMemo(() => surcharges.filter(s => {
     if (!s.isActive) return false;
@@ -118,8 +148,26 @@ export default function PaymentModal({
   const tenderedCents = Math.round(parseFloat(tendered || '0') * 100);
   const cashChangeCents = Math.max(0, tenderedCents - chargeTotalCents);
   const cashOk = method !== 'cash' || (cashEnabled && tenderedCents >= chargeTotalCents);
-  const splitOk = method !== 'split' || splitCommittedCents >= chargeTotalCents;
+  const splitOk = method !== 'split' || (splitCommittedCents >= chargeTotalCents && splitParts.length > 0);
+  const otherOk = method !== 'other' || otherConfirmed;
   const roundUpPresets = [5, 10, 20, 50, 100].filter(d => d * 100 >= chargeTotalCents).slice(0, 3);
+
+  // Persistent summary header figures (live across all methods)
+  const summaryPaidCents = useMemo(() => {
+    if (method === 'split') return splitCommittedCents;
+    if (method === 'cash') return Math.min(tenderedCents, chargeTotalCents);
+    if (method === 'eftpos') return linklyStep === 'approved' ? chargeTotalCents : 0;
+    if (method === 'other') return otherConfirmed ? chargeTotalCents : 0;
+    return 0;
+  }, [method, splitCommittedCents, tenderedCents, chargeTotalCents, linklyStep, otherConfirmed]);
+
+  const summaryRemainingCents = Math.max(0, chargeTotalCents - summaryPaidCents);
+
+  const isSplitCardBusy = splitCardStep === 'initiating' || splitCardStep === 'waiting';
+  const isLinklyBusy = linklyStep === 'initiating' || linklyStep === 'waiting';
+  const hasApprovedSplitCard = splitParts.some(p => p.method === 'eftpos' && !!p.linklySessionId);
+  const methodSwitchLocked = loading || isLinklyBusy || linklyStep === 'approved' || isSplitCardBusy || hasApprovedSplitCard;
+  const canClose = !loading && linklyStep === 'idle' && !isSplitCardBusy && !hasApprovedSplitCard;
 
   useEffect(() => () => {
     linklyPollRef.current?.cancel();
@@ -127,16 +175,51 @@ export default function PaymentModal({
   }, []);
 
   useEffect(() => {
-    if (!cashEnabled && method === 'cash') setMethod('eftpos');
-  }, [cashEnabled, method]);
+    if (!cashEnabled && method === 'cash') setMethod(isOnline ? 'eftpos' : 'other');
+  }, [cashEnabled, method, isOnline]);
+
+  const handleSelectMethod = (next: PosPaymentMethod) => {
+    if (methodSwitchLocked) return;
+    if (next === 'eftpos' && !isOnline) return;
+    if (next === 'cash' && !cashEnabled) return;
+    if (next === method) return;
+    setMethod(next);
+    setTendered('');
+    setOtherConfirmed(false);
+    setPendingSplitOtherCents(null);
+    if (next !== 'split') {
+      setSplitParts([]);
+      setSplitInput('');
+      setSplitCardStep('idle');
+      setSplitCardText('');
+    }
+    if (next !== 'eftpos') {
+      setLinklyStep('idle');
+      setLinklyText('');
+      setLinklyConsecErrors(0);
+    }
+  };
 
   const handleKeypad = (val: string, setter: (s: string) => void, current: string) => {
     if (val === 'backspace') setter(current.slice(0, -1));
     else if (val === '.') { if (!current.includes('.')) setter(current + '.'); }
-    else { const next = current + val; if (!isNaN(parseFloat(next)) || next === '.') setter(next); }
+    else {
+      const next = current + val;
+      // Limit to 2 decimal places
+      const dotIdx = next.indexOf('.');
+      if (dotIdx !== -1 && next.length - dotIdx - 1 > 2) return;
+      if (!isNaN(parseFloat(next)) || next === '.') setter(next);
+    }
   };
 
+  const safeConfirm = useCallback((params: PaymentConfirmParams) => {
+    if (loading || submitLockRef.current) return;
+    submitLockRef.current = true;
+    onConfirm(params);
+  }, [loading, onConfirm]);
+
   const handleLinklyInitiate = async () => {
+    if (isLinklyBusy || loading) return;
     setLinklyStep('initiating');
     setLinklyText('Connecting to terminal…');
     setLinklyConsecErrors(0);
@@ -166,7 +249,7 @@ export default function PaymentModal({
             const terminalSurchargeCents = Math.max(0, Math.floor(Number(pd.amountSurchargeCents ?? 0)));
             const totalSurchargeCents = computedSurchargeCents + terminalSurchargeCents;
             onPrintReceipt?.(sessionId, pd.receiptText ?? '');
-            onConfirm({ method: 'eftpos', surchargeCents: totalSurchargeCents, linklySessionId: sessionId });
+            safeConfirm({ method: 'eftpos', surchargeCents: totalSurchargeCents, linklySessionId: sessionId });
           } else {
             setLinklyStep('declined');
           }
@@ -197,8 +280,10 @@ export default function PaymentModal({
   };
 
   const handleSplitCardPayment = async () => {
+    if (isSplitCardBusy || !isOnline) return;
     const amountCents = Math.min(splitCurrentCents, splitRemainingCents);
     if (amountCents <= 0) return;
+    setPendingSplitOtherCents(null);
     setSplitCardStep('initiating');
     setSplitCardText('Connecting to terminal…');
     setSplitCardConsecErrors(0);
@@ -218,6 +303,7 @@ export default function PaymentModal({
           if (pd.approved) {
             if (!receiptPrintedRef.current.has(sessionId)) {
               receiptPrintedRef.current.add(sessionId);
+              onPrintReceipt?.(sessionId, pd.receiptText ?? '');
               setSplitParts(ps => [...ps, { amountCents, method: 'eftpos', linklySessionId: sessionId }]);
               setSplitInput('');
               setSplitCardStep('idle');
@@ -251,24 +337,62 @@ export default function PaymentModal({
     setSplitCardConsecErrors(0);
   };
 
+  const handleHeaderClose = () => {
+    if (isLinklyBusy) {
+      handleLinklyCancel();
+      return;
+    }
+    if (isSplitCardBusy) {
+      handleSplitCardCancel();
+      return;
+    }
+    if (hasApprovedSplitCard) {
+      const approvedTotal = splitParts
+        .filter(p => p.method === 'eftpos' && !!p.linklySessionId)
+        .reduce((s, p) => s + p.amountCents, 0);
+      Alert.alert(
+        'Card Payment Already Approved',
+        `An EFTPOS payment of ${fmtCents(approvedTotal)} has already been approved on the terminal. Please collect the remaining ${fmtCents(splitRemainingCents)} to complete this order.`,
+      );
+      return;
+    }
+    if (!loading) onClose();
+  };
+
   const handleConfirm = () => {
+    if (loading || submitLockRef.current) return;
     if (method === 'cash') {
-      onConfirm({ method: 'cash', amountTenderedCents: tenderedCents, surchargeCents: computedSurchargeCents });
+      if (!cashOk) return;
+      safeConfirm({ method: 'cash', amountTenderedCents: tenderedCents, surchargeCents: computedSurchargeCents });
     } else if (method === 'eftpos') {
       handleLinklyInitiate().catch(() => {});
+    } else if (method === 'other') {
+      if (!otherConfirmed) return;
+      safeConfirm({ method: 'other', otherPaymentConfirmed: true, surchargeCents: computedSurchargeCents });
     } else if (method === 'split') {
-      onConfirm({
+      if (!splitOk) return;
+      const hasOtherPart = splitParts.some(p => p.method === 'other');
+      safeConfirm({
         method: 'split',
+        otherPaymentConfirmed: hasOtherPart ? true : undefined,
         amountTenderedCents: splitCommittedCents,
         surchargeCents: computedSurchargeCents,
-        splitPayments: splitParts.map(p => ({ method: p.method, amountCents: p.amountCents, linklySessionId: p.linklySessionId ?? null })),
+        splitPayments: splitParts.map(p => ({
+          method: p.method,
+          amountCents: p.amountCents,
+          linklySessionId: p.linklySessionId ?? null,
+          ...(p.method === 'other' ? { confirmed: true } : {}),
+        })),
       });
     }
   };
 
-  const isSplitCardBusy = splitCardStep === 'initiating' || splitCardStep === 'waiting';
-  const isLinklyBusy = linklyStep === 'initiating' || linklyStep === 'waiting';
-  const canClose = !loading && linklyStep === 'idle' && !isSplitCardBusy;
+  const splitPartLabel = (m: SplitPart['method']) =>
+    m === 'eftpos' ? 'EFTPOS' : m === 'cash' ? 'Cash' : 'Other';
+  const splitPartColor = (m: SplitPart['method']) =>
+    m === 'eftpos' ? BLUE : m === 'cash' ? '#4ADE80' : '#FBBF24';
+  const splitPartIcon = (m: SplitPart['method']): 'credit-card' | 'dollar-sign' | 'layers' =>
+    m === 'eftpos' ? 'credit-card' : m === 'cash' ? 'dollar-sign' : 'layers';
 
   void subtotalCents;
   void splitCardConsecErrors;
@@ -277,16 +401,17 @@ export default function PaymentModal({
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={canClose ? onClose : undefined}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.customiseRoot}>
+          {/* Header */}
           <View style={styles.sheetHeader}>
             <Pressable
-              onPress={isLinklyBusy ? handleLinklyCancel : onClose}
+              onPress={handleHeaderClose}
               hitSlop={12}
-              disabled={loading && !isLinklyBusy}
+              disabled={loading && !isLinklyBusy && !isSplitCardBusy}
             >
-              <Feather name={isLinklyBusy ? 'arrow-left' : 'x'} size={22} color={DARK} />
+              <Feather name={isLinklyBusy || isSplitCardBusy ? 'arrow-left' : 'x'} size={22} color={hasApprovedSplitCard ? MUTED : DARK} />
             </Pressable>
             <Text style={styles.sheetTitle}>Payment</Text>
-            {method === 'eftpos' && linklyStep === 'idle' && terminalStatus !== null ? (
+            {(method === 'eftpos' || method === 'split') && linklyStep === 'idle' && !isSplitCardBusy && terminalStatus !== null ? (
               <TouchableOpacity
                 onPress={() => checkTerminalStatus().catch(() => {})}
                 disabled={terminalStatus === 'checking'}
@@ -302,7 +427,7 @@ export default function PaymentModal({
                 {terminalStatus === 'checking' ? (
                   <ActivityIndicator size="small" color={MUTED} style={{ width: 8, height: 8 }} />
                 ) : (
-                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: terminalStatus === 'ok' ? '#16A34A' : '#F59E0B' }} />
+                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: terminalStatus === 'ok' ? GREEN : '#F59E0B' }} />
                 )}
                 <Text style={{ fontSize: 11, fontWeight: '600', color: terminalStatus === 'ok' ? '#15803D' : terminalStatus === 'checking' ? MUTED : '#92400E' }}>
                   {terminalStatus === 'checking' ? 'Checking…' : terminalStatus === 'ok' ? 'Ready' : 'Not verified'}
@@ -313,40 +438,72 @@ export default function PaymentModal({
             )}
           </View>
 
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-
-            {/* Totals strip */}
-            <View style={{ backgroundColor: DARK, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 10 }}>
-              {discount && (
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                    <Feather name="tag" size={12} color="#4ADE80" />
-                    <Text style={{ fontSize: 12, color: '#4ADE80', fontWeight: '600' }}>{discount.label}</Text>
+          {/* Persistent Summary Header: Order Total / Paid / Remaining */}
+          <View style={styles.paySummaryHeader}>
+            {(discount || applicableSurcharges.length > 0) && (
+              <View style={{ marginBottom: 8, gap: 3 }}>
+                {discount && (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Feather name="tag" size={11} color="#4ADE80" />
+                      <Text style={{ fontSize: 11, color: '#4ADE80', fontWeight: '600' }}>{discount.label}</Text>
+                    </View>
+                    <Text style={{ fontSize: 11, color: '#4ADE80', fontWeight: '600' }}>–{fmtCents(discount.amountCents)}</Text>
                   </View>
-                  <Text style={{ fontSize: 12, color: '#4ADE80', fontWeight: '600' }}>–{fmtCents(discount.amountCents)}</Text>
-                </View>
-              )}
-              {applicableSurcharges.map(s => {
-                const amt = s.amountType === 'pct_basis_points' ? Math.round(totalCents * s.amountValue / 10000) : s.amountValue;
-                return (
-                  <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <Text style={{ fontSize: 12, color: '#FCA5A5' }}>{s.name}</Text>
-                    <Text style={{ fontSize: 12, color: '#FCA5A5' }}>+{fmtCents(amt)}</Text>
-                  </View>
-                );
-              })}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', borderTopWidth: applicableSurcharges.length > 0 || discount ? 1 : 0, borderTopColor: '#FFFFFF22', paddingTop: applicableSurcharges.length > 0 || discount ? 8 : 0, marginTop: applicableSurcharges.length > 0 || discount ? 4 : 0 }}>
-                <Text style={{ fontSize: 13, color: '#FFFFFFAA', fontWeight: '500' }}>TOTAL DUE</Text>
-                <Text style={{ fontSize: 26, color: WHITE, fontWeight: '800', letterSpacing: -0.5 }}>{fmtCents(chargeTotalCents)}</Text>
+                )}
+                {applicableSurcharges.map(s => {
+                  const amt = s.amountType === 'pct_basis_points' ? Math.round(totalCents * s.amountValue / 10000) : s.amountValue;
+                  return (
+                    <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 11, color: '#FCA5A5' }}>{s.name}</Text>
+                      <Text style={{ fontSize: 11, color: '#FCA5A5' }}>+{fmtCents(amt)}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+            <View style={styles.paySummaryMetrics}>
+              <View style={styles.paySummaryCol}>
+                <Text style={styles.paySummaryColLabel}>Order Total</Text>
+                <Text style={styles.paySummaryColVal} numberOfLines={1} adjustsFontSizeToFit>{fmtCents(chargeTotalCents)}</Text>
+              </View>
+              <View style={styles.paySummaryCol}>
+                <Text style={styles.paySummaryColLabel}>Paid</Text>
+                <Text
+                  style={[styles.paySummaryColVal, summaryPaidCents > 0 && { color: '#4ADE80' }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {fmtCents(summaryPaidCents)}
+                </Text>
+              </View>
+              <View style={styles.paySummaryCol}>
+                <Text style={styles.paySummaryColLabel}>Remaining</Text>
+                <Text
+                  style={[
+                    styles.paySummaryColVal,
+                    summaryRemainingCents === 0
+                      ? { color: '#4ADE80' }
+                      : summaryPaidCents > 0
+                      ? { color: '#FBBF24' }
+                      : undefined,
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {fmtCents(summaryRemainingCents)}
+                </Text>
               </View>
             </View>
+          </View>
 
-            {/* Offline notice */}
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+            {/* Status notices */}
             {!isOnline && (
               <View style={styles.offlinePayNotice}>
                 <Feather name="wifi-off" size={14} color="#92400E" />
                 <Text style={styles.offlinePayNoticeText}>
-                  No connection — EFTPOS unavailable. Cash only. Order will be queued when back online.
+                  Offline — EFTPOS unavailable. Cash, Other, and non-card Split payments can still be recorded and queued.
                 </Text>
               </View>
             )}
@@ -358,221 +515,95 @@ export default function PaymentModal({
                 </Text>
               </View>
             )}
+            {hasApprovedSplitCard && (
+              <View style={[styles.offlinePayNotice, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                <Feather name="lock" size={14} color={BLUE} />
+                <Text style={[styles.offlinePayNoticeText, { color: '#1E40AF' }]}>
+                  An EFTPOS split payment has been approved. Complete the remaining balance to finish this order.
+                </Text>
+              </View>
+            )}
 
-            {/* Method selector */}
+            {/* Four always-visible payment methods */}
             <View style={styles.methodRow}>
               <Pressable
-                onPress={() => !isOnline ? undefined : setMethod('eftpos')}
-                style={[styles.methodBtn, method === 'eftpos' && styles.methodBtnActive, !isOnline && styles.methodBtnDisabled]}
+                onPress={() => handleSelectMethod('eftpos')}
+                disabled={!isOnline || methodSwitchLocked}
+                style={[
+                  styles.methodBtn,
+                  method === 'eftpos' && styles.methodBtnActive,
+                  (!isOnline || (methodSwitchLocked && method !== 'eftpos')) && styles.methodBtnDisabled,
+                ]}
               >
                 <Feather name="credit-card" size={18} color={method === 'eftpos' ? WHITE : !isOnline ? MUTED : MID} />
-                <Text style={[styles.methodBtnText, method === 'eftpos' && { color: WHITE }, !isOnline && { color: MUTED }]}>EFTPOS</Text>
+                <Text style={[styles.methodBtnText, method === 'eftpos' && { color: WHITE }, !isOnline && { color: MUTED }]} numberOfLines={1}>
+                  EFTPOS
+                </Text>
               </Pressable>
+
               <Pressable
-                onPress={() => { if (!cashEnabled) return; setMethod('cash'); setTendered(''); }}
-                style={[styles.methodBtn, method === 'cash' && styles.methodBtnActive, !cashEnabled && styles.methodBtnDisabled]}
+                onPress={() => handleSelectMethod('cash')}
+                disabled={!cashEnabled || methodSwitchLocked}
+                style={[
+                  styles.methodBtn,
+                  method === 'cash' && styles.methodBtnActive,
+                  (!cashEnabled || (methodSwitchLocked && method !== 'cash')) && styles.methodBtnDisabled,
+                ]}
               >
                 <Feather name="dollar-sign" size={18} color={method === 'cash' ? WHITE : !cashEnabled ? MUTED : MID} />
-                <Text style={[styles.methodBtnText, method === 'cash' && { color: WHITE }, !cashEnabled && { color: MUTED }]}>Cash</Text>
+                <Text style={[styles.methodBtnText, method === 'cash' && { color: WHITE }, !cashEnabled && { color: MUTED }]} numberOfLines={1}>
+                  Cash
+                </Text>
               </Pressable>
+
               <Pressable
-                onPress={() => { if (!isOnline) return; setMethod('split'); setSplitParts([]); setSplitInput(''); }}
-                style={[styles.methodBtn, method === 'split' && styles.methodBtnActive, !isOnline && styles.methodBtnDisabled]}
+                onPress={() => handleSelectMethod('split')}
+                disabled={methodSwitchLocked}
+                style={[
+                  styles.methodBtn,
+                  method === 'split' && styles.methodBtnActive,
+                  (methodSwitchLocked && method !== 'split') && styles.methodBtnDisabled,
+                ]}
               >
-                <Feather name="git-branch" size={16} color={method === 'split' ? WHITE : !isOnline ? MUTED : MID} />
-                <Text style={[styles.methodBtnText, method === 'split' && { color: WHITE }, !isOnline && { color: MUTED }]}>Split</Text>
+                <Feather name="git-branch" size={17} color={method === 'split' ? WHITE : MID} />
+                <Text style={[styles.methodBtnText, method === 'split' && { color: WHITE }]} numberOfLines={1} adjustsFontSizeToFit>
+                  Split Payment
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => handleSelectMethod('other')}
+                disabled={methodSwitchLocked}
+                style={[
+                  styles.methodBtn,
+                  method === 'other' && styles.methodBtnActive,
+                  (methodSwitchLocked && method !== 'other') && styles.methodBtnDisabled,
+                ]}
+              >
+                <Feather name="layers" size={17} color={method === 'other' ? WHITE : MID} />
+                <Text style={[styles.methodBtnText, method === 'other' && { color: WHITE }]} numberOfLines={1}>
+                  Other
+                </Text>
               </Pressable>
             </View>
 
-            {/* Cash layout */}
-            {method === 'cash' && (
-              <View style={{ marginTop: 8, flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
-                <View style={{ flex: 1 }}>
-                  <View style={{ backgroundColor: DARK, borderRadius: 14, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, flex: 1, marginBottom: 10 }}>
-                    <Text style={{ fontSize: 10, color: MUTED, fontWeight: '700', letterSpacing: 1.4, marginBottom: 6 }}>TENDERED</Text>
-                    <Text style={{ fontSize: 34, color: WHITE, fontWeight: '800', letterSpacing: -1 }} numberOfLines={1} adjustsFontSizeToFit>
-                      {tendered ? `$${tendered}` : '$–'}
+            {/* ── EFTPOS panel ── */}
+            {method === 'eftpos' && linklyStep === 'idle' && (
+              <View style={styles.otherInfoCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' }}>
+                    <Feather name="credit-card" size={22} color={BLUE} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: DARK }}>Linkly EFTPOS Terminal</Text>
+                    <Text style={{ fontSize: 13, color: MID, marginTop: 2 }}>
+                      Tap Confirm EFTPOS below to send {fmtCents(chargeTotalCents)} to the terminal.
                     </Text>
-                    {tenderedCents > 0 && tenderedCents >= chargeTotalCents && (
-                      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#1E293B', paddingTop: 12 }}>
-                        <Text style={{ fontSize: 10, color: '#4ADE80', fontWeight: '700', letterSpacing: 1, marginBottom: 4 }}>CHANGE DUE</Text>
-                        <Text style={{ fontSize: 26, color: '#4ADE80', fontWeight: '800', letterSpacing: -0.5 }}>{fmtCents(cashChangeCents)}</Text>
-                      </View>
-                    )}
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                    <Pressable onPress={() => setTendered((chargeTotalCents / 100).toFixed(2))} style={{ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' }}>
-                      <Text style={{ fontSize: 13, color: BLUE, fontWeight: '700' }}>Exact</Text>
-                    </Pressable>
-                    {roundUpPresets.map(d => (
-                      <Pressable key={d} onPress={() => setTendered(String(d))} style={{ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: BORDER }}>
-                        <Text style={{ fontSize: 13, color: DARK, fontWeight: '700' }}>${d}</Text>
-                      </Pressable>
-                    ))}
-                    {tendered !== '' && (
-                      <Pressable onPress={() => setTendered('')} style={{ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#FFF1F2', borderRadius: 10, borderWidth: 1, borderColor: '#FECACA' }}>
-                        <Text style={{ fontSize: 13, color: CHERRY, fontWeight: '600' }}>Clear</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-                {/* Numpad */}
-                <View style={{ width: 216, gap: 7 }}>
-                  {[['7','8','9'],['4','5','6'],['1','2','3'],['.','0','backspace']].map((row, ri) => (
-                    <View key={ri} style={{ flexDirection: 'row', gap: 7 }}>
-                      {row.map(k => (
-                        <Pressable
-                          key={k}
-                          onPress={() => handleKeypad(k, setTendered, tendered)}
-                          style={({ pressed }) => ({
-                            flex: 1, height: 62,
-                            backgroundColor: pressed ? '#CBD5E1' : k === 'backspace' ? '#FFF1F2' : '#F1F5F9',
-                            borderRadius: 12, borderWidth: 1,
-                            borderColor: k === 'backspace' ? '#FECACA' : '#E2E8F0',
-                            justifyContent: 'center', alignItems: 'center',
-                          })}
-                        >
-                          {k === 'backspace'
-                            ? <Feather name="delete" size={20} color={CHERRY} />
-                            : <Text style={{ fontSize: 24, fontWeight: '600', color: DARK }}>{k}</Text>
-                          }
-                        </Pressable>
-                      ))}
-                    </View>
-                  ))}
                 </View>
               </View>
             )}
 
-            {/* Split layout */}
-            {method === 'split' && (
-              <View style={{ marginTop: 8, flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
-                <View style={{ flex: 1 }}>
-                  <View style={{ backgroundColor: DARK, borderRadius: 14, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 14, flex: 1, marginBottom: 10 }}>
-                    <Text style={{ fontSize: 10, color: MUTED, fontWeight: '700', letterSpacing: 1.4, marginBottom: 10 }}>SPLIT PAYMENTS</Text>
-                    {splitParts.map((part, i) => (
-                      <View key={i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                          <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: part.method === 'eftpos' ? BLUE : '#4ADE80', alignItems: 'center', justifyContent: 'center' }}>
-                            <Feather name={part.method === 'eftpos' ? 'credit-card' : 'check'} size={9} color="#0F172A" />
-                          </View>
-                          <Text style={{ fontSize: 13, color: '#94A3B8', fontWeight: '500' }}>
-                            Person {i + 1}{'  '}<Text style={{ fontSize: 11, color: part.method === 'eftpos' ? BLUE : '#4ADE80' }}>{part.method === 'eftpos' ? 'Card' : 'Cash'}</Text>
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text style={{ fontSize: 15, color: WHITE, fontWeight: '700' }}>{fmtCents(part.amountCents)}</Text>
-                          <Pressable onPress={() => setSplitParts(ps => ps.filter((_, j) => j !== i))} hitSlop={8}>
-                            <Feather name="x" size={14} color="#475569" />
-                          </Pressable>
-                        </View>
-                      </View>
-                    ))}
-                    {splitRemainingCents > 0 && !isSplitCardBusy && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: splitParts.length > 0 ? 8 : 0, borderTopWidth: splitParts.length > 0 ? 1 : 0, borderTopColor: '#1E293B' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                          <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: '#475569' }} />
-                          <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '500' }}>Person {splitParts.length + 1}</Text>
-                        </View>
-                        <Text style={{ fontSize: 15, color: splitCurrentCents > 0 ? WHITE : '#475569', fontWeight: '700' }}>
-                          {splitCurrentCents > 0 ? fmtCents(splitCurrentCents) : '—'}
-                        </Text>
-                      </View>
-                    )}
-                    {isSplitCardBusy && (
-                      <View style={{ paddingTop: splitParts.length > 0 ? 8 : 0, borderTopWidth: splitParts.length > 0 ? 1 : 0, borderTopColor: '#1E293B', alignItems: 'center', gap: 8 }}>
-                        <ActivityIndicator size="small" color={BLUE} />
-                        <Text style={{ fontSize: 12, color: WHITE, fontWeight: '600', textAlign: 'center' }}>{splitCardText || 'Connecting…'}</Text>
-                        <Text style={{ fontSize: 11, color: MUTED, textAlign: 'center' }}>Present card to terminal</Text>
-                        <Pressable onPress={handleSplitCardCancel} style={{ paddingVertical: 6, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FFF1F2' }}>
-                          <Text style={{ fontSize: 12, color: CHERRY, fontWeight: '600' }}>Cancel</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                    {splitCardStep === 'declined' && (
-                      <View style={{ paddingTop: 8, borderTopWidth: 1, borderTopColor: '#1E293B', alignItems: 'center', gap: 8 }}>
-                        <Feather name="x-circle" size={22} color={CHERRY} />
-                        <Text style={{ fontSize: 12, color: CHERRY, fontWeight: '600' }}>Card Declined</Text>
-                        {!!splitCardText && <Text style={{ fontSize: 11, color: MUTED, textAlign: 'center' }}>{splitCardText}</Text>}
-                        <Pressable onPress={() => { setSplitCardStep('idle'); setSplitCardText(''); }} style={{ paddingVertical: 6, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: BORDER, backgroundColor: '#F8FAFC' }}>
-                          <Text style={{ fontSize: 12, color: DARK, fontWeight: '600' }}>Try Again</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                    <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: '#1E293B', paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 11, color: splitRemainingCents === 0 ? '#4ADE80' : MUTED, fontWeight: '700', letterSpacing: 0.5 }}>
-                        {splitRemainingCents === 0 ? '✓ FULLY COLLECTED' : 'REMAINING'}
-                      </Text>
-                      {splitRemainingCents > 0 && (
-                        <Text style={{ fontSize: 18, color: WHITE, fontWeight: '800' }}>{fmtCents(splitRemainingCents)}</Text>
-                      )}
-                    </View>
-                  </View>
-                  {!isSplitCardBusy && splitRemainingCents > 0 && (
-                    <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-                      {[2, 3, 4, 5].map(n => (
-                        <Pressable key={n} onPress={() => setSplitInput((splitRemainingCents / n / 100).toFixed(2))} style={{ paddingVertical: 8, paddingHorizontal: 11, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: BORDER }}>
-                          <Text style={{ fontSize: 12, color: MID, fontWeight: '700' }}>÷{n}</Text>
-                        </Pressable>
-                      ))}
-                      <Pressable onPress={() => setSplitInput((splitRemainingCents / 100).toFixed(2))} style={{ paddingVertical: 8, paddingHorizontal: 11, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' }}>
-                        <Text style={{ fontSize: 12, color: BLUE, fontWeight: '700' }}>All</Text>
-                      </Pressable>
-                    </View>
-                  )}
-                  {splitCurrentCents > 0 && splitRemainingCents > 0 && !isSplitCardBusy && splitCardStep !== 'declined' && (
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <Pressable
-                        onPress={() => {
-                          if (!cashEnabled) return;
-                          const adding = Math.min(splitCurrentCents, splitRemainingCents);
-                          setSplitParts(ps => [...ps, { amountCents: adding, method: 'cash' }]);
-                          setSplitInput('');
-                        }}
-                        style={{ flex: 1, backgroundColor: cashEnabled ? '#ECFDF5' : '#E2E8F0', borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: cashEnabled ? '#BBF7D0' : BORDER }}
-                      >
-                        <Feather name="dollar-sign" size={14} color={cashEnabled ? '#16A34A' : MUTED} />
-                        <Text style={{ fontSize: 13, color: cashEnabled ? '#16A34A' : MUTED, fontWeight: '700' }}>Cash</Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={handleSplitCardPayment}
-                        style={{ flex: 1, backgroundColor: '#EFF6FF', borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: '#BFDBFE' }}
-                      >
-                        <Feather name="credit-card" size={14} color={BLUE} />
-                        <Text style={{ fontSize: 13, color: BLUE, fontWeight: '700' }}>Card</Text>
-                      </Pressable>
-                    </View>
-                  )}
-                </View>
-                {/* Numpad */}
-                <View style={{ width: 216, gap: 7 }}>
-                  {[['7','8','9'],['4','5','6'],['1','2','3'],['.','0','backspace']].map((row, ri) => (
-                    <View key={ri} style={{ flexDirection: 'row', gap: 7 }}>
-                      {row.map(k => (
-                        <Pressable
-                          key={k}
-                          onPress={() => handleKeypad(k, setSplitInput, splitInput)}
-                          style={({ pressed }) => ({
-                            flex: 1, height: 62,
-                            backgroundColor: pressed ? '#CBD5E1' : k === 'backspace' ? '#FFF1F2' : '#F1F5F9',
-                            borderRadius: 12, borderWidth: 1,
-                            borderColor: k === 'backspace' ? '#FECACA' : '#E2E8F0',
-                            justifyContent: 'center', alignItems: 'center',
-                          })}
-                        >
-                          {k === 'backspace'
-                            ? <Feather name="delete" size={20} color={CHERRY} />
-                            : <Text style={{ fontSize: 24, fontWeight: '600', color: DARK }}>{k}</Text>
-                          }
-                        </Pressable>
-                      ))}
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {/* EFTPOS status */}
             {method === 'eftpos' && linklyStep !== 'idle' && (
               <View style={[styles.eftposInstructions, { marginTop: 12 }]}>
                 {(linklyStep === 'initiating' || linklyStep === 'waiting') && (
@@ -602,8 +633,8 @@ export default function PaymentModal({
                 )}
                 {linklyStep === 'approved' && (
                   <>
-                    <Feather name="check-circle" size={40} color="#16A34A" />
-                    <Text style={[styles.eftposText, { color: '#16A34A' }]}>Payment Approved</Text>
+                    <Feather name="check-circle" size={40} color={GREEN} />
+                    <Text style={[styles.eftposText, { color: GREEN }]}>Payment Approved</Text>
                   </>
                 )}
                 {linklyStep === 'declined' && (
@@ -619,6 +650,306 @@ export default function PaymentModal({
               </View>
             )}
 
+            {/* ── Cash panel ── */}
+            {method === 'cash' && (
+              <View style={{ marginTop: 8, flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
+                <View style={{ flex: 1 }}>
+                  <View style={{ backgroundColor: DARK, borderRadius: 14, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, flex: 1, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 10, color: MUTED, fontWeight: '700', letterSpacing: 1.4, marginBottom: 6 }}>CASH RECEIVED</Text>
+                    <Text style={{ fontSize: 34, color: WHITE, fontWeight: '800', letterSpacing: -1 }} numberOfLines={1} adjustsFontSizeToFit>
+                      {tendered ? `$${tendered}` : '$–'}
+                    </Text>
+                    {tenderedCents > 0 && tenderedCents >= chargeTotalCents && (
+                      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#1E293B', paddingTop: 12 }}>
+                        <Text style={{ fontSize: 10, color: '#4ADE80', fontWeight: '700', letterSpacing: 1, marginBottom: 4 }}>CHANGE DUE</Text>
+                        <Text style={{ fontSize: 26, color: '#4ADE80', fontWeight: '800', letterSpacing: -0.5 }}>{fmtCents(cashChangeCents)}</Text>
+                      </View>
+                    )}
+                    {tenderedCents > 0 && tenderedCents < chargeTotalCents && (
+                      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#1E293B', paddingTop: 12 }}>
+                        <Text style={{ fontSize: 10, color: '#FBBF24', fontWeight: '700', letterSpacing: 1, marginBottom: 4 }}>STILL OWED</Text>
+                        <Text style={{ fontSize: 22, color: '#FBBF24', fontWeight: '800', letterSpacing: -0.5 }}>{fmtCents(chargeTotalCents - tenderedCents)}</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                    <Pressable onPress={() => setTendered((chargeTotalCents / 100).toFixed(2))} style={{ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                      <Text style={{ fontSize: 13, color: BLUE, fontWeight: '700' }}>Exact</Text>
+                    </Pressable>
+                    {roundUpPresets.map(d => (
+                      <Pressable key={d} onPress={() => setTendered(String(d))} style={{ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: BORDER }}>
+                        <Text style={{ fontSize: 13, color: DARK, fontWeight: '700' }}>${d}</Text>
+                      </Pressable>
+                    ))}
+                    {tendered !== '' && (
+                      <Pressable onPress={() => setTendered('')} style={{ paddingVertical: 9, paddingHorizontal: 12, backgroundColor: '#FFF1F2', borderRadius: 10, borderWidth: 1, borderColor: '#FECACA' }}>
+                        <Text style={{ fontSize: 13, color: CHERRY, fontWeight: '600' }}>Clear</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+                {/* Numpad */}
+                <View style={{ width: 216, gap: 7 }}>
+                  {[['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3'], ['.', '0', 'backspace']].map((row, ri) => (
+                    <View key={ri} style={{ flexDirection: 'row', gap: 7 }}>
+                      {row.map(k => (
+                        <Pressable
+                          key={k}
+                          onPress={() => handleKeypad(k, setTendered, tendered)}
+                          style={({ pressed }) => ({
+                            flex: 1, height: 62,
+                            backgroundColor: pressed ? '#CBD5E1' : k === 'backspace' ? '#FFF1F2' : '#F1F5F9',
+                            borderRadius: 12, borderWidth: 1,
+                            borderColor: k === 'backspace' ? '#FECACA' : '#E2E8F0',
+                            justifyContent: 'center', alignItems: 'center',
+                          })}
+                        >
+                          {k === 'backspace'
+                            ? <Feather name="delete" size={20} color={CHERRY} />
+                            : <Text style={{ fontSize: 24, fontWeight: '600', color: DARK }}>{k}</Text>
+                          }
+                        </Pressable>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* ── Split Payment panel ── */}
+            {method === 'split' && (
+              <View style={{ marginTop: 8, flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>
+                <View style={{ flex: 1 }}>
+                  <View style={{ backgroundColor: DARK, borderRadius: 14, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 14, flex: 1, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 10, color: MUTED, fontWeight: '700', letterSpacing: 1.4, marginBottom: 10 }}>PAYMENT HISTORY</Text>
+                    {splitParts.map((part, i) => {
+                      const isLockedCard = part.method === 'eftpos' && !!part.linklySessionId;
+                      return (
+                        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                            <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: splitPartColor(part.method), alignItems: 'center', justifyContent: 'center' }}>
+                              <Feather name={splitPartIcon(part.method)} size={10} color="#0F172A" />
+                            </View>
+                            <Text style={{ fontSize: 13, color: '#CBD5E1', fontWeight: '600' }}>
+                              #{i + 1}{'  '}
+                              <Text style={{ fontSize: 12, color: splitPartColor(part.method), fontWeight: '700' }}>
+                                {splitPartLabel(part.method)}
+                              </Text>
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text style={{ fontSize: 15, color: WHITE, fontWeight: '700' }}>{fmtCents(part.amountCents)}</Text>
+                            {isLockedCard ? (
+                              <Feather name="check-circle" size={14} color="#4ADE80" />
+                            ) : (
+                              <Pressable onPress={() => setSplitParts(ps => ps.filter((_, j) => j !== i))} hitSlop={8}>
+                                <Feather name="x" size={14} color="#64748B" />
+                              </Pressable>
+                            )}
+                          </View>
+                        </View>
+                      );
+                    })}
+                    {splitRemainingCents > 0 && !isSplitCardBusy && (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: splitParts.length > 0 ? 8 : 0, borderTopWidth: splitParts.length > 0 ? 1 : 0, borderTopColor: '#1E293B' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                          <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#475569' }} />
+                          <Text style={{ fontSize: 13, color: '#94A3B8', fontWeight: '500' }}>Next payment</Text>
+                        </View>
+                        <Text style={{ fontSize: 16, color: splitCurrentCents > 0 ? WHITE : '#475569', fontWeight: '700' }}>
+                          {splitCurrentCents > 0 ? fmtCents(Math.min(splitCurrentCents, splitRemainingCents)) : '—'}
+                        </Text>
+                      </View>
+                    )}
+                    {isSplitCardBusy && (
+                      <View style={{ paddingTop: splitParts.length > 0 ? 8 : 0, borderTopWidth: splitParts.length > 0 ? 1 : 0, borderTopColor: '#1E293B', alignItems: 'center', gap: 8 }}>
+                        <ActivityIndicator size="small" color={BLUE} />
+                        <Text style={{ fontSize: 12, color: WHITE, fontWeight: '600', textAlign: 'center' }}>{splitCardText || 'Connecting…'}</Text>
+                        <Text style={{ fontSize: 11, color: MUTED, textAlign: 'center' }}>Present card to terminal</Text>
+                        <Pressable onPress={handleSplitCardCancel} style={{ paddingVertical: 6, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FFF1F2' }}>
+                          <Text style={{ fontSize: 12, color: CHERRY, fontWeight: '600' }}>Cancel</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    {splitCardStep === 'declined' && (
+                      <View style={{ paddingTop: 8, borderTopWidth: 1, borderTopColor: '#1E293B', alignItems: 'center', gap: 8 }}>
+                        <Feather name="x-circle" size={22} color={CHERRY} />
+                        <Text style={{ fontSize: 12, color: CHERRY, fontWeight: '600' }}>Card Declined</Text>
+                        {!!splitCardText && <Text style={{ fontSize: 11, color: MUTED, textAlign: 'center' }}>{splitCardText}</Text>}
+                        <Pressable onPress={() => { setSplitCardStep('idle'); setSplitCardText(''); }} style={{ paddingVertical: 6, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: BORDER, backgroundColor: '#F8FAFC' }}>
+                          <Text style={{ fontSize: 12, color: DARK, fontWeight: '600' }}>Try Again</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: '#1E293B', paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ fontSize: 11, color: splitRemainingCents === 0 ? '#4ADE80' : MUTED, fontWeight: '700', letterSpacing: 0.5 }}>
+                        {splitRemainingCents === 0 ? '✓ FULLY COVERED' : 'REMAINING'}
+                      </Text>
+                      {splitRemainingCents > 0 && (
+                        <Text style={{ fontSize: 18, color: WHITE, fontWeight: '800' }}>{fmtCents(splitRemainingCents)}</Text>
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Quick split presets */}
+                  {!isSplitCardBusy && splitRemainingCents > 0 && (
+                    <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                      {[2, 3, 4].map(n => (
+                        <Pressable
+                          key={n}
+                          onPress={() => { setPendingSplitOtherCents(null); setSplitInput((splitRemainingCents / n / 100).toFixed(2)); }}
+                          style={{ paddingVertical: 8, paddingHorizontal: 11, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: BORDER }}
+                        >
+                          <Text style={{ fontSize: 12, color: MID, fontWeight: '700' }}>÷{n}</Text>
+                        </Pressable>
+                      ))}
+                      <Pressable
+                        onPress={() => { setPendingSplitOtherCents(null); setSplitInput((splitRemainingCents / 100).toFixed(2)); }}
+                        style={{ paddingVertical: 8, paddingHorizontal: 11, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' }}
+                      >
+                        <Text style={{ fontSize: 12, color: BLUE, fontWeight: '700' }}>Remaining</Text>
+                      </Pressable>
+                    </View>
+                  )}
+
+                  {/* Inline confirmation for Other split component */}
+                  {pendingSplitOtherCents !== null && splitRemainingCents > 0 && !isSplitCardBusy && (
+                    <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#FDE68A', marginBottom: 8, gap: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400E' }}>
+                        Confirm external Other payment of {fmtCents(pendingSplitOtherCents)} was received?
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <Pressable
+                          onPress={() => setPendingSplitOtherCents(null)}
+                          style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: WHITE, borderWidth: 1, borderColor: BORDER, alignItems: 'center' }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: MID }}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            const amt = Math.min(pendingSplitOtherCents, splitRemainingCents);
+                            if (amt > 0) {
+                              setSplitParts(ps => [...ps, { amountCents: amt, method: 'other', confirmed: true }]);
+                              setSplitInput('');
+                            }
+                            setPendingSplitOtherCents(null);
+                          }}
+                          style={{ flex: 1.5, paddingVertical: 9, borderRadius: 8, backgroundColor: AMBER, alignItems: 'center' }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: WHITE }}>Confirm Received</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Split tender action buttons: EFTPOS / Cash / Other */}
+                  {splitCurrentCents > 0 && splitRemainingCents > 0 && !isSplitCardBusy && splitCardStep !== 'declined' && pendingSplitOtherCents === null && (
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <Pressable
+                        onPress={handleSplitCardPayment}
+                        disabled={!isOnline}
+                        style={{ flex: 1, backgroundColor: isOnline ? '#EFF6FF' : '#E2E8F0', borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: isOnline ? '#BFDBFE' : BORDER }}
+                      >
+                        <Feather name="credit-card" size={13} color={isOnline ? BLUE : MUTED} />
+                        <Text style={{ fontSize: 12, color: isOnline ? BLUE : MUTED, fontWeight: '700' }}>EFTPOS</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          if (!cashEnabled) return;
+                          const adding = Math.min(splitCurrentCents, splitRemainingCents);
+                          setSplitParts(ps => [...ps, { amountCents: adding, method: 'cash' }]);
+                          setSplitInput('');
+                        }}
+                        disabled={!cashEnabled}
+                        style={{ flex: 1, backgroundColor: cashEnabled ? '#ECFDF5' : '#E2E8F0', borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: cashEnabled ? '#BBF7D0' : BORDER }}
+                      >
+                        <Feather name="dollar-sign" size={13} color={cashEnabled ? GREEN : MUTED} />
+                        <Text style={{ fontSize: 12, color: cashEnabled ? GREEN : MUTED, fontWeight: '700' }}>Cash</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          const adding = Math.min(splitCurrentCents, splitRemainingCents);
+                          if (adding > 0) setPendingSplitOtherCents(adding);
+                        }}
+                        style={{ flex: 1, backgroundColor: '#FFFBEB', borderRadius: 10, paddingVertical: 11, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: '#FDE68A' }}
+                      >
+                        <Feather name="layers" size={13} color={AMBER} />
+                        <Text style={{ fontSize: 12, color: AMBER, fontWeight: '700' }}>Other</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+
+                {/* Numpad */}
+                <View style={{ width: 216, gap: 7 }}>
+                  {[['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3'], ['.', '0', 'backspace']].map((row, ri) => (
+                    <View key={ri} style={{ flexDirection: 'row', gap: 7 }}>
+                      {row.map(k => (
+                        <Pressable
+                          key={k}
+                          onPress={() => {
+                            setPendingSplitOtherCents(null);
+                            handleKeypad(k, setSplitInput, splitInput);
+                          }}
+                          disabled={isSplitCardBusy || splitRemainingCents === 0}
+                          style={({ pressed }) => ({
+                            flex: 1, height: 62,
+                            backgroundColor: pressed ? '#CBD5E1' : k === 'backspace' ? '#FFF1F2' : '#F1F5F9',
+                            borderRadius: 12, borderWidth: 1,
+                            borderColor: k === 'backspace' ? '#FECACA' : '#E2E8F0',
+                            justifyContent: 'center', alignItems: 'center',
+                            opacity: isSplitCardBusy || splitRemainingCents === 0 ? 0.45 : 1,
+                          })}
+                        >
+                          {k === 'backspace'
+                            ? <Feather name="delete" size={20} color={CHERRY} />
+                            : <Text style={{ fontSize: 24, fontWeight: '600', color: DARK }}>{k}</Text>
+                          }
+                        </Pressable>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* ── Other panel ── */}
+            {method === 'other' && (
+              <View style={styles.otherInfoCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#FDE68A' }}>
+                    <Feather name="layers" size={22} color={AMBER} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: DARK }}>Other / External Payment</Text>
+                    <Text style={{ fontSize: 13, color: MID, marginTop: 2, lineHeight: 18 }}>
+                      Record a payment processed outside Linkly (e.g. backup terminal, bank transfer, or external voucher). Does not trigger Linkly or open the cash drawer.
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => setOtherConfirmed(v => !v)}
+                  style={[styles.otherConfirmBox, otherConfirmed && styles.otherConfirmBoxActive]}
+                >
+                  <View style={[styles.otherCheckbox, otherConfirmed && styles.otherCheckboxActive]}>
+                    {otherConfirmed && <Feather name="check" size={16} color={WHITE} />}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: otherConfirmed ? '#15803D' : DARK }}>
+                      {otherConfirmed
+                        ? `Payment of ${fmtCents(chargeTotalCents)} confirmed received`
+                        : `Confirm payment of ${fmtCents(chargeTotalCents)} was received`}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: otherConfirmed ? '#166534' : MUTED, marginTop: 2 }}>
+                      {otherConfirmed
+                        ? 'Ready to complete and record under Other payments.'
+                        : 'Tap to manually confirm before completing this order.'}
+                    </Text>
+                  </View>
+                </Pressable>
+              </View>
+            )}
           </ScrollView>
 
           {/* Footer */}
@@ -628,19 +959,48 @@ export default function PaymentModal({
                 <ActivityIndicator color={WHITE} />
               </View>
             ) : method === 'eftpos' && linklyStep === 'idle' ? (
-              <TouchableOpacity onPress={handleConfirm} style={styles.addToOrderBtn} activeOpacity={0.85}>
+              <TouchableOpacity
+                onPress={handleConfirm}
+                style={[styles.addToOrderBtn, !isOnline && { opacity: 0.5 }]}
+                disabled={!isOnline || loading}
+                activeOpacity={0.85}
+              >
                 <Feather name="credit-card" size={17} color={WHITE} />
                 <Text style={styles.addToOrderBtnText}>Confirm EFTPOS · {fmtCents(chargeTotalCents)}</Text>
               </TouchableOpacity>
             ) : method === 'cash' ? (
-              <TouchableOpacity onPress={handleConfirm} style={[styles.addToOrderBtn, !cashOk && { opacity: 0.5 }]} disabled={!cashOk || loading} activeOpacity={0.85}>
+              <TouchableOpacity
+                onPress={handleConfirm}
+                style={[styles.addToOrderBtn, !cashOk && { opacity: 0.5 }]}
+                disabled={!cashOk || loading}
+                activeOpacity={0.85}
+              >
                 <Feather name="dollar-sign" size={17} color={WHITE} />
                 <Text style={styles.addToOrderBtnText}>Confirm Cash · {fmtCents(chargeTotalCents)}</Text>
               </TouchableOpacity>
             ) : method === 'split' ? (
-              <TouchableOpacity onPress={handleConfirm} style={[styles.addToOrderBtn, !splitOk && { opacity: 0.5 }]} disabled={!splitOk || loading} activeOpacity={0.85}>
+              <TouchableOpacity
+                onPress={handleConfirm}
+                style={[styles.addToOrderBtn, (!splitOk || isSplitCardBusy) && { opacity: 0.5 }]}
+                disabled={!splitOk || isSplitCardBusy || loading}
+                activeOpacity={0.85}
+              >
                 <Feather name="git-branch" size={17} color={WHITE} />
-                <Text style={styles.addToOrderBtnText}>Confirm Split · {fmtCents(chargeTotalCents)}</Text>
+                <Text style={styles.addToOrderBtnText}>
+                  {splitOk
+                    ? `Complete Split · ${fmtCents(chargeTotalCents)}`
+                    : `Remaining ${fmtCents(splitRemainingCents)}`}
+                </Text>
+              </TouchableOpacity>
+            ) : method === 'other' ? (
+              <TouchableOpacity
+                onPress={handleConfirm}
+                style={[styles.addToOrderBtn, !otherOk && { opacity: 0.5 }]}
+                disabled={!otherOk || loading}
+                activeOpacity={0.85}
+              >
+                <Feather name="check-circle" size={17} color={WHITE} />
+                <Text style={styles.addToOrderBtnText}>Complete Other · {fmtCents(chargeTotalCents)}</Text>
               </TouchableOpacity>
             ) : null}
           </View>

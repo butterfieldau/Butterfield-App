@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 
 export const registerCloseMethodEnum = pgEnum("register_close_method", ["manual", "auto"]);
 export const registerCashMovementTypeEnum = pgEnum("register_cash_movement_type", ["add", "remove"]);
-export const registerRefundMethodEnum = pgEnum("register_refund_method", ["cash", "eftpos", "split"]);
+export const registerRefundMethodEnum = pgEnum("register_refund_method", ["cash", "eftpos", "split", "other"]);
 
 export const registerSessionsTable = pgTable("register_sessions", {
   id: text("id").primaryKey(),

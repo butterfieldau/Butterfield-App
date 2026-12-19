@@ -1986,7 +1986,7 @@ router.get('/analytics', async (req, res) => {
 
 router.post('/printer/bytes', async (req, res) => {
   try {
-    const { buildReceiptBytes, buildRegisterSummaryBytes, buildLinklyReceiptBytes, buildOpenDrawerBytes, buildStarOpenDrawerBytes } = await import('../lib/printer.js');
+    const { buildReceiptBytes, buildTaxInvoiceBytes, buildRegisterSummaryBytes, buildLinklyReceiptBytes, buildOpenDrawerBytes, buildStarOpenDrawerBytes } = await import('../lib/printer.js');
     const { job } = req.body as { job?: any };
     const brand: 'epson' | 'star' = job?.printerBrand === 'star' ? 'star' : 'epson';
     if (job?.jobType === 'open_drawer') {
@@ -2026,7 +2026,9 @@ router.post('/printer/bytes', async (req, res) => {
           notes:               'Test print — Butterfield POS',
           printerBrand:        brand,
         };
-    const bytes = buildReceiptBytes(printJob);
+    const bytes = job?.jobType === 'tax_invoice'
+      ? buildTaxInvoiceBytes(printJob)
+      : buildReceiptBytes(printJob);
     return res.json({ data: { bytes: bytes.toString('base64') } });
   } catch (err: any) {
     req.log.error({ err }, 'printer bytes error');

@@ -83,6 +83,12 @@ export function ZReportContent({
               <Text>{fmtAUD(s.cashSalesCents)}</Text>
             </Text>
           )}
+          {(s.otherSalesCents ?? 0) > 0 && (
+            <Text style={z.heroBreakdownItem}>
+              <Text style={z.heroBreakdownDim}>Other  </Text>
+              <Text>{fmtAUD(s.otherSalesCents ?? 0)}</Text>
+            </Text>
+          )}
         </View>
       </View>
 
@@ -137,6 +143,10 @@ export function ZReportContent({
             <View style={z.metricBox}>
               <Text style={z.metricLabel}>CARD SALES</Text>
               <Text style={z.metricValue}>{fmtAUD(s.cardSalesCents)}</Text>
+            </View>
+            <View style={z.metricBox}>
+              <Text style={z.metricLabel}>OTHER SALES</Text>
+              <Text style={z.metricValue}>{fmtAUD(s.otherSalesCents ?? 0)}</Text>
             </View>
           </View>
           <View style={z.divider} />

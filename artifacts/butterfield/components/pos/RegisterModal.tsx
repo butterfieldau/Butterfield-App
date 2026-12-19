@@ -240,6 +240,7 @@ export default function RegisterModal({
                   { label: 'Expected Cash',  value: fmtCents(summary.expectedCashCents) },
                   { label: 'Cash Sales',     value: fmtCents(summary.cashSalesCents) },
                   { label: 'Card Sales',     value: fmtCents(summary.cardSalesCents) },
+                  { label: 'Other Sales',    value: fmtCents(summary.otherSalesCents ?? 0) },
                 ].map(m => (
                   <View key={m.label} style={styles.registerCard}>
                     <Text style={styles.registerMetricLabel}>{m.label}</Text>
@@ -253,6 +254,7 @@ export default function RegisterModal({
                 {([
                   ['Cash Refunds',  fmtCents(summary.cashRefundsCents)],
                   ['Card Refunds',  fmtCents(summary.cardRefundsCents)],
+                  ['Other Refunds', fmtCents(summary.otherRefundsCents ?? 0)],
                   ['Discounts',     fmtCents(summary.discountsCents)],
                   ['Surcharges',    fmtCents(summary.surchargesCents)],
                   ['Cash Added',    fmtCents(summary.cashAddedCents)],

@@ -45,6 +45,7 @@ export function fmtPaymentMethod(method: string): string {
     cash:          'Cash',
     eftpos:        'EFTPOS',
     split:         'Split',
+    other:         'Other',
     unknown:       'Unknown',
   };
   return MAP[method] ?? method.replace(/_/g, ' ');
@@ -78,6 +79,7 @@ export function buildRegisterSummaryPrintLines(report: RegisterSessionReport): s
     `Opening Float\t${fmtAUD(s.startingFloatCents ?? 0)}`,
     `Cash Sales\t${fmtAUD(s.cashSalesCents)}`,
     `Card Sales\t${fmtAUD(s.cardSalesCents)}`,
+    `Other Sales\t${fmtAUD(s.otherSalesCents ?? 0)}`,
     `Refunds\t${fmtAUD(s.totalRefundsCents)}`,
     `Discounts\t${fmtAUD(s.discountsCents)}`,
     `Surcharges\t${fmtAUD(s.surchargesCents)}`,
@@ -184,7 +186,7 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
     .section-label { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; }
     .section-label-text { font-size: 10px; font-weight: 800; color: #94A3B8; letter-spacing: 1.4px; text-transform: uppercase; }
     .card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px; }
-    .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .metric-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
     .metric-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px; }
     .metric-box-label { font-size: 10px; font-weight: 700; color: #94A3B8; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 4px; }
     .metric-box-value { font-size: 17px; font-weight: 800; color: #0F172A; }
@@ -218,6 +220,7 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
       <div class="hero-breakdown">
         <div class="hero-breakdown-item"><span class="hero-breakdown-dim">Card  </span>${fmtAudHtml(s.cardSalesCents)}</div>
         ${s.cashSalesCents > 0 ? `<div class="hero-breakdown-item"><span class="hero-breakdown-dim">Cash  </span>${fmtAudHtml(s.cashSalesCents)}</div>` : ''}
+        ${(s.otherSalesCents ?? 0) > 0 ? `<div class="hero-breakdown-item"><span class="hero-breakdown-dim">Other  </span>${fmtAudHtml(s.otherSalesCents ?? 0)}</div>` : ''}
       </div>
     </div>
 
@@ -253,6 +256,10 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
           <div class="metric-box">
             <div class="metric-box-label">Card Sales</div>
             <div class="metric-box-value">${fmtAudHtml(s.cardSalesCents)}</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-box-label">Other Sales</div>
+            <div class="metric-box-value">${fmtAudHtml(s.otherSalesCents ?? 0)}</div>
           </div>
         </div>
         <table>

@@ -37,8 +37,10 @@ import { buildInvoiceHtml } from '../lib/invoiceTemplate.js';
 import { formatInvoiceNumber } from '../lib/formatInvoiceNumber.js';
 import { claimedRewardsTable } from '@workspace/db';
 import {
+  allocatePaymentBreakdown,
   getRegisterSessionReport,
   listRegisterSessionReports,
+  normalizeSplitPayments,
   updateClosedRegisterSessionNotes,
 } from '../lib/registers.js';
 import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
@@ -716,9 +718,17 @@ router.get('/pos-orders', async (req, res) => {
   const statusFilter      = typeof req.query.status        === 'string' ? req.query.status.trim()        : null;
   const methodFilter      = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod.trim() : null;
   const validStatuses     = ['received','being_prepared','completed','refunded','voided','cancelled'];
-  const validMethods      = ['eftpos','cash','split','card'];
+  const validMethods      = ['eftpos','cash','split','other','card'];
   const safeStatus        = statusFilter && validStatuses.includes(statusFilter) ? statusFilter : null;
   const safeMethod        = methodFilter && validMethods.includes(methodFilter)  ? methodFilter : null;
+
+  const methodSql = safeMethod === 'split'
+    ? sql`AND (o.payment_method = 'split' OR (o.split_payments IS NOT NULL AND jsonb_typeof(o.split_payments) = 'array' AND jsonb_array_length(o.split_payments) > 1))`
+    : safeMethod === 'eftpos' || safeMethod === 'card'
+    ? sql`AND LOWER(COALESCE(o.payment_method, 'eftpos')) IN ('eftpos', 'card') AND NOT (o.split_payments IS NOT NULL AND jsonb_typeof(o.split_payments) = 'array' AND jsonb_array_length(o.split_payments) > 1)`
+    : safeMethod
+    ? sql`AND LOWER(COALESCE(o.payment_method, 'eftpos')) = ${safeMethod}`
+    : sql``;
 
   const result = await db.execute(sql`
     SELECT
@@ -742,7 +752,7 @@ router.get('/pos-orders', async (req, res) => {
       AND o.created_at >= (${dateStr}::date)::timestamp AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
       AND o.created_at <  (${dateStr}::date + interval '1 day')::timestamp AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
       ${safeStatus ? sql`AND o.status = ${safeStatus}` : sql``}
-      ${safeMethod ? sql`AND o.payment_method = ${safeMethod}` : sql``}
+      ${methodSql}
     ORDER BY o.created_at DESC
     LIMIT 500
   `);
@@ -794,40 +804,63 @@ router.get('/pos/summary', async (req, res) => {
   }
   const result = await db.execute(sql`
     SELECT
-      COUNT(*)                                                                        AS total_count,
-      COUNT(*) FILTER (WHERE status NOT IN ('cancelled','voided','refunded'))::int    AS ticket_count,
-      COALESCE(SUM(total_cents) FILTER (WHERE status NOT IN ('cancelled','voided','refunded')),0)::bigint AS total_revenue_cents,
-      COALESCE(SUM(total_cents) FILTER (WHERE status NOT IN ('cancelled','voided','refunded') AND LOWER(COALESCE(payment_method,'eftpos'))='cash'),0)::bigint AS cash_cents,
-      COUNT(*) FILTER (WHERE status IN ('voided','cancelled'))::int                  AS void_count,
-      COUNT(*) FILTER (WHERE status = 'refunded')::int                               AS refund_count,
-      JSON_AGG(items) FILTER (WHERE status NOT IN ('cancelled','voided','refunded'))  AS all_items_json
+      status,
+      total_cents,
+      payment_method,
+      split_payments,
+      items
     FROM orders
     WHERE source = 'pos'
       AND created_at >= (${dateStr}::date)::timestamp AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
       AND created_at <  (${dateStr}::date + interval '1 day')::timestamp AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
   `);
-  const row = ((result.rows ?? result as unknown as any[]) as any[])[0] ?? {};
-  const ticketCount      = Number(row.ticket_count ?? 0);
-  const totalRevenue     = Number(row.total_revenue_cents ?? 0);
-  const cashCents        = Number(row.cash_cents ?? 0);
-  const eftposCents      = totalRevenue - cashCents;
-  const avgTicketCents   = ticketCount > 0 ? Math.round(totalRevenue / ticketCount) : 0;
+  const rows = ((result.rows ?? result as unknown as any[]) as Array<{
+    status: string;
+    total_cents: string | number;
+    payment_method: string | null;
+    split_payments: unknown;
+    items: unknown;
+  }>);
 
-  // Compute top-selling item from items JSONB arrays
+  let ticketCount = 0;
+  let totalRevenue = 0;
+  let cashCents = 0;
+  let eftposCents = 0;
+  let otherCents = 0;
+  let voidCount = 0;
+  let refundCount = 0;
   const itemCounts: Record<string, number> = {};
-  try {
-    const allItemsJson = row.all_items_json;
-    const txArrays: any[][] = Array.isArray(allItemsJson) ? allItemsJson : (allItemsJson ? JSON.parse(allItemsJson) : []);
-    for (const items of txArrays) {
-      if (!Array.isArray(items)) continue;
-      for (const item of items) {
-        const name = item?.name ?? item?.productName ?? 'Item';
-        const qty  = Number(item?.quantity ?? item?.qty ?? 1);
-        itemCounts[name] = (itemCounts[name] ?? 0) + qty;
-      }
-    }
-  } catch { /* ignore parse errors */ }
 
+  for (const r of rows) {
+    if (r.status === 'voided' || r.status === 'cancelled') {
+      voidCount += 1;
+      continue;
+    }
+    if (r.status === 'refunded') {
+      refundCount += 1;
+      continue;
+    }
+    ticketCount += 1;
+    const total = Number(r.total_cents ?? 0);
+    totalRevenue += total;
+    const breakdown = allocatePaymentBreakdown(total, r.payment_method, r.split_payments);
+    cashCents += breakdown.cash;
+    eftposCents += breakdown.card;
+    otherCents += breakdown.other;
+
+    try {
+      const items = Array.isArray(r.items) ? r.items : (typeof r.items === 'string' ? JSON.parse(r.items) : []);
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const name = item?.name ?? item?.productName ?? 'Item';
+          const qty  = Number(item?.quantity ?? item?.qty ?? 1);
+          itemCounts[name] = (itemCounts[name] ?? 0) + qty;
+        }
+      }
+    } catch { /* ignore parse errors */ }
+  }
+
+  const avgTicketCents = ticketCount > 0 ? Math.round(totalRevenue / ticketCount) : 0;
   const topEntry = Object.entries(itemCounts).sort(([, a], [, b]) => b - a)[0] ?? null;
   const topItem  = topEntry ? { name: topEntry[0], qty: topEntry[1] } : null;
 
@@ -839,8 +872,9 @@ router.get('/pos/summary', async (req, res) => {
       avgTicketCents,
       cashCents,
       eftposCents,
-      voidCount:         Number(row.void_count ?? 0),
-      refundCount:       Number(row.refund_count ?? 0),
+      otherCents,
+      voidCount,
+      refundCount,
       topItem,
     },
   });
@@ -858,9 +892,17 @@ router.get('/pos/transactions', async (req, res) => {
   const statusFilter = typeof req.query.status        === 'string' ? req.query.status.trim()        : null;
   const methodFilter = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod.trim() : null;
   const validStatuses = ['received','being_prepared','completed','refunded','voided','cancelled'];
-  const validMethods  = ['eftpos','cash','split','card'];
+  const validMethods  = ['eftpos','cash','split','other','card'];
   const safeStatus    = statusFilter && validStatuses.includes(statusFilter) ? statusFilter : null;
   const safeMethod    = methodFilter && validMethods.includes(methodFilter)  ? methodFilter : null;
+
+  const methodSql = safeMethod === 'split'
+    ? sql`AND (o.payment_method = 'split' OR (o.split_payments IS NOT NULL AND jsonb_typeof(o.split_payments) = 'array' AND jsonb_array_length(o.split_payments) > 1))`
+    : safeMethod === 'eftpos' || safeMethod === 'card'
+    ? sql`AND LOWER(COALESCE(o.payment_method, 'eftpos')) IN ('eftpos', 'card') AND NOT (o.split_payments IS NOT NULL AND jsonb_typeof(o.split_payments) = 'array' AND jsonb_array_length(o.split_payments) > 1)`
+    : safeMethod
+    ? sql`AND LOWER(COALESCE(o.payment_method, 'eftpos')) = ${safeMethod}`
+    : sql``;
 
   const result = await db.execute(sql`
     SELECT
@@ -887,7 +929,7 @@ router.get('/pos/transactions', async (req, res) => {
       AND o.created_at >= (${dateStr}::date)::timestamp AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
       AND o.created_at <  (${dateStr}::date + interval '1 day')::timestamp AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
       ${safeStatus ? sql`AND o.status = ${safeStatus}` : sql``}
-      ${safeMethod ? sql`AND o.payment_method = ${safeMethod}` : sql``}
+      ${methodSql}
     ORDER BY o.created_at DESC
     LIMIT 500
   `);
@@ -1079,9 +1121,15 @@ router.post('/pos/transactions/:id/refund', async (req, res) => {
     }
   }
 
+  const orderPaymentMethod = String((order as any).paymentMethod ?? '').toLowerCase();
+  const manualLabel = orderPaymentMethod === 'other'
+    ? 'other'
+    : orderPaymentMethod === 'split'
+    ? 'split'
+    : 'cash';
   const refundNote = refundType === 'stripe'
     ? `Refunded via Stripe${reason ? ` — ${reason}` : ''}`
-    : `Refunded manually (cash)${reason ? ` — ${reason}` : ''}`;
+    : `Refunded manually (${manualLabel})${reason ? ` — ${reason}` : ''}`;
   const combinedNotes = [order.notes, refundNote].filter(Boolean).join(' | ');
 
   const [updated] = await db
@@ -3903,20 +3951,48 @@ router.get('/reports/payments', async (req, res) => {
   const rows = await db.execute(sql`
     SELECT
       COALESCE(payment_method_type, payment_method, 'unknown') AS method,
-      COUNT(*)::int                                            AS order_count,
-      SUM(total_cents)::bigint                                 AS revenue
+      split_payments,
+      total_cents
     FROM orders
     WHERE created_at >= ${fromDate}
       AND created_at <= ${toDate}
-      AND status NOT IN ('cancelled','refunded')
-    GROUP BY COALESCE(payment_method_type, payment_method, 'unknown')
+      AND status NOT IN ('cancelled','refunded','voided')
   `);
 
-  const breakdown = ((rows as any).rows ?? (rows as unknown as any[])).map((r: any) => ({
-    method:       String(r.method ?? 'unknown'),
-    orderCount:   Number(r.order_count ?? 0),
-    revenueCents: Number(r.revenue ?? 0),
-  }));
+  const rawRows = ((rows as any).rows ?? (rows as unknown as any[])) as Array<{
+    method: string | null;
+    split_payments: unknown;
+    total_cents: string | number;
+  }>;
+
+  const totals = new Map<string, { orderCount: number; revenueCents: number }>();
+  const add = (method: string, revenueCents: number, countInc = 1) => {
+    const prev = totals.get(method) ?? { orderCount: 0, revenueCents: 0 };
+    prev.orderCount += countInc;
+    prev.revenueCents += revenueCents;
+    totals.set(method, prev);
+  };
+
+  for (const r of rawRows) {
+    const splits = normalizeSplitPayments(r.split_payments);
+    if (splits.length > 0) {
+      const seenMethods = new Set<string>();
+      for (const sp of splits) {
+        add(sp.method, sp.amountCents, seenMethods.has(sp.method) ? 0 : 1);
+        seenMethods.add(sp.method);
+      }
+    } else {
+      add(String(r.method ?? 'unknown').toLowerCase(), Number(r.total_cents ?? 0), 1);
+    }
+  }
+
+  const breakdown = Array.from(totals.entries())
+    .map(([method, stats]) => ({
+      method,
+      orderCount: stats.orderCount,
+      revenueCents: stats.revenueCents,
+    }))
+    .sort((a, b) => b.revenueCents - a.revenueCents);
 
   return res.json({ data: breakdown });
 });

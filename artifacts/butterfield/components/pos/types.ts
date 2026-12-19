@@ -250,6 +250,7 @@ export function buildRegisterSummaryPrintLines(report: RegisterSessionReport, ch
     'Opening Float\t' + fmtCents(s.startingFloatCents ?? 0),
     'Cash Sales\t' + fmtCents(s.cashSalesCents),
     'Card Sales\t' + fmtCents(s.cardSalesCents),
+    'Other Sales\t' + fmtCents(s.otherSalesCents ?? 0),
     'Refunds\t' + fmtCents(s.totalRefundsCents),
     'Discounts\t' + fmtCents(s.discountsCents),
     'Surcharges\t' + fmtCents(s.surchargesCents),
@@ -278,11 +279,20 @@ export function buildRegisterSummaryPrintLines(report: RegisterSessionReport, ch
 
 import type { PosOrderItem, PosLoyaltyResult } from '@/lib/api';
 
+export type PosPaymentMethod = 'cash' | 'eftpos' | 'split' | 'other';
+
+export interface PosSplitPaymentItem {
+  method: 'cash' | 'eftpos' | 'other' | string;
+  amountCents: number;
+  linklySessionId?: string | null;
+  confirmed?: boolean;
+}
+
 export interface PosCompletedOrder {
   id: string; orderNumber: string; invoiceNumber: string; totalCents: number;
-  paymentMethod: 'cash' | 'eftpos' | 'split';
+  paymentMethod: PosPaymentMethod;
   amountTenderedCents?: number; surchargeCents: number;
-  splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+  splitPayments?: PosSplitPaymentItem[];
   loyaltyResult: PosLoyaltyResult | null;
   customerName: string; customerEmail?: string;
   ticketItems: Array<{ name: string; quantity: number; unitPriceCents: number; variantName?: string; options: string[]; notes?: string }>;
@@ -290,9 +300,10 @@ export interface PosCompletedOrder {
 }
 
 export interface PosDiscountPinGate {
-  paymentMethod: 'cash' | 'eftpos' | 'split';
+  paymentMethod: PosPaymentMethod;
+  otherPaymentConfirmed?: boolean;
   amountTenderedCents?: number; surchargeCents?: number;
-  splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+  splitPayments?: PosSplitPaymentItem[];
 }
 
 export interface PosRegisterApprovalPrompt {
@@ -300,9 +311,10 @@ export interface PosRegisterApprovalPrompt {
 }
 
 export interface PosOrderVars {
-  paymentMethod: 'cash' | 'eftpos' | 'split';
+  paymentMethod: PosPaymentMethod;
+  otherPaymentConfirmed?: boolean;
   amountTenderedCents?: number; surchargeCents?: number;
-  splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[];
+  splitPayments?: PosSplitPaymentItem[];
   linklySessionId?: string; supervisorPin?: string;
 }
 
@@ -312,7 +324,8 @@ export function buildPosOrderPayload(ticket: Ticket, idempotencyKey: string, var
     items: buildPosItems(ticket.items),
     coffeeItemCount: ticket.items.filter(i => i.category.toLowerCase() === 'coffee').reduce((sum, i) => sum + (i.quantity ?? 1), 0),
     orderType: ticket.orderType,
-    paymentMethod: (vars.paymentMethod === 'split' ? 'eftpos' : vars.paymentMethod) as 'cash' | 'eftpos',
+    paymentMethod: vars.paymentMethod,
+    otherPaymentConfirmed: vars.otherPaymentConfirmed,
     amountTenderedCents: vars.amountTenderedCents, surchargeCents: vars.surchargeCents, splitPayments: vars.splitPayments, linklySessionId: vars.linklySessionId,
     customerId: ticket.customer?.userId, notes: ticket.notes || undefined,
     customerDetails: details && customerDetailsName(details)

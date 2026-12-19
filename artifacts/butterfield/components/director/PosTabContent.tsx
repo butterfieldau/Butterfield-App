@@ -49,7 +49,15 @@ const POS_METHOD_CONFIG: Record<string, { label: string; color: string }> = {
   eftpos: { label: 'EFTPOS', color: BLUE },
   cash:   { label: 'Cash',   color: GREEN },
   split:  { label: 'Split',  color: PURPLE },
+  other:  { label: 'Other',  color: AMBER },
 };
+
+function fmtSplitPartLabel(method: string): string {
+  const m = String(method ?? '').toLowerCase();
+  if (m === 'cash') return 'Cash';
+  if (m === 'other') return 'Other';
+  return 'EFTPOS';
+}
 
 function getPosPaymentLabel(tx: PosTransaction): { label: string; color: string } {
   if (tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1) {
@@ -128,6 +136,11 @@ function PosTransactionCard({
       <Text style={{ fontSize: 13, color: TEXT_MUTED, lineHeight: 18 }} numberOfLines={2}>
         {summarisePosItems(tx.items)}
       </Text>
+      {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
+        <Text style={{ fontSize: 11, color: PURPLE, fontWeight: '600' }}>
+          {tx.splitPayments.map((sp: any) => `${fmtSplitPartLabel(sp.method)} ${fmtCents(Number(sp.amountCents ?? 0))}`).join(' · ')}
+        </Text>
+      )}
       {hasExtras && (
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
           {tx.discountCents > 0 && <Text style={{ fontSize: 12, color: GREEN }}>−{fmtCents(tx.discountCents)} disc</Text>}
@@ -200,6 +213,8 @@ const POS_CHIP_FILTERS = [
   { key: 'all',      label: 'All' },
   { key: 'eftpos',   label: 'EFTPOS' },
   { key: 'cash',     label: 'Cash' },
+  { key: 'split',    label: 'Split' },
+  { key: 'other',    label: 'Other' },
   { key: 'refunded', label: 'Refunded' },
   { key: 'voided',   label: 'Voided' },
 ] as const;
@@ -210,9 +225,11 @@ function applyPosChipFilter(tx: PosTransaction, chip: PosChipKey): boolean {
   if (chip === 'refunded') return tx.status === 'refunded';
   if (chip === 'voided')   return tx.status === 'voided' || tx.status === 'cancelled';
   const method  = (tx.paymentMethod ?? 'eftpos').toLowerCase();
-  const isSplit = tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1;
+  const isSplit = method === 'split' || (tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1);
+  if (chip === 'split')  return isSplit;
   if (chip === 'eftpos') return !isSplit && (method === 'eftpos' || method === 'card');
   if (chip === 'cash')   return !isSplit && method === 'cash';
+  if (chip === 'other')  return !isSplit && method === 'other';
   return true;
 }
 
@@ -389,9 +406,15 @@ export function PosTabContent({
     const label      = tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase();
     const method     = (tx.paymentMethod ?? '').toLowerCase();
     const isCash     = method === 'cash';
+    const isOther    = method === 'other';
+    const isSplit    = method === 'split' || (Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1);
     const description = isCash
       ? `Refund ${label} (${fmtCents(tx.totalCents)})? This will mark it refunded as a manual cash refund.`
-      : `Refund ${label} (${fmtCents(tx.totalCents)})? This will issue a Stripe refund to the customer.`;
+      : isOther
+      ? `Refund ${label} (${fmtCents(tx.totalCents)})? This will record a manual Other payment refund.`
+      : isSplit
+      ? `Refund ${label} (${fmtCents(tx.totalCents)})? This will record a manual split payment refund.`
+      : `Refund ${label} (${fmtCents(tx.totalCents)})? This will issue a Stripe refund if applicable or mark it refunded.`;
     Alert.alert(
       'Refund Transaction',
       description,
@@ -540,8 +563,26 @@ export function PosTabContent({
             const revenue     = useSummary ? (summary?.totalRevenueCents ?? settled.reduce((s, tx) => s + tx.totalCents, 0)) : settled.reduce((s, tx) => s + tx.totalCents, 0);
             const count       = useSummary ? (summary?.ticketCount       ?? settled.length) : settled.length;
             const avgCents    = useSummary ? (summary?.avgTicketCents    ?? (count > 0 ? Math.round(revenue / count) : 0)) : (count > 0 ? Math.round(revenue / count) : 0);
-            const cashCents   = useSummary ? (summary?.cashCents ?? settled.filter(tx => (tx.paymentMethod ?? '').toLowerCase() === 'cash').reduce((s, tx) => s + tx.totalCents, 0)) : settled.filter(tx => (tx.paymentMethod ?? '').toLowerCase() === 'cash').reduce((s, tx) => s + tx.totalCents, 0);
-            const eftposCents = useSummary ? (summary?.eftposCents ?? (revenue - cashCents)) : (revenue - cashCents);
+            const computedBreakdown = settled.reduce((acc, tx) => {
+              if (Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0) {
+                tx.splitPayments.forEach((sp: any) => {
+                  const m = String(sp?.method ?? '').toLowerCase();
+                  const amt = Number(sp?.amountCents ?? 0);
+                  if (m === 'cash') acc.cash += amt;
+                  else if (m === 'other') acc.other += amt;
+                  else acc.eftpos += amt;
+                });
+              } else {
+                const m = (tx.paymentMethod ?? 'eftpos').toLowerCase();
+                if (m === 'cash') acc.cash += tx.totalCents;
+                else if (m === 'other') acc.other += tx.totalCents;
+                else acc.eftpos += tx.totalCents;
+              }
+              return acc;
+            }, { cash: 0, eftpos: 0, other: 0 });
+            const cashCents   = useSummary ? (summary?.cashCents ?? computedBreakdown.cash) : computedBreakdown.cash;
+            const otherCents  = useSummary ? (summary?.otherCents ?? computedBreakdown.other) : computedBreakdown.other;
+            const eftposCents = useSummary ? (summary?.eftposCents ?? computedBreakdown.eftpos) : computedBreakdown.eftpos;
 
             const isRefundedView = chipFilter === 'refunded';
             const isVoidedView   = chipFilter === 'voided';
@@ -556,6 +597,8 @@ export function PosTabContent({
 
             const heroTitle = chipFilter === 'eftpos'   ? 'EFTPOS Revenue'
                             : chipFilter === 'cash'     ? 'Cash Revenue'
+                            : chipFilter === 'split'    ? 'Split Revenue'
+                            : chipFilter === 'other'    ? 'Other Revenue'
                             : isRefundedView            ? 'Refunded Amount'
                             : isVoidedView              ? 'Voided Amount'
                             : 'Total Revenue';
@@ -616,16 +659,20 @@ export function PosTabContent({
                   </View>
                 </View>
                 )}
-                {/* EFTPOS/Cash split bar — only meaningful for the combined "All" view */}
+                {/* EFTPOS/Cash/Other split bar — only meaningful for the combined "All" view */}
                 {!isFiltered && (
                   <View style={{ backgroundColor: SURFACE, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: BORDER, marginBottom: 24, gap: 8 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED }}>EFTPOS ({revenue > 0 ? Math.round(eftposCents / revenue * 100) : 0}%)</Text>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED }}>CASH ({revenue > 0 ? Math.round(cashCents / revenue * 100) : 0}%)</Text>
+                      {otherCents > 0 && (
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: AMBER }}>OTHER ({revenue > 0 ? Math.round(otherCents / revenue * 100) : 0}%)</Text>
+                      )}
                     </View>
                     <View style={{ height: 8, backgroundColor: BG, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' }}>
                       <View style={{ flex: eftposCents || 0.0001, backgroundColor: BLUE }} />
                       <View style={{ flex: cashCents || 0.0001, backgroundColor: GREEN }} />
+                      {otherCents > 0 && <View style={{ flex: otherCents, backgroundColor: AMBER }} />}
                     </View>
                   </View>
                 )}

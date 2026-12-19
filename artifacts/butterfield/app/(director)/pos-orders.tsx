@@ -33,6 +33,7 @@ const METHOD_CONFIG: Record<string, { label: string; color: string }> = {
   eftpos: { label: 'EFTPOS',  color: BLUE   },
   cash:   { label: 'Cash',    color: GREEN  },
   split:  { label: 'Split',   color: PURPLE },
+  other:  { label: 'Other',   color: AMBER  },
 };
 
 // ── Sydney-aware date helpers ─────────────────────────────────────────────────
@@ -137,6 +138,12 @@ function PosCard({ tx }: { tx: PosTransaction }) {
       <Text style={s.items} numberOfLines={2}>
         {summariseItems(tx.items)}
       </Text>
+
+      {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
+        <Text style={{ fontSize: 11, color: PURPLE, fontWeight: '600' }}>
+          {tx.splitPayments.map((sp: any) => `${sp?.method === 'cash' ? 'Cash' : sp?.method === 'other' ? 'Other' : 'EFTPOS'} ${fmtCents(Number(sp?.amountCents ?? 0))}`).join(' · ')}
+        </Text>
+      )}
 
       {hasExtras && (
         <View style={s.extraRow}>

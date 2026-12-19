@@ -24,6 +24,7 @@ export interface PrintJob {
   scheduledFor?: Date | null;
   jobType?: 'receipt' | 'tax_invoice' | 'register_summary';
   paymentMethod?: string;
+  splitPayments?: Array<{ method: string; amountCents: number }> | null;
   autoDrawer?: boolean;
   drawerPin?: 0 | 1;
   invoiceBusinessName?:  string;

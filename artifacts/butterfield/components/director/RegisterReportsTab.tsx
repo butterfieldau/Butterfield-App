@@ -200,7 +200,7 @@ export default function RegisterReportsTab() {
     try {
       const header = [
         'Trading Date', 'Register', 'Location', 'Opened By', 'Closed By', 'Close Method',
-        'Opening Float', 'Cash Sales', 'Card Sales', 'Total Refunds', 'Discounts', 'Surcharges',
+        'Opening Float', 'Cash Sales', 'Card Sales', 'Other Sales', 'Total Refunds', 'Discounts', 'Surcharges',
         'Cash Added', 'Cash Removed', 'Expected Cash', 'Actual Cash', 'Variance', 'Total Sales',
         'Close Note', 'Variance Note',
       ];
@@ -211,6 +211,7 @@ export default function RegisterReportsTab() {
           report.openedByName ?? '', report.closedByName ?? '',
           report.autoClosed ? 'Auto Close' : 'Manual Close',
           (sm.startingFloatCents ?? 0) / 100, sm.cashSalesCents / 100, sm.cardSalesCents / 100,
+          (sm.otherSalesCents ?? 0) / 100,
           sm.totalRefundsCents / 100, sm.discountsCents / 100, sm.surchargesCents / 100,
           sm.cashAddedCents / 100, sm.cashRemovedCents / 100, sm.expectedCashCents / 100,
           sm.actualCountedCashCents == null ? '' : sm.actualCountedCashCents / 100,
@@ -354,6 +355,12 @@ export default function RegisterReportsTab() {
                           <Text style={s.registerRevBreakdownItem}>
                             <Text style={s.registerRevBreakdownDim}>Cash </Text>
                             {fmtAUD(report.summary.cashSalesCents)}
+                          </Text>
+                        )}
+                        {(report.summary.otherSalesCents ?? 0) > 0 && (
+                          <Text style={s.registerRevBreakdownItem}>
+                            <Text style={s.registerRevBreakdownDim}>Other </Text>
+                            {fmtAUD(report.summary.otherSalesCents ?? 0)}
                           </Text>
                         )}
                       </View>

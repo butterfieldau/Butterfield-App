@@ -505,7 +505,7 @@ function PosScreenInner() {
   }, [activeIdx]);
 
   const createOrderMutation = useMutation({
-    mutationFn: (vars: { paymentMethod: 'cash' | 'eftpos' | 'split'; amountTenderedCents?: number; surchargeCents?: number; splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[]; linklySessionId?: string; supervisorPin?: string }) =>
+    mutationFn: (vars: PosOrderVars) =>
       api.pos.createOrder(buildOrderPayload(vars)),
     onSuccess: (res, vars) => {
       const snapshotItems = activeTicket.items.map(i => ({ name: i.productName, quantity: i.quantity, unitPriceCents: i.unitPriceCents, variantName: i.variantName ?? undefined, options: (i.selectedOptions ?? []).map((o: any) => o.optionName ?? o.textValue ?? '').filter(Boolean) as string[], notes: i.notes?.trim() || undefined }));
@@ -529,7 +529,8 @@ function PosScreenInner() {
       const store = storeData as any;
       const fetchBytes = isShopDisplay ? api.shopDisplay.printerBytes : api.director.printerBytes;
       const alreadyPrinted = vars.linklySessionId ? receiptPrintedRef.current.has(vars.linklySessionId) : false;
-      const isCashSale = vars.paymentMethod === 'cash' || vars.paymentMethod === 'split';
+      const hasCashCollected = vars.paymentMethod === 'cash'
+        || (vars.paymentMethod === 'split' && !!vars.splitPayments?.some(p => p.method === 'cash' && p.amountCents > 0));
       const printOrderId = res.data.id;
       const isStar = store?.printerBrand === 'star';
       if (!alreadyPrinted && store?.autoPrint && store?.printerIp) {
@@ -538,25 +539,25 @@ function PosScreenInner() {
         // Star: never embed DLE DC4 drawer bytes in the print stream — the StarXpand SDK buffers
         // data and real-time commands are not processed correctly via printRawData. Drawer is
         // opened explicitly via openDrawerWithTracking() (StarXpand CommandBuilder) below.
-        _sendReceiptPrint({ orderId: printOrderId, customerName: snapshotCustomerName, type: 'pickup', items: snapshotItems, totalCents: res.data.totalCents, discountCents: discountAmountCents, surchargeCents: reconciledSurchargeCents, loyaltyPointsEarned: res.loyaltyResult?.pointsEarned, notes: activeTicket.notes?.trim() || undefined, printerBrand: store.printerBrand ?? 'epson', autoDrawer: !isStar && !!(store as any).autoDrawer, drawerPin: ((store as any).drawerPin ?? 0) as 0 | 1 }, store.printerIp, store.printerPort ?? 9100, fetchBytes)
+        _sendReceiptPrint({ orderId: printOrderId, customerName: snapshotCustomerName, type: 'pickup', items: snapshotItems, totalCents: res.data.totalCents, discountCents: discountAmountCents, surchargeCents: reconciledSurchargeCents, paymentMethod: vars.paymentMethod, splitPayments: vars.splitPayments, loyaltyPointsEarned: res.loyaltyResult?.pointsEarned, notes: activeTicket.notes?.trim() || undefined, printerBrand: store.printerBrand ?? 'epson', autoDrawer: !isStar && hasCashCollected && !!(store as any).autoDrawer, drawerPin: ((store as any).drawerPin ?? 0) as 0 | 1 }, store.printerIp, store.printerPort ?? 9100, fetchBytes)
           .then(() => updatePrintStatus(printOrderId, 'printed'))
           .catch(() => updatePrintStatus(printOrderId, 'failed'));
       } else if (alreadyPrinted && vars.linklySessionId) {
         linklySessionToOrderIdRef.current[vars.linklySessionId] = printOrderId;
         const ls = linklyPrintStatusRef.current[vars.linklySessionId];
         if (ls) { updatePrintStatus(printOrderId, ls); } else { updatePrintStatus(printOrderId, 'pending'); }
-      } else if (!alreadyPrinted && !store?.autoPrint && store?.autoDrawer && store?.printerIp && isCashSale) {
+      } else if (!alreadyPrinted && !store?.autoPrint && store?.autoDrawer && store?.printerIp && hasCashCollected) {
         openDrawerWithTracking().catch(() => {});
       }
       // Star drawer: always use the StarXpand SDK CommandBuilder for cash sales — fired
       // separately from the print job so the real-time drawer pulse is not lost in the data stream.
-      if (!alreadyPrinted && isStar && store?.autoDrawer && store?.printerIp && isCashSale) {
+      if (!alreadyPrinted && isStar && store?.autoDrawer && store?.printerIp && hasCashCollected) {
         openDrawerWithTracking().catch(() => {});
       }
     },
     onError: (err: any, vars) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      if (err?.body?.code === 'DISCOUNT_PIN_REQUIRED') { setDiscountPinGate({ paymentMethod: vars.paymentMethod, amountTenderedCents: vars.amountTenderedCents, surchargeCents: vars.surchargeCents, splitPayments: vars.splitPayments }); return; }
+      if (err?.body?.code === 'DISCOUNT_PIN_REQUIRED') { setDiscountPinGate({ paymentMethod: vars.paymentMethod, otherPaymentConfirmed: vars.otherPaymentConfirmed, amountTenderedCents: vars.amountTenderedCents, surchargeCents: vars.surchargeCents, splitPayments: vars.splitPayments }); return; }
       if (err?.body?.code === 'REGISTER_FLOAT_REQUIRED') { setShowPayment(false); setShowRegisterPin(true); Alert.alert('Cash Float Required', err?.message ?? 'Enter the opening cash float before taking cash payments.'); return; }
       Alert.alert('Order Failed', err?.message ?? 'Could not complete order. Please try again.');
     },
@@ -589,9 +590,9 @@ function PosScreenInner() {
     onError: (err: any) => Alert.alert('Register Setting', err?.message ?? 'Could not update auto-close.'),
   });
 
-  const handleChargeConfirm = useCallback((params: { method: 'cash' | 'eftpos' | 'split'; amountTenderedCents?: number; surchargeCents: number; splitPayments?: { method: string; amountCents: number; linklySessionId?: string | null }[]; linklySessionId?: string }) => {
+  const handleChargeConfirm = useCallback((params: { method: PosOrderVars['paymentMethod']; otherPaymentConfirmed?: boolean; amountTenderedCents?: number; surchargeCents: number; splitPayments?: PosOrderVars['splitPayments']; linklySessionId?: string }) => {
     if (createOrderMutation.isPending) return;
-    const mutateVars = { paymentMethod: params.method, amountTenderedCents: params.amountTenderedCents, surchargeCents: params.surchargeCents, splitPayments: params.splitPayments, linklySessionId: params.linklySessionId };
+    const mutateVars: PosOrderVars = { paymentMethod: params.method, otherPaymentConfirmed: params.otherPaymentConfirmed, amountTenderedCents: params.amountTenderedCents, surchargeCents: params.surchargeCents, splitPayments: params.splitPayments, linklySessionId: params.linklySessionId };
     if (!isOnline) {
       const payload = buildOrderPayload(mutateVars);
       const totalCents = ticketTotal(activeTicket);
@@ -795,7 +796,7 @@ function PosScreenInner() {
             const store = storeData as any;
             if (!store?.printerIp) { Alert.alert('No Printer', 'Configure a printer IP in POS settings to print.'); return; }
             const fetchBytes = isShopDisplay ? api.shopDisplay.printerBytes : api.director.printerBytes;
-            sendTaxInvoicePrint({ orderId: completedOrder.id, invoiceNumber: completedOrder.invoiceNumber, customerName: completedOrder.customerName, type: 'pickup', items: completedOrder.ticketItems, totalCents: completedOrder.totalCents, discountCents: completedOrder.discountAmountCents, surchargeCents: completedOrder.surchargeCents, loyaltyPointsEarned: completedOrder.loyaltyResult?.pointsEarned, printerBrand: store.printerBrand ?? 'epson', paymentMethod: completedOrder.paymentMethod }, store.printerIp, store.printerPort ?? 9100, fetchBytes).catch((e: any) => Alert.alert('Print Failed', e?.message ?? 'Could not reach printer.'));
+            sendTaxInvoicePrint({ orderId: completedOrder.id, invoiceNumber: completedOrder.invoiceNumber, customerName: completedOrder.customerName, type: 'pickup', items: completedOrder.ticketItems, totalCents: completedOrder.totalCents, discountCents: completedOrder.discountAmountCents, surchargeCents: completedOrder.surchargeCents, loyaltyPointsEarned: completedOrder.loyaltyResult?.pointsEarned, printerBrand: store.printerBrand ?? 'epson', paymentMethod: completedOrder.paymentMethod, splitPayments: completedOrder.splitPayments }, store.printerIp, store.printerPort ?? 9100, fetchBytes).catch((e: any) => Alert.alert('Print Failed', e?.message ?? 'Could not reach printer.'));
           }}
         />
       )}

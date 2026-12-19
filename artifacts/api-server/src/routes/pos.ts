@@ -908,6 +908,7 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
     items: rawItems,
     orderType,
     paymentMethod,
+    otherPaymentConfirmed,
     amountTenderedCents,
     surchargeCents: rawSurchargeCents,
     splitPayments: rawSplitPayments,
@@ -1035,14 +1036,66 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     return res.status(400).json({ error: 'Order must have at least one item' });
   }
-  if (!['cash', 'eftpos', 'split'].includes(paymentMethod)) {
-    return res.status(400).json({ error: 'paymentMethod must be cash, eftpos or split' });
+  if (!['cash', 'eftpos', 'split', 'other'].includes(paymentMethod)) {
+    return res.status(400).json({ error: 'paymentMethod must be cash, eftpos, split or other' });
+  }
+  if (paymentMethod === 'other' && otherPaymentConfirmed !== true) {
+    return res.status(400).json({
+      error: 'Please confirm that the Other payment has been received before completing the order.',
+      code: 'OTHER_PAYMENT_CONFIRMATION_REQUIRED',
+    });
+  }
+
+  let splitPayments: Array<{ method: 'cash' | 'eftpos' | 'other'; amountCents: number; linklySessionId?: string | null; confirmed?: boolean }> | null = null;
+  if (paymentMethod === 'split') {
+    if (!Array.isArray(rawSplitPayments) || rawSplitPayments.length === 0) {
+      return res.status(400).json({ error: 'Split payments require at least one payment component.' });
+    }
+    const sanitizedSplits: Array<{ method: 'cash' | 'eftpos' | 'other'; amountCents: number; linklySessionId?: string | null; confirmed?: boolean }> = [];
+    for (const part of rawSplitPayments) {
+      const m = part && typeof part === 'object' ? String((part as any).method ?? '').toLowerCase() : '';
+      const normalizedM = m === 'card' ? 'eftpos' : m;
+      const amt = part && typeof part === 'object' ? Math.round(Number((part as any).amountCents ?? 0)) : 0;
+      if (!['cash', 'eftpos', 'other'].includes(normalizedM) || !Number.isFinite(amt) || amt <= 0) {
+        return res.status(400).json({ error: 'Each split payment must have a valid method (cash, eftpos, or other) and positive amount.' });
+      }
+      if (normalizedM === 'other' && otherPaymentConfirmed !== true && (part as any).confirmed !== true) {
+        return res.status(400).json({
+          error: 'Please confirm that the Other split payment has been received before completing the order.',
+          code: 'OTHER_PAYMENT_CONFIRMATION_REQUIRED',
+        });
+      }
+      sanitizedSplits.push({
+        method: normalizedM as 'cash' | 'eftpos' | 'other',
+        amountCents: amt,
+        ...(typeof (part as any).linklySessionId === 'string' && (part as any).linklySessionId
+          ? { linklySessionId: (part as any).linklySessionId }
+          : {}),
+        ...(normalizedM === 'other' ? { confirmed: true } : {}),
+      });
+    }
+    splitPayments = sanitizedSplits;
+  } else if (Array.isArray(rawSplitPayments) && rawSplitPayments.length > 0) {
+    // Legacy client compatibility if splitPayments was sent with paymentMethod='eftpos'
+    const sanitizedSplits = rawSplitPayments
+      .map((part: any) => {
+        const m = String(part?.method ?? '').toLowerCase();
+        const normalizedM = m === 'card' ? 'eftpos' : m;
+        const amt = Math.round(Number(part?.amountCents ?? 0));
+        if (!['cash', 'eftpos', 'other'].includes(normalizedM) || !Number.isFinite(amt) || amt <= 0) return null;
+        return {
+          method: normalizedM as 'cash' | 'eftpos' | 'other',
+          amountCents: amt,
+          ...(typeof part?.linklySessionId === 'string' && part.linklySessionId ? { linklySessionId: part.linklySessionId } : {}),
+        };
+      })
+      .filter(Boolean) as Array<{ method: 'cash' | 'eftpos' | 'other'; amountCents: number; linklySessionId?: string | null }>;
+    splitPayments = sanitizedSplits.length > 0 ? sanitizedSplits : null;
   }
 
   const registerSession = await getOrCreateCurrentRegisterSession(req.user!.id);
-  const splitPayments = Array.isArray(rawSplitPayments) ? rawSplitPayments : null;
   const usesCash = paymentMethod === 'cash'
-    || (paymentMethod === 'split' && !!splitPayments?.some((payment: any) => payment?.method === 'cash' && Number(payment?.amountCents ?? 0) > 0));
+    || (!!splitPayments?.some((payment) => payment.method === 'cash' && payment.amountCents > 0));
   if (usesCash && registerSession.startingFloatCents === null) {
     return res.status(403).json({
       error: 'Enter the opening cash float before processing cash payments.',
@@ -1242,6 +1295,26 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   const tipCents = 0;
   const surchargeCents = Math.max(0, Math.floor(Number(rawSurchargeCents) || 0));
   const totalCents = baseTotalCents + surchargeCents;
+
+  // Enforce full balance coverage before finalizing an order
+  if (paymentMethod === 'cash' && amountTenderedCents !== undefined && amountTenderedCents !== null) {
+    const tendered = Math.round(Number(amountTenderedCents));
+    if (!Number.isFinite(tendered) || tendered < totalCents) {
+      return res.status(400).json({
+        error: 'Cash received must cover the full order total.',
+        code: 'INSUFFICIENT_PAYMENT',
+      });
+    }
+  }
+  if (paymentMethod === 'split') {
+    const splitCoveredCents = (splitPayments ?? []).reduce((sum, p) => sum + p.amountCents, 0);
+    if (splitCoveredCents < totalCents) {
+      return res.status(400).json({
+        error: 'Split payments must cover the full order total before completing the order.',
+        code: 'INSUFFICIENT_PAYMENT',
+      });
+    }
+  }
 
   const orderId = randomUUID();
   const orderNumber = await generateOrderNumber();
@@ -2503,7 +2576,7 @@ router.post('/orders/:id/email-invoice', async (req, res) => {
   const result = await db.execute(sql`
     SELECT
       o.id, o.order_number, o.invoice_number, o.total_cents, o.items, o.payment_method,
-      o.surcharge_cents, o.discount_cents,
+      o.split_payments, o.surcharge_cents, o.discount_cents,
       COALESCE(NULLIF(o.contact_name, ''), u.name, 'Customer') AS customer_name,
       (SELECT SUM(lt2.points) FROM loyalty_transactions lt2
        WHERE lt2.reference_id = o.id AND lt2.type = 'earn') AS loyalty_points_earned
@@ -2568,7 +2641,7 @@ router.post('/orders/:id/email-invoice', async (req, res) => {
   const subtotalCents  = totalCents - surchargeCents + discountCents;
 
   const { sendEmail, buildPosReceiptEmail } = await import('../lib/emailService.js');
-  const html = buildPosReceiptEmail({ orderNumber: invoiceLabel, customerName, items, subtotalCents, surchargeCents, discountCents, totalCents, paymentMethod, loyaltyPointsEarned, date });
+  const html = buildPosReceiptEmail({ orderNumber: invoiceLabel, customerName, items, subtotalCents, surchargeCents, discountCents, totalCents, paymentMethod, splitPayments: row.split_payments ?? null, loyaltyPointsEarned, date });
   const { success } = await sendEmail({
     to: email,
     subject: `Your Butterfield Cookies receipt — ${invoiceLabel}`,

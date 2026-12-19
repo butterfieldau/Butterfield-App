@@ -23,6 +23,7 @@ const POS_METHOD_CONFIG: Record<string, { label: string; color: string }> = {
   eftpos: { label: 'EFTPOS', color: BLUE },
   cash:   { label: 'Cash',   color: GREEN },
   split:  { label: 'Split',  color: '#8B5CF6' },
+  other:  { label: 'Other',  color: '#F59E0B' },
 };
 
 function fmtCents(cents: number): string {
@@ -77,6 +78,11 @@ export default function PosTransactionCard({ tx }: { tx: PosTransaction }) {
       <Text style={{ fontSize: 13, color: MUTED, lineHeight: 18 }} numberOfLines={2}>
         {summarisePosItems(tx.items)}
       </Text>
+      {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
+        <Text style={{ fontSize: 11, color: '#8B5CF6', fontWeight: '600' }}>
+          {tx.splitPayments.map((sp: any) => `${sp?.method === 'cash' ? 'Cash' : sp?.method === 'other' ? 'Other' : 'EFTPOS'} ${fmtCents(Number(sp?.amountCents ?? 0))}`).join(' · ')}
+        </Text>
+      )}
       {hasExtras && (
         <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
           {tx.discountCents > 0 && <Text style={{ fontSize: 12, color: GREEN }}>−{fmtCents(tx.discountCents)} disc</Text>}
