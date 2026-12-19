@@ -4,12 +4,11 @@ import { router } from '@/lib/directorRouter';
 import React, { type ReactNode } from 'react';
 import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ADMIN_COLORS, BG, NAVY } from '@/components/director/directorColors';
 
-const HEADER_BG  = '#EFF6FF';
-const CONTENT_BG = '#EFF6FF';
-const BORDER     = '#E5E7EB';
-const NAVY       = '#1A2B4A';
-const MUTED      = '#6B7280';
+const HEADER_BG  = BG;
+const CONTENT_BG = BG;
+const MUTED      = ADMIN_COLORS.inkMuted;
 
 interface Props {
   title: string;

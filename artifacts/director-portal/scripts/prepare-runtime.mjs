@@ -44,7 +44,7 @@ export async function prepareRuntime() {
   await fs.copyFile(path.join(portal, 'runtime/directorReturnTo.ts'), path.join(stage, 'lib/directorReturnTo.ts'));
 
   let layout = await fs.readFile(path.join(shared, 'app/_layout.tsx'), 'utf8');
-  layout = "import '../portal-theme.css';\nimport '../portal-shell.css';\nimport '@/lib/browserAlerts';\nimport { configureDirectorBrowserMode } from '@/lib/directorBrowserMode';\nimport { installBrowserFetchBoundary } from '@/lib/browserFetchBoundary';\n" + layout;
+  layout = "import '../portal-tokens.css';\nimport '../portal-theme.css';\nimport '../portal-shell.css';\nimport '@/lib/browserAlerts';\nimport { configureDirectorBrowserMode } from '@/lib/directorBrowserMode';\nimport { installBrowserFetchBoundary } from '@/lib/browserFetchBoundary';\n" + layout;
   layout = mustReplace(layout, 'import { router, Stack } from "expo-router";',
     'import { Stack } from "expo-router";\nimport { router } from "@/lib/directorRouter";\nimport { DirectorBrowserShell } from "@/components/director/DirectorBrowserShell";\nimport { rememberDirectorDestination } from "@/lib/directorReturnTo";');
   layout = mustReplace(layout, 'setBaseUrl(process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : null);',

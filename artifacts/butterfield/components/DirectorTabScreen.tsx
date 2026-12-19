@@ -3,12 +3,11 @@ import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayoutHandledSafeArea } from '@/context/LayoutSafeAreaContext';
 import { useFocusStatusBar } from '@/hooks/useScrollStatusBar';
+import { ADMIN_COLORS, BG, NAVY } from '@/components/director/directorColors';
 
-const HEADER_BG  = '#F2F2F7';
-const CONTENT_BG = '#F2F2F7';
-const BORDER     = '#E5E7EB';
-const NAVY       = '#1A2B4A';
-const MUTED      = '#6B7280';
+const HEADER_BG  = BG;
+const CONTENT_BG = BG;
+const MUTED      = ADMIN_COLORS.inkMuted;
 
 interface Props {
   title: string;

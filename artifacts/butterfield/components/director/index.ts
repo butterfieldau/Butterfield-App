@@ -1,4 +1,7 @@
-// ── Primitives ──────────────────────────────────────────────────────────────
+// ── Shared Administrative Design System Primitives ───────────────────────────
+export * from './primitives';
+
+// ── Legacy / Domain Primitives ───────────────────────────────────────────────
 export { default as StatCard }              from './StatCard';
 export { default as HBar }                  from './HBar';
 export { default as EmptyState }            from './EmptyState';

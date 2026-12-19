@@ -1,5 +1,6 @@
 import React, { type ReactNode } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { ADMIN_COLORS } from '@/components/director/directorColors';
 import { BrowserPageHeader } from './director/BrowserPageHeader';
 
 interface Props {
@@ -23,10 +24,22 @@ export function DirectorTabScreen({
   title, subtitle, headerRight, headerLeft, headerBottom, children, hideHeader = false,
 }: Props) {
   return (
-    <View dataSet={{ portalPage: 'true' }} style={{ flex: 1, minHeight: 0, backgroundColor: '#F5F8FD' }}>
+    <View dataSet={{ portalPage: 'true' }} style={styles.page}>
       {!hideHeader && <BrowserPageHeader title={title} subtitle={subtitle} left={headerLeft} right={headerRight} />}
       {headerBottom ?? null}
-      <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
+      <View style={styles.content}>{children}</View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: ADMIN_COLORS.webCanvas,
+  },
+  content: {
+    flex: 1,
+    minHeight: 0,
+  },
+});

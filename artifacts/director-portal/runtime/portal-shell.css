@@ -1,17 +1,19 @@
+/* Director Portal shell chrome — derives all tokens from canonical --bf-* variables. */
+
 .bf-portal-shell {
-  --bf-portal-ink: #1a2b4a;
-  --bf-portal-muted: #7b8797;
-  --bf-portal-blue: #168cff;
-  --bf-portal-line: #e7edf4;
-  --bf-portal-canvas: #f5f8fc;
-  --bf-portal-card: #fff;
+  --bf-portal-ink: var(--bf-ink);
+  --bf-portal-muted: var(--bf-ink-muted);
+  --bf-portal-blue: var(--bf-blue);
+  --bf-portal-line: var(--bf-line);
+  --bf-portal-canvas: var(--bf-canvas);
+  --bf-portal-card: var(--bf-surface);
   display: flex;
   width: 100%;
   height: 100%;
   min-height: 100vh;
   color: var(--bf-portal-ink);
   background: var(--bf-portal-canvas);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  font-family: var(--bf-font-display);
   font-size: 13px;
   letter-spacing: -.01em;
   overflow: hidden;
@@ -45,7 +47,7 @@
   width: 248px;
   height: 100vh;
   min-height: 0;
-  background: #fbfdff;
+  background: var(--bf-surface-sidebar);
   border-right: 1px solid var(--bf-portal-line);
   transition: width .24s ease, flex-basis .24s ease, transform .23s ease;
 }
@@ -71,7 +73,7 @@
 
 .bf-portal-brand > span {
   margin-top: 2px;
-  color: #5589bd;
+  color: var(--bf-kicker);
   font-size: 8px;
   font-weight: 750;
   letter-spacing: 1.65px;
@@ -102,7 +104,7 @@
   justify-content: space-between;
   margin: 0;
   padding: 0 10px;
-  color: #99a4b2;
+  color: var(--bf-ink-faint);
   font-size: 9px;
   font-weight: 750;
   letter-spacing: 1.25px;
@@ -118,7 +120,7 @@
 
 .bf-portal-group-toggle:hover,
 .bf-portal-category-toggle:hover {
-  color: #197fd3;
+  color: var(--bf-blue-hover);
 }
 
 .bf-portal-group-items {
@@ -136,8 +138,8 @@
   gap: 11px;
   padding: 0 10px;
   overflow: hidden;
-  border-radius: 8px;
-  color: #6e7e91;
+  border-radius: var(--bf-radius-sm);
+  color: var(--bf-ink-muted);
   text-decoration: none;
   transition: background .16s, color .16s;
 }
@@ -149,7 +151,7 @@
 .bf-portal-link > span {
   flex: 1 1 auto;
   overflow: hidden;
-  color: #536276;
+  color: var(--bf-ink-secondary);
   font-size: 12px;
   font-weight: 550;
   text-overflow: ellipsis;
@@ -157,17 +159,17 @@
 }
 
 .bf-portal-link:hover {
-  background: #f1f6fb;
-  color: #197fd3;
+  background: var(--bf-blue-tint);
+  color: var(--bf-blue-hover);
 }
 
 .bf-portal-link.is-active {
-  background: #eaf4ff;
-  color: #1183e7;
+  background: var(--bf-blue-soft);
+  color: var(--bf-blue);
 }
 
 .bf-portal-link.is-active > span {
-  color: #087ce0;
+  color: var(--bf-blue-dark);
   font-weight: 680;
 }
 
@@ -178,7 +180,7 @@
 .bf-portal-more-categories {
   margin-top: 12px;
   padding-top: 9px;
-  border-top: 1px solid #edf1f6;
+  border-top: 1px solid var(--bf-line-subtle);
 }
 
 .bf-portal-category {
@@ -194,9 +196,9 @@
   gap: 10px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--bf-radius-sm);
   background: transparent;
-  color: #6e7e91;
+  color: var(--bf-ink-muted);
   text-align: left;
   cursor: pointer;
 }
@@ -208,7 +210,7 @@
 .bf-portal-category-toggle > span {
   flex: 1 1 auto;
   overflow: hidden;
-  color: #536276;
+  color: var(--bf-ink-secondary);
   font-size: 11px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -221,7 +223,7 @@
 
 .bf-portal-category-subgroup > p {
   margin: 8px 9px 4px;
-  color: #9aa5b2;
+  color: var(--bf-ink-faint);
   font-size: 9px;
   font-weight: 650;
   letter-spacing: .7px;
@@ -240,7 +242,7 @@
 
 .bf-portal-empty-search {
   margin: 9px 10px;
-  color: #8794a4;
+  color: var(--bf-ink-muted);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -257,13 +259,13 @@
   align-items: center;
   gap: 9px;
   padding: 6px 4px;
-  border-radius: 8px;
+  border-radius: var(--bf-radius-sm);
   color: inherit;
   text-decoration: none;
 }
 
 .bf-portal-account-link:hover {
-  background: #f1f6fb;
+  background: var(--bf-blue-tint);
 }
 
 .bf-portal-avatar,
@@ -272,8 +274,8 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
-  background: #dfeeff;
-  color: #2776bc;
+  background: var(--bf-blue-soft);
+  color: var(--bf-blue-dark);
   font-size: 10px;
   font-weight: 750;
   letter-spacing: .02em;
@@ -298,19 +300,19 @@
 }
 
 .bf-portal-account-copy strong {
-  color: #34465e;
+  color: var(--bf-navy-soft);
   font-size: 11.5px;
   font-weight: 650;
 }
 
 .bf-portal-account-copy small {
   margin-top: 3px;
-  color: #929eae;
+  color: var(--bf-ink-muted);
   font-size: 10px;
 }
 
 .bf-portal-account-link > svg {
-  color: #8290a0;
+  color: var(--bf-ink-muted);
 }
 
 .bf-portal-signout {
@@ -321,9 +323,9 @@
   gap: 8px;
   padding: 0 10px;
   border: 1px solid var(--bf-portal-line);
-  border-radius: 8px;
-  background: #fff;
-  color: #c34e52;
+  border-radius: var(--bf-radius-sm);
+  background: var(--bf-surface);
+  color: var(--bf-danger-text);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -332,8 +334,8 @@
 }
 
 .bf-portal-signout:hover:not(:disabled) {
-  border-color: #f0cacc;
-  background: #fff9f9;
+  border-color: var(--bf-danger-border);
+  background: var(--bf-danger-bg);
 }
 
 .bf-portal-signout:disabled {
@@ -343,7 +345,7 @@
 
 .bf-portal-logout-error {
   margin: 4px 5px 8px;
-  color: #bb3f45;
+  color: var(--bf-danger-text);
   font-size: 11px;
 }
 
@@ -365,8 +367,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 34px;
-  border-bottom: 1px solid #e9eef4;
-  background: #ffffffed;
+  border-bottom: 1px solid var(--bf-portal-line);
+  background: var(--bf-surface-glass);
   backdrop-filter: blur(18px);
 }
 
@@ -386,13 +388,13 @@
   min-width: 0;
   align-items: center;
   gap: 9px;
-  color: #8e9bac;
+  color: var(--bf-ink-muted);
   font-size: 11px;
 }
 
 .bf-portal-breadcrumb strong {
   overflow: hidden;
-  color: #34455c;
+  color: var(--bf-navy-soft);
   font-weight: 620;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -400,7 +402,7 @@
 
 .bf-portal-breadcrumb > svg {
   flex: 0 0 auto;
-  color: #b2bdc9;
+  color: var(--bf-ink-faint);
 }
 
 .bf-portal-icon-button {
@@ -410,22 +412,22 @@
   flex: 0 0 34px;
   place-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--bf-radius-sm);
   background: transparent;
-  color: #748397;
+  color: var(--bf-ink-muted);
   text-decoration: none;
   cursor: pointer;
 }
 
 .bf-portal-icon-button:hover {
-  background: #f1f6fb;
-  color: #167dd3;
+  background: var(--bf-blue-tint);
+  color: var(--bf-blue-hover);
 }
 
 .bf-portal-collapse-button {
   width: 39px;
   padding-right: 15px;
-  border-right: 1px solid #e8edf3;
+  border-right: 1px solid var(--bf-portal-line);
   border-radius: 0;
 }
 
@@ -444,10 +446,10 @@
   align-items: center;
   gap: 8px;
   padding: 0 9px;
-  border: 1px solid #e7edf3;
-  border-radius: 8px;
-  background: #f9fbfd;
-  color: #9aa6b4;
+  border: 1px solid var(--bf-portal-line);
+  border-radius: var(--bf-radius-sm);
+  background: var(--bf-surface-input);
+  color: var(--bf-ink-faint);
 }
 
 .bf-portal-search input {
@@ -458,13 +460,13 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: #34465d;
+  color: var(--bf-navy-soft);
   font: inherit;
   font-size: 11px;
 }
 
 .bf-portal-search input::placeholder {
-  color: #a1acba;
+  color: var(--bf-ink-faint);
 }
 
 .bf-portal-search-trigger {
@@ -472,8 +474,8 @@
 }
 
 .bf-portal-search:focus-within {
-  border-color: #a9d5fb;
-  box-shadow: 0 0 0 3px #168cff17;
+  border-color: var(--bf-line-focus);
+  box-shadow: 0 0 0 3px var(--bf-blue-ring);
 }
 
 .bf-portal-search kbd {
@@ -481,10 +483,10 @@
   height: 20px;
   align-items: center;
   padding: 0 5px;
-  border: 1px solid #e4eaf1;
+  border: 1px solid var(--bf-portal-line);
   border-radius: 4px;
-  background: #fff;
-  color: #8896a6;
+  background: var(--bf-surface);
+  color: var(--bf-ink-muted);
   font-family: inherit;
   font-size: 9px;
   white-space: nowrap;
@@ -493,8 +495,8 @@
 .bf-portal-top-avatar {
   width: 29px;
   height: 29px;
-  background: #edf1f6;
-  color: #63738a;
+  background: var(--bf-surface-muted);
+  color: var(--bf-ink-secondary);
   text-decoration: none;
 }
 
@@ -518,16 +520,16 @@
   flex-direction: column;
   gap: 7px;
   padding: 12px 20px;
-  border-bottom: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #a83238;
+  border-bottom: 1px solid var(--bf-danger-border);
+  background: var(--bf-danger-bg);
+  color: var(--bf-danger-text);
   font-size: 12px;
 }
 
 .bf-portal-query-error pre {
   margin: 0;
   overflow-wrap: anywhere;
-  color: #36475e;
+  color: var(--bf-navy-soft);
   font: inherit;
 }
 
@@ -536,7 +538,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #087ce0;
+  color: var(--bf-blue-dark);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
@@ -655,7 +657,7 @@
     width: min(290px, 84vw);
     height: 100dvh;
     transform: translateX(-102%);
-    box-shadow: 8px 0 28px #142a4417;
+    box-shadow: 8px 0 28px rgba(20, 42, 68, 0.09);
   }
 
   .bf-portal-shell.mobile-is-open .bf-portal-sidebar {
@@ -727,12 +729,12 @@
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: #78899a;
+    color: var(--bf-ink-muted);
     cursor: pointer;
   }
 
   .bf-portal-close:hover {
-    background: #f1f6fb;
+    background: var(--bf-blue-tint);
   }
 
   .bf-portal-backdrop {
@@ -744,7 +746,7 @@
     height: 100%;
     border: 0;
     padding: 0;
-    background: #13274459;
+    background: rgba(19, 39, 68, 0.35);
   }
 
   .bf-portal-topbar {
@@ -799,19 +801,19 @@
     place-items: center;
     padding: 0;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--bf-radius-sm);
     background: transparent;
-    color: #748397;
+    color: var(--bf-ink-muted);
     cursor: pointer;
   }
 
   .bf-portal-search-trigger:hover {
-    background: #f1f6fb;
-    color: #167dd3;
+    background: var(--bf-blue-tint);
+    color: var(--bf-blue-hover);
   }
 
   .bf-portal-search:focus-within {
-    border: 1px solid #a9d5fb;
+    border: 1px solid var(--bf-line-focus);
   }
 
   .bf-portal-search:focus-within input {
@@ -823,10 +825,10 @@
     width: min(260px, calc(100vw - 26px));
     height: 38px;
     padding: 0 10px;
-    border: 1px solid #dce6f0;
-    border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 5px 18px #20385820;
+    border: 1px solid var(--bf-portal-line);
+    border-radius: var(--bf-radius-sm);
+    background: var(--bf-surface);
+    box-shadow: 0 5px 18px rgba(32, 56, 88, 0.12);
   }
 
   .bf-portal-top-avatar {
@@ -840,12 +842,12 @@
   min-height: 100vh;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--bf-space-xxl);
   background:
-    radial-gradient(ellipse at 18% 8%, #e8f3ff 0, transparent 34%),
-    linear-gradient(145deg, #f5f8fd, #f8fbff 55%, #f1f6fc);
+    radial-gradient(ellipse at 18% 8%, var(--bf-blue-soft) 0, transparent 34%),
+    linear-gradient(145deg, var(--bf-canvas), var(--bf-surface-subtle) 55%, var(--bf-blue-tint));
   color: var(--bf-portal-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  font-family: var(--bf-font-display);
 }
 
 .bf-signin-page,
@@ -857,10 +859,10 @@
   width: 100%;
   max-width: 418px;
   padding: 36px;
-  border: 1px solid #e7edf4;
-  border-radius: 20px;
-  background: #ffffffed;
-  box-shadow: 0 18px 55px #2038580c, 0 2px 8px #20385808;
+  border: 1px solid var(--bf-portal-line);
+  border-radius: var(--bf-radius-xl);
+  background: var(--bf-surface-glass);
+  box-shadow: var(--bf-shadow-elevated);
 }
 
 .bf-signin-brand {
@@ -873,7 +875,7 @@
 
 .bf-signin-kicker {
   margin: 7px 0 28px;
-  color: #5589bd;
+  color: var(--bf-kicker);
   font-size: 9px;
   font-weight: 750;
   letter-spacing: 1.7px;
@@ -881,7 +883,7 @@
 
 .bf-signin-card h1 {
   margin: 0;
-  color: #1a2b4a;
+  color: var(--bf-navy);
   font-size: 25px;
   font-weight: 680;
   letter-spacing: -.7px;
@@ -889,7 +891,7 @@
 
 .bf-signin-subtitle {
   margin: 8px 0 24px;
-  color: #7b8797;
+  color: var(--bf-ink-muted);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -897,7 +899,7 @@
 .bf-signin-field {
   display: block;
   margin-top: 15px;
-  color: #34465e;
+  color: var(--bf-navy-soft);
   font-size: 12px;
   font-weight: 650;
 }
@@ -908,11 +910,11 @@
   height: 43px;
   margin-top: 7px;
   padding: 0 12px;
-  border: 1px solid #e1e8f0;
-  border-radius: 9px;
+  border: 1px solid var(--bf-portal-line);
+  border-radius: var(--bf-radius-sm);
   outline: 0;
-  background: #f9fbfd;
-  color: #253752;
+  background: var(--bf-surface-input);
+  color: var(--bf-ink);
   font: inherit;
   font-size: 13px;
   font-weight: 450;
@@ -920,9 +922,9 @@
 }
 
 .bf-signin-field input:focus {
-  border-color: #80c0f5;
-  background: #fff;
-  box-shadow: 0 0 0 3px #168cff17;
+  border-color: var(--bf-line-focus);
+  background: var(--bf-surface);
+  box-shadow: 0 0 0 3px var(--bf-blue-ring);
 }
 
 .bf-signin-field input:disabled {
@@ -932,10 +934,10 @@
 .bf-signin-error {
   margin: 13px 0 0;
   padding: 10px 11px;
-  border: 1px solid #f3cdce;
-  border-radius: 8px;
-  background: #fff5f5;
-  color: #b63a40;
+  border: 1px solid var(--bf-danger-border);
+  border-radius: var(--bf-radius-sm);
+  background: var(--bf-danger-bg);
+  color: var(--bf-danger-text);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -948,11 +950,11 @@
   justify-content: center;
   gap: 9px;
   margin-top: 22px;
-  border: 1px solid #168cff;
-  border-radius: 9px;
-  background: #168cff;
-  box-shadow: 0 3px 9px #168cff26;
-  color: #fff;
+  border: 1px solid var(--bf-blue);
+  border-radius: var(--bf-radius-sm);
+  background: var(--bf-blue);
+  box-shadow: 0 3px 9px rgba(20, 147, 255, 0.16);
+  color: var(--bf-surface);
   font: inherit;
   font-size: 13px;
   font-weight: 650;
@@ -962,7 +964,7 @@
 
 .bf-signin-submit:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: #047eea;
+  background: var(--bf-blue-hover);
 }
 
 .bf-signin-submit:disabled {
@@ -972,7 +974,7 @@
 
 .bf-signin-footnote {
   margin: 17px 0 0;
-  color: #9aa6b4;
+  color: var(--bf-ink-faint);
   font-size: 10px;
   text-align: center;
 }
@@ -986,7 +988,7 @@
 .bf-signin-page button:focus-visible,
 .bf-signin-page a:focus-visible,
 .bf-signin-page input:focus-visible {
-  outline: 3px solid #168cff80;
+  outline: 3px solid var(--bf-blue-ring);
   outline-offset: 2px;
 }
 
@@ -1018,8 +1020,8 @@
   .bf-signin-page *,
   .bf-signin-page *::before,
   .bf-signin-page *::after {
-    animation-duration: .01ms !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
+    animation-duration: .01ms;
+    transition-duration: .01ms;
+    scroll-behavior: auto;
   }
 }
