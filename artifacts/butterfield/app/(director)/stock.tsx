@@ -452,7 +452,7 @@ const sc = StyleSheet.create({
 });
 
 // ── Main screen ──────────────────────────────────────────────────────────────
-export default function StockScreen() {
+export default function StockScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -549,74 +549,78 @@ export default function StockScreen() {
     return id.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
   };
 
-  return (
-    <DirectorStandaloneScreen
-      title="Stock & Inventory"
-      subtitle={lowCount > 0 ? `⚠ ${lowCount} item${lowCount > 1 ? 's' : ''} need attention` : undefined}
-      headerRight={isDirector ? (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable
-            onPress={() => { Haptics.selectionAsync(); setManageCats(true); }}
-            style={s.manageBtn}
-          >
-            <Feather name="tag" size={16} color={BLUE} />
-          </Pressable>
-          <Pressable
-            onPress={() => { Haptics.selectionAsync(); setEditItem({}); }}
-            style={s.addBtn}
-          >
-            <Feather name="plus" size={18} color="#fff" />
-            <Text style={s.addBtnTxt}>Add</Text>
-          </Pressable>
-        </View>
-      ) : undefined}
-      headerBottom={
-        <View style={s.header}>
-          {/* Search */}
+  const actionButtons = isDirector ? (
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <Pressable
+        onPress={() => { Haptics.selectionAsync(); setManageCats(true); }}
+        style={s.manageBtn}
+        accessibilityLabel="Manage stock categories"
+      >
+        <Feather name="tag" size={16} color={BLUE} />
+      </Pressable>
+      <Pressable
+        onPress={() => { Haptics.selectionAsync(); setEditItem({}); }}
+        style={s.addBtn}
+      >
+        <Feather name="plus" size={18} color="#fff" />
+        <Text style={s.addBtnTxt}>Add</Text>
+      </Pressable>
+    </View>
+  ) : undefined;
+
+  const filterHeader = (
+    <View style={s.header}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flex: 1 }}>
           <DirectorSearchBar
             value={search}
             onChangeText={setSearch}
             placeholder="Search items or supplier…"
             onClear={() => setSearch('')}
           />
+        </View>
+        {embedded ? actionButtons : null}
+      </View>
 
-          {/* Category filter — only categories with items */}
-          {(activeCatIds.length > 0 || items.length > 0) && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+      {/* Category filter — only categories with items */}
+      {(activeCatIds.length > 0 || items.length > 0) && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+          <Pressable
+            key="all"
+            onPress={() => { Haptics.selectionAsync(); setCatFilter('all'); }}
+            style={[s.catTab, catFilter === 'all' && { backgroundColor: '#000', borderColor: '#000' }]}
+          >
+            <Text style={[s.catTabTxt, catFilter === 'all' && { color: '#fff' }]}>All</Text>
+            <View style={[s.catCount, catFilter === 'all' && { backgroundColor: 'rgba(255,255,255,0.3)' }]}>
+              <Text style={[s.catCountTxt, catFilter === 'all' && { color: '#fff' }]}>{items.length}</Text>
+            </View>
+          </Pressable>
+          {activeCatIds.map((catId) => {
+            const active = catFilter === catId;
+            const color  = catColor(catId);
+            const count  = items.filter((i) => i.category === catId).length;
+            const label  = catLabel(catId);
+            return (
               <Pressable
-                key="all"
-                onPress={() => { Haptics.selectionAsync(); setCatFilter('all'); }}
-                style={[s.catTab, catFilter === 'all' && { backgroundColor: '#000', borderColor: '#000' }]}
+                key={catId}
+                onPress={() => { Haptics.selectionAsync(); setCatFilter(catId); }}
+                style={[s.catTab, active && { backgroundColor: color, borderColor: color }]}
               >
-                <Text style={[s.catTabTxt, catFilter === 'all' && { color: '#fff' }]}>All</Text>
-                <View style={[s.catCount, catFilter === 'all' && { backgroundColor: 'rgba(255,255,255,0.3)' }]}>
-                  <Text style={[s.catCountTxt, catFilter === 'all' && { color: '#fff' }]}>{items.length}</Text>
+                <Text style={[s.catTabTxt, active && { color: '#fff' }]}>{label}</Text>
+                <View style={[s.catCount, active && { backgroundColor: 'rgba(255,255,255,0.3)' }]}>
+                  <Text style={[s.catCountTxt, active && { color: '#fff' }]}>{count}</Text>
                 </View>
               </Pressable>
-              {activeCatIds.map((catId) => {
-                const active = catFilter === catId;
-                const color  = catColor(catId);
-                const count  = items.filter((i) => i.category === catId).length;
-                const label  = catLabel(catId);
-                return (
-                  <Pressable
-                    key={catId}
-                    onPress={() => { Haptics.selectionAsync(); setCatFilter(catId); }}
-                    style={[s.catTab, active && { backgroundColor: color, borderColor: color }]}
-                  >
-                    <Text style={[s.catTabTxt, active && { color: '#fff' }]}>{label}</Text>
-                    <View style={[s.catCount, active && { backgroundColor: 'rgba(255,255,255,0.3)' }]}>
-                      <Text style={[s.catCountTxt, active && { color: '#fff' }]}>{count}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-        </View>
-      }
-    >
+            );
+          })}
+        </ScrollView>
+      )}
+    </View>
+  );
 
+  const body = (
+    <>
+      {embedded ? filterHeader : null}
       {/* ── Stats strip ── */}
       {items.length > 0 && (
         <View style={s.statsRow}>
@@ -708,6 +712,21 @@ export default function StockScreen() {
           onDeleted={handleDeleteCategory}
         />
       )}
+    </>
+  );
+
+  if (embedded) {
+    return <View style={{ flex: 1, backgroundColor: BG }}>{body}</View>;
+  }
+
+  return (
+    <DirectorStandaloneScreen
+      title="Stock & Inventory"
+      subtitle={lowCount > 0 ? `⚠ ${lowCount} item${lowCount > 1 ? 's' : ''} need attention` : undefined}
+      headerRight={actionButtons}
+      headerBottom={filterHeader}
+    >
+      {body}
     </DirectorStandaloneScreen>
   );
 }

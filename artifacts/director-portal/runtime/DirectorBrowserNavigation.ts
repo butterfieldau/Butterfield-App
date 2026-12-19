@@ -1,33 +1,32 @@
 import { directorHref } from '@/lib/directorRouter';
+import {
+  DIRECTOR_DEPARTMENTS,
+  type DepartmentKey,
+} from '@/lib/directorNavigation';
 
 export type CoreItem = {
+  key: DepartmentKey;
   label: string;
   href: string;
   icon: string;
   match: string[];
+  perm: string | null;
+  webPerm?: string | null;
 };
 
-export const CORE: CoreItem[] = [
-  { label: 'Dashboard', href: '/(director)', icon: 'home', match: ['(director)', ''] },
-  { label: 'Orders', href: '/(director)/orders', icon: 'shopping-bag', match: ['(director)', 'orders'] },
-  { label: 'People', href: '/(director)/users', icon: 'users', match: ['(director)', 'users'] },
-  { label: 'Products', href: '/(director)/products', icon: 'package', match: ['(director)', 'products'] },
-  { label: 'Customers', href: '/(director)/customers', icon: 'user-check', match: ['(director)', 'customers'] },
-  { label: 'Reports', href: '/director-reports', icon: 'bar-chart-2', match: ['director-reports'] },
-  { label: 'Timesheets', href: '/(director)/timesheets', icon: 'clock', match: ['(director)', 'timesheets'] },
-  { label: 'Roster', href: '/director-roster', icon: 'calendar', match: ['director-roster'] },
-  { label: 'Staff Hub', href: '/director-staffhub', icon: 'briefcase', match: ['director-staffhub'] },
-  { label: 'Schedule', href: '/(director)/schedule', icon: 'list', match: ['(director)', 'schedule'] },
-  { label: 'Profile', href: '/(director)/profile', icon: 'user', match: ['(director)', 'profile'] },
-  { label: 'Tables & QR', href: '/director-store-locations', icon: 'grid', match: ['director-store-locations'] },
-  { label: 'Directors', href: '/(director)/settings-directors', icon: 'award', match: ['(director)', 'settings-directors'] },
-  { label: 'Managers & permissions', href: '/director-settings-managers', icon: 'shield', match: ['director-settings-managers'] },
-  { label: 'Staff accounts', href: '/director-staff-accounts', icon: 'users', match: ['director-staff-accounts'] },
-  { label: 'Staff shift confirmations', href: '/director-staff-roster', icon: 'check-square', match: ['director-staff-roster'] },
-  { label: 'Vault', href: '/director-vault', icon: 'lock', match: ['director-vault'] },
-  { label: 'Send push', href: '/director-settings-notify', icon: 'bell', match: ['director-settings-notify'] },
-  { label: 'More', href: '/(director)/more', icon: 'more-horizontal', match: ['(director)', 'more'] },
-];
+/**
+ * Top-level sidebar destinations derived directly from the single
+ * five-department navigation registry shared with mobile tabs.
+ */
+export const CORE: CoreItem[] = DIRECTOR_DEPARTMENTS.map((dept) => ({
+  key: dept.key,
+  label: dept.label,
+  href: String(dept.href),
+  icon: dept.icon,
+  match: dept.match,
+  perm: dept.perm,
+  webPerm: dept.webPerm,
+}));
 
 export type NavigationItem = {
   label: string;
@@ -40,10 +39,11 @@ export type NavigationItem = {
 };
 
 export const CORE_GROUPS = [
-  { key: 'overview', label: 'Overview', entries: ['Dashboard'] },
-  { key: 'business', label: 'Business', entries: ['Orders', 'People', 'Products', 'Customers', 'Reports'] },
-  { key: 'operations', label: 'Operations', entries: ['Timesheets', 'Roster', 'Staff Hub', 'Schedule', 'Tables & QR', 'Vault'] },
-  { key: 'management', label: 'Management', entries: ['Directors', 'Managers & permissions', 'Staff accounts', 'Staff shift confirmations', 'Profile', 'Send push'] },
+  {
+    key: 'departments',
+    label: 'Departments',
+    entries: DIRECTOR_DEPARTMENTS.map((dept) => dept.label),
+  },
 ];
 
 function rawPathFromHref(href: any): string {

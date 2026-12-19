@@ -82,9 +82,8 @@ export async function prepareVisualTheme(stage) {
   const dashboardFile = path.join(stage, 'app/(director)/index.tsx');
   let dashboard = await fs.readFile(dashboardFile, 'utf8');
   const presentationEdits = [
-    ['<View style={{ paddingHorizontal: 16, gap: 20, paddingTop: 20 }}>', '<View dataSet={{ portalDashboardContent: "true" }} style={{ gap: 20 }}>'],
+    ['<View style={styles.dashboardContent}>', '<View dataSet={{ portalDashboardContent: "true" }} style={styles.dashboardContent}>'],
     ['style={styles.kpi4Grid}', 'dataSet={{ portalKpiGrid: "true" }} style={styles.kpi4Grid}'],
-    ["{greeting},{'\\n'}{firstName}", "{greeting}, {firstName}."],
   ];
   for (const [needle, replacement] of presentationEdits) {
     if (!dashboard.includes(needle)) throw new Error(`Director dashboard visual contract changed: ${needle}`);

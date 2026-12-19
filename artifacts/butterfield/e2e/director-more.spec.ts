@@ -91,13 +91,14 @@ test.beforeAll(async ({ request }) => {
 test.describe('Director More screen — section visibility', () => {
   test.setTimeout(240_000);
 
-  test('director sees all four category sections and director-only items', async ({ page }) => {
+  test('director sees all five sub-workspace sections and director-only items', async ({ page }) => {
     await goToAs(page, _directorToken, _directorUserJson, '/(director)/more');
 
-    await expect(page.locator('text=OPERATIONS').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('text=WHOLESALE').first()).toBeVisible({ timeout: 12_000 });
-    await expect(page.locator('text=SALES & MARKETING').first()).toBeVisible({ timeout: 12_000 });
-    await expect(page.locator('text=SYSTEM').first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText('Workforce', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Finance', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText('Marketing', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText('Reports', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText('Settings', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
 
     await expect(page.locator('text=Director Vault').first()).toBeVisible({ timeout: 12_000 });
     await expect(page.getByText('Security Log', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
@@ -127,7 +128,7 @@ test.describe('Director More — standalone screen navigation', () => {
 
   test('back button on Staff Hub standalone screen returns to More', async ({ page }) => {
     await goToAs(page, _directorToken, _directorUserJson, '/(director)/more');
-    await tapMoreRow(page, 'Staff Hub');
+    await tapMoreRow(page, 'Staff Hub', true);
 
     await expect(page.locator('[aria-label="Go back"]').first()).toBeVisible({ timeout: 20_000 });
 
@@ -139,7 +140,7 @@ test.describe('Director More — standalone screen navigation', () => {
 
   test('back button on Pricing Tiers standalone screen returns to More', async ({ page }) => {
     await goToAs(page, _directorToken, _directorUserJson, '/(director)/more');
-    await tapMoreRow(page, 'Pricing Tiers');
+    await tapMoreRow(page, 'Pricing Tiers', true);
 
     await expect(page.locator('[aria-label="Go back"]').first()).toBeVisible({ timeout: 20_000 });
 
@@ -151,7 +152,7 @@ test.describe('Director More — standalone screen navigation', () => {
 
   test('back button on Settings standalone screen returns to More', async ({ page }) => {
     await goToAs(page, _directorToken, _directorUserJson, '/(director)/more');
-    await tapMoreRow(page, 'Settings');
+    await tapMoreRow(page, 'General Settings', true);
 
     await expect(page.locator('[aria-label="Go back"]').first()).toBeVisible({ timeout: 20_000 });
 

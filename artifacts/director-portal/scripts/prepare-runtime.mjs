@@ -46,7 +46,7 @@ export async function prepareRuntime() {
   let layout = await fs.readFile(path.join(shared, 'app/_layout.tsx'), 'utf8');
   layout = "import '../portal-tokens.css';\nimport '../portal-theme.css';\nimport '../portal-shell.css';\nimport '@/lib/browserAlerts';\nimport { configureDirectorBrowserMode } from '@/lib/directorBrowserMode';\nimport { installBrowserFetchBoundary } from '@/lib/browserFetchBoundary';\n" + layout;
   layout = mustReplace(layout, 'import { router, Stack } from "expo-router";',
-    'import { Stack } from "expo-router";\nimport { router } from "@/lib/directorRouter";\nimport { DirectorBrowserShell } from "@/components/director/DirectorBrowserShell";\nimport { rememberDirectorDestination } from "@/lib/directorReturnTo";');
+    'import { Stack } from "expo-router";\nimport { useQuery } from "@tanstack/react-query";\nimport { router } from "@/lib/directorRouter";\nimport { api } from "@/lib/api";\nimport { canAccessDirectorWebPortal } from "@/lib/directorNavigation";\nimport { DirectorBrowserShell } from "@/components/director/DirectorBrowserShell";\nimport { rememberDirectorDestination } from "@/lib/directorReturnTo";');
   layout = mustReplace(layout, 'setBaseUrl(process.env.EXPO_PUBLIC_DOMAIN ? `https://${process.env.EXPO_PUBLIC_DOMAIN}` : null);',
     'configureDirectorBrowserMode(true);\ninstallBrowserFetchBoundary();\ndocument.documentElement.dataset.butterfieldPortal = "true";\nsetBaseUrl(window.location.origin);');
   layout = mustReplace(layout, '<RootLayoutNav />', '<DirectorBrowserShell><RootLayoutNav /></DirectorBrowserShell>');
@@ -78,11 +78,20 @@ export async function prepareRuntime() {
   layout = layout.slice(0, nav.getStart(ast)) + `
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
-  if (isLoading) {
+  const isManager = user?.role === 'manager';
+  const { data: managerProfileData, isLoading: managerPermsLoading } = useQuery({
+    queryKey: ['manager-profile'],
+    queryFn: () => api.manager.profile(),
+    enabled: isManager,
+    staleTime: 60_000,
+  });
+  if (isLoading || (isManager && managerPermsLoading)) {
     rememberDirectorDestination(window.location.pathname.slice(${JSON.stringify(base)}.length) + window.location.search);
     return <div role="status" style={{ padding: 32, fontFamily: 'system-ui' }}>Restoring your Director session…</div>;
   }
-  const allowed = user?.role === 'director' || user?.role === 'master';
+  const managerPerms = managerProfileData?.data?.permissions ?? [];
+  const isDirectorOrMaster = user?.role === 'director' || user?.role === 'master';
+  const allowed = isDirectorOrMaster || canAccessDirectorWebPortal(user?.role, managerPerms);
   return <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
     <Stack.Screen name="director" />
     <Stack.Protected guard={allowed}>${screens}</Stack.Protected>

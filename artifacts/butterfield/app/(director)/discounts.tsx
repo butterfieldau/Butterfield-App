@@ -145,7 +145,7 @@ function TypeButton({ label, selected, onPress }: { label: string; selected: boo
   );
 }
 
-export default function DirectorDiscountsScreen() {
+export default function DirectorDiscountsScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const [modalVisible, setModalVisible] = useState(false);
@@ -274,33 +274,33 @@ export default function DirectorDiscountsScreen() {
           : ''
         : '';
 
-  return (
-    <DirectorStandaloneScreen
-      title="Discount Codes"
-      subtitle="Create and manage promotional codes"
-      headerRight={
+  const filterChips = (
+    <View style={[s.filterRow, { paddingHorizontal: 16, alignItems: 'center', justifyContent: 'space-between' }]}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {(['all', 'active', 'inactive'] as const).map((f) => (
+          <Pressable
+            key={f}
+            onPress={() => setFilter(f)}
+            style={[s.filterChip, filter === f && { backgroundColor: '#000', borderColor: '#000' }]}
+          >
+            <Text style={[s.filterChipText, filter === f && { color: '#fff' }]}>
+              {f.charAt(0).toUpperCase() + f.slice(1)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {embedded && (
         <Pressable onPress={openCreate} style={s.addBtn}>
-          <Feather name="plus" size={16} color="#fff" />
+          <Feather name="plus" size={14} color="#fff" />
           <Text style={s.addBtnText}>New Code</Text>
         </Pressable>
-      }
-      headerBottom={
-        <View style={[s.filterRow, { paddingHorizontal: 16 }]}>
-          {(['all', 'active', 'inactive'] as const).map((f) => (
-            <Pressable
-              key={f}
-              onPress={() => setFilter(f)}
-              style={[s.filterChip, filter === f && { backgroundColor: '#000', borderColor: '#000' }]}
-            >
-              <Text style={[s.filterChipText, filter === f && { color: '#fff' }]}>
-                {f.charAt(0).toUpperCase() + f.slice(1)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      }
-    >
+      )}
+    </View>
+  );
 
+  const body = (
+    <>
+      {embedded && <View style={{ paddingTop: 10 }}>{filterChips}</View>}
       {isLoading ? (
         <View style={s.loadingWrap}>
           <ActivityIndicator color={BLUE} size="large" />
@@ -552,6 +552,26 @@ export default function DirectorDiscountsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+    </>
+  );
+
+  if (embedded) {
+    return <View style={{ flex: 1, backgroundColor: BG }}>{body}</View>;
+  }
+
+  return (
+    <DirectorStandaloneScreen
+      title="Discount Codes"
+      subtitle="Create and manage promotional codes"
+      headerRight={
+        <Pressable onPress={openCreate} style={s.addBtn}>
+          <Feather name="plus" size={16} color="#fff" />
+          <Text style={s.addBtnText}>New Code</Text>
+        </Pressable>
+      }
+      headerBottom={filterChips}
+    >
+      {body}
     </DirectorStandaloneScreen>
   );
 }
