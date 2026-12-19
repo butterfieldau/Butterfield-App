@@ -4234,7 +4234,7 @@ router.post('/timesheets/approve', async (req, res) => {
   }
   try {
     const result = await approveTimesheetBatch(
-      parsed.data.ids, req.user!.id, (req as any).managerViewScope === 'self',
+      parsed.data.ids, req.user!.id, (req as any).managerViewScope === 'self', req.user,
     );
     res.json(result);
   } catch (error) {
@@ -4248,8 +4248,9 @@ router.post('/timesheets/approve', async (req, res) => {
 
 router.post('/timesheets', async (req, res) => {
   const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
-  const { userId, clockIn, clockOut, unpaidBreakMins } = req.body as {
+  const { userId, clockIn, clockOut, unpaidBreakMins, rosterId, storeId, reason } = req.body as {
     userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number;
+    rosterId?: string | null; storeId?: string | null; reason?: string;
   };
   if (!userId || !clockIn) return res.status(400).json({ error: 'userId and clockIn are required.' });
 
@@ -4275,6 +4276,28 @@ router.post('/timesheets', async (req, res) => {
   if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
   if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
 
+  const { findMatchingRosterForClockIn, hasOverlappingShift } = await import('../lib/workforceReconciliation.js');
+  const overlapping = await hasOverlappingShift({ userId, clockIn: resolvedIn, clockOut: resolvedOut });
+  if (overlapping) {
+    return res.status(409).json({ error: 'A timesheet already exists for this staff member during that time window.' });
+  }
+
+  let resolvedRosterId: string | null = rosterId ?? null;
+  let resolvedStoreId: string | null = storeId ?? null;
+  if (resolvedRosterId) {
+    const [existingLink] = await db.select({ id: staffShiftsTable.id })
+      .from(staffShiftsTable).where(eq(staffShiftsTable.rosterId, resolvedRosterId));
+    if (existingLink) {
+      return res.status(409).json({ error: 'That rostered shift already has a linked timesheet.' });
+    }
+  } else {
+    const matched = await findMatchingRosterForClockIn(userId, resolvedIn, resolvedStoreId).catch(() => null);
+    if (matched) {
+      resolvedRosterId = matched.id;
+      resolvedStoreId = resolvedStoreId ?? matched.storeId;
+    }
+  }
+
   let hoursWorked: string | null = null;
   if (resolvedOut) {
     const diffMs  = resolvedOut.getTime() - resolvedIn.getTime();
@@ -4285,13 +4308,32 @@ router.post('/timesheets', async (req, res) => {
   const [shift] = await db.insert(staffShiftsTable).values({
     id:              randomUUID(),
     userId,
+    rosterId:        resolvedRosterId,
+    storeId:         resolvedStoreId,
     clockIn:         resolvedIn,
     clockOut:        resolvedOut,
     unpaidBreakMins: resolvedBreak,
     hoursWorked,
     createdAt:       new Date(),
     updatedAt:       new Date(),
-  } as any).returning();
+  }).returning();
+
+  await recordAuditLog({
+    actor: req.user,
+    entityType: 'timesheet',
+    entityId: shift!.id,
+    action: 'timesheet_created',
+    reason: reason ?? null,
+    after: {
+      userId: shift!.userId,
+      rosterId: shift!.rosterId,
+      storeId: shift!.storeId,
+      clockIn: shift!.clockIn,
+      clockOut: shift!.clockOut,
+      unpaidBreakMins: shift!.unpaidBreakMins,
+      hoursWorked: shift!.hoursWorked,
+    },
+  }).catch(() => {});
 
   return res.json({ data: shift });
 });
@@ -4323,8 +4365,10 @@ router.post('/timesheets/bulk', async (req, res) => {
     }
   }
 
+  const { findMatchingRosterForClockIn, hasOverlappingShift } = await import('../lib/workforceReconciliation.js');
   const now = new Date();
   const rows: any[] = [];
+  const claimedRosterIds = new Set<string>();
   for (const entry of entries) {
     if (!entry.clockIn) return res.status(400).json({ error: 'clockIn is required on every entry.' });
     const resolvedIn    = new Date(entry.clockIn);
@@ -4334,6 +4378,15 @@ router.post('/timesheets/bulk', async (req, res) => {
     if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
     if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
     if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
+
+    const overlapping = await hasOverlappingShift({ userId: entry.userId, clockIn: resolvedIn, clockOut: resolvedOut });
+    if (overlapping) {
+      return res.status(409).json({ error: 'One or more entries overlap with an existing timesheet for that staff member.' });
+    }
+
+    const matched = await findMatchingRosterForClockIn(entry.userId, resolvedIn).catch(() => null);
+    const rosterId = matched && !claimedRosterIds.has(matched.id) ? matched.id : null;
+    if (rosterId) claimedRosterIds.add(rosterId);
 
     let hoursWorked: string | null = null;
     if (resolvedOut) {
@@ -4345,6 +4398,8 @@ router.post('/timesheets/bulk', async (req, res) => {
     rows.push({
       id:              randomUUID(),
       userId:          entry.userId,
+      rosterId,
+      storeId:         matched?.storeId ?? null,
       clockIn:         resolvedIn,
       clockOut:        resolvedOut,
       unpaidBreakMins: resolvedBreak,
@@ -4355,6 +4410,16 @@ router.post('/timesheets/bulk', async (req, res) => {
   }
 
   const inserted = await db.insert(staffShiftsTable).values(rows).returning();
+  for (const s of inserted) {
+    await recordAuditLog({
+      actor: req.user,
+      entityType: 'timesheet',
+      entityId: s.id,
+      action: 'timesheet_created',
+      after: { userId: s.userId, rosterId: s.rosterId, clockIn: s.clockIn, clockOut: s.clockOut, hoursWorked: s.hoursWorked },
+      metadata: { bulkCount: inserted.length },
+    }).catch(() => {});
+  }
   return res.status(201).json({ data: inserted, count: inserted.length });
 });
 
@@ -4363,11 +4428,23 @@ router.delete('/timesheets/:id', async (req, res) => {
   // Managers with self-scope cannot delete timesheets (director/master only).
   if (viewScope) return res.status(403).json({ error: 'Forbidden: only directors can delete timesheet entries.' });
 
-  const [existing] = await db.select({ id: staffShiftsTable.id })
-    .from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
+  const [existing] = await db.select().from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
   if (!existing) return res.status(404).json({ error: 'Shift not found.' });
 
+  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
+  const payrollMap = await getActivePayrollItemsByShiftIds([existing.id]);
+  if (payrollMap.has(existing.id)) {
+    return res.status(409).json({ error: 'Cannot delete a timesheet that is included in an active or finalised payroll run.' });
+  }
+
   await db.delete(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
+  await recordAuditLog({
+    actor: req.user,
+    entityType: 'timesheet',
+    entityId: existing.id,
+    action: 'timesheet_deleted',
+    before: { userId: existing.userId, clockIn: existing.clockIn, clockOut: existing.clockOut, hoursWorked: existing.hoursWorked },
+  }).catch(() => {});
   return res.json({ success: true });
 });
 
@@ -4387,13 +4464,30 @@ router.post('/timesheets/bulk-delete', async (req, res) => {
     return res.status(400).json({ error: 'A maximum of 200 timesheets can be deleted at once.' });
   }
 
+  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
+  const payrollMap = await getActivePayrollItemsByShiftIds(uniqueIds);
+  if (payrollMap.size > 0) {
+    return res.status(409).json({ error: `${payrollMap.size} selected timesheet(s) are part of an active or finalised payroll run and cannot be deleted.` });
+  }
+
   const deleted = await db
     .delete(staffShiftsTable)
     .where(inArray(staffShiftsTable.id, uniqueIds))
-    .returning({ id: staffShiftsTable.id });
+    .returning();
 
   if (deleted.length === 0) {
     return res.status(404).json({ error: 'None of the selected timesheets were found.' });
+  }
+
+  for (const s of deleted) {
+    await recordAuditLog({
+      actor: req.user,
+      entityType: 'timesheet',
+      entityId: s.id,
+      action: 'timesheet_deleted',
+      before: { userId: s.userId, clockIn: s.clockIn, clockOut: s.clockOut, hoursWorked: s.hoursWorked },
+      metadata: { bulkDeleteCount: deleted.length },
+    }).catch(() => {});
   }
 
   return res.json({
@@ -4408,20 +4502,25 @@ router.get('/timesheets', async (req, res) => {
 
   const rows = await db
     .select({
-      id:              staffShiftsTable.id,
-      userId:          staffShiftsTable.userId,
-      clockIn:         staffShiftsTable.clockIn,
-      clockOut:        staffShiftsTable.clockOut,
-      hoursWorked:     staffShiftsTable.hoursWorked,
-      unpaidBreakMins: staffShiftsTable.unpaidBreakMins,
-      approvedAt:      staffShiftsTable.approvedAt,
-      approvedById:    staffShiftsTable.approvedById,
-      createdAt:       staffShiftsTable.createdAt,
-      name:            usersTable.name,
-      email:           usersTable.email,
-      position:        staffProfilesTable.position,
-      isManager:       staffProfilesTable.isManager,
-      hourlyRateCents: staffProfilesTable.hourlyRateCents,
+      id:                      staffShiftsTable.id,
+      userId:                  staffShiftsTable.userId,
+      rosterId:                staffShiftsTable.rosterId,
+      storeId:                 staffShiftsTable.storeId,
+      clockIn:                 staffShiftsTable.clockIn,
+      clockOut:                staffShiftsTable.clockOut,
+      hoursWorked:             staffShiftsTable.hoursWorked,
+      unpaidBreakMins:         staffShiftsTable.unpaidBreakMins,
+      approvedAt:              staffShiftsTable.approvedAt,
+      approvedById:            staffShiftsTable.approvedById,
+      approvedHourlyRateCents: staffShiftsTable.approvedHourlyRateCents,
+      wasOverride:             staffShiftsTable.wasOverride,
+      overrideReason:          staffShiftsTable.overrideReason,
+      createdAt:               staffShiftsTable.createdAt,
+      name:                    usersTable.name,
+      email:                   usersTable.email,
+      position:                staffProfilesTable.position,
+      isManager:               staffProfilesTable.isManager,
+      hourlyRateCents:         staffProfilesTable.hourlyRateCents,
     })
     .from(staffShiftsTable)
     .leftJoin(usersTable,         eq(usersTable.id,     staffShiftsTable.userId))
@@ -4443,14 +4542,14 @@ router.get('/timesheets', async (req, res) => {
   // Manager WITH timesheets permission: all shifts but never expose other
   // staff members' pay rates — that information stays private regardless.
   const sanitised = rows.map(r =>
-    r.userId === callerId ? r : { ...r, hourlyRateCents: null },
+    r.userId === callerId ? r : { ...r, hourlyRateCents: null, approvedHourlyRateCents: null },
   );
   return res.json({ data: sanitised });
 });
 
 router.patch('/timesheets/:id', async (req, res) => {
-  const { approve, clockIn, clockOut, unpaidBreakMins } = req.body as {
-    approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number;
+  const { approve, clockIn, clockOut, unpaidBreakMins, reason } = req.body as {
+    approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number; reason?: string;
   };
 
   const [existing] = await db.select().from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
@@ -4462,12 +4561,19 @@ router.patch('/timesheets/:id', async (req, res) => {
     return res.status(403).json({ error: 'Forbidden: you can only edit your own shifts' });
   }
 
-  const updates: Partial<typeof staffShiftsTable.$inferSelect> = {};
-
-  if (typeof approve === 'boolean') {
-    updates.approvedAt   = approve ? new Date() : null;
-    updates.approvedById = approve ? req.user!.id : null;
+  // Prevent mutating shifts that belong to a finalised (or active) payroll run
+  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
+  const payrollMap = await getActivePayrollItemsByShiftIds([existing.id]);
+  const activePayroll = payrollMap.get(existing.id);
+  if (activePayroll) {
+    return res.status(409).json({
+      error: activePayroll.status === 'finalised'
+        ? 'This timesheet belongs to a finalised payroll run and cannot be modified.'
+        : 'This timesheet is included in an active draft/reviewed payroll run. Void that draft run first to edit this shift.',
+    });
   }
+
+  const updates: Partial<typeof staffShiftsTable.$inferSelect> = { updatedAt: new Date() };
 
   if (clockIn !== undefined)  updates.clockIn  = new Date(clockIn);
   if (clockOut !== undefined) updates.clockOut = clockOut ? new Date(clockOut) : null;
@@ -4476,13 +4582,63 @@ router.patch('/timesheets/:id', async (req, res) => {
   const resolvedIn    = (updates.clockIn  ?? existing.clockIn) as Date;
   const resolvedOut   = (updates.clockOut !== undefined ? updates.clockOut : existing.clockOut) as Date | null;
   const resolvedBreak = updates.unpaidBreakMins ?? existing.unpaidBreakMins ?? 0;
+
+  if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
+  if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
+  if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
+
   if (resolvedOut) {
     const diffMs  = resolvedOut.getTime() - resolvedIn.getTime();
     const breakMs = resolvedBreak * 60_000;
     updates.hoursWorked = Math.max(0, (diffMs - breakMs) / 3_600_000).toFixed(2);
   }
 
+  if (typeof approve === 'boolean') {
+    if (approve && !resolvedOut) {
+      return res.status(400).json({ error: 'Cannot approve an active shift without a clock-out time.' });
+    }
+    updates.approvedAt   = approve ? new Date() : null;
+    updates.approvedById = approve ? req.user!.id : null;
+    if (approve) {
+      const [prof] = await db.select({ hourlyRateCents: staffProfilesTable.hourlyRateCents })
+        .from(staffProfilesTable).where(eq(staffProfilesTable.userId, existing.userId));
+      updates.approvedHourlyRateCents = existing.approvedHourlyRateCents ?? prof?.hourlyRateCents ?? null;
+    } else {
+      updates.approvedHourlyRateCents = null;
+    }
+  }
+
   const [updated] = await db.update(staffShiftsTable).set(updates).where(eq(staffShiftsTable.id, req.params.id)).returning();
+
+  const action = typeof approve === 'boolean' && clockIn === undefined && clockOut === undefined && unpaidBreakMins === undefined
+    ? (approve ? 'timesheet_approved' : 'timesheet_unapproved')
+    : 'timesheet_updated';
+
+  await recordAuditLog({
+    actor: req.user,
+    entityType: 'timesheet',
+    entityId: existing.id,
+    action,
+    reason: reason ?? null,
+    before: {
+      clockIn: existing.clockIn,
+      clockOut: existing.clockOut,
+      unpaidBreakMins: existing.unpaidBreakMins,
+      hoursWorked: existing.hoursWorked,
+      approvedAt: existing.approvedAt,
+      approvedById: existing.approvedById,
+    },
+    after: {
+      clockIn: updated!.clockIn,
+      clockOut: updated!.clockOut,
+      unpaidBreakMins: updated!.unpaidBreakMins,
+      hoursWorked: updated!.hoursWorked,
+      approvedAt: updated!.approvedAt,
+      approvedById: updated!.approvedById,
+      approvedHourlyRateCents: updated!.approvedHourlyRateCents,
+    },
+  }).catch(() => {});
+
   return res.json({ data: updated });
 });
 

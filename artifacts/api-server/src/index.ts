@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { ensureLinklySchemaReady, recoverOrPollTransaction } from "./lib/linklyCloud.js";
 import { ensureLoginHistorySchemaReady } from "./lib/ensureLoginHistorySchemaReady.js";
-import { ensureRosterSchemaReady } from "./lib/ensureRosterSchemaReady.js";
+import { ensureWorkforceSchemaReady } from "./lib/ensureWorkforceSchemaReady.js";
 import { ensureProductsSchemaReady, repairProductCategoryLinks } from "./lib/ensureProductsSchemaReady.js";
 import { ensureOrderModificationSchemaReady } from "./lib/ensureOrderModificationSchemaReady.js";
 
@@ -141,7 +141,7 @@ app.listen(port, (err) => {
 Promise.resolve()
   .then(() => ensureLoyaltySchemaReady())
   .then(() => ensureLoginHistorySchemaReady())
-  .then(() => ensureRosterSchemaReady())
+  .then(() => ensureWorkforceSchemaReady())
   .then(() => ensureShopDisplaySchemaReady())
   .then(() => ensureScheduledNotificationSchemaReady())
   .then(() => ensureRegisterSchemaReady())

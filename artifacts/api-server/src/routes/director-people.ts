@@ -556,12 +556,14 @@ router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res)
     db.select({
       id: staffShiftsTable.id,
       userId: staffShiftsTable.userId,
+      rosterId: staffShiftsTable.rosterId,
       clockIn: staffShiftsTable.clockIn,
       clockOut: staffShiftsTable.clockOut,
       hoursWorked: staffShiftsTable.hoursWorked,
       unpaidBreakMins: staffShiftsTable.unpaidBreakMins,
       approvedAt: staffShiftsTable.approvedAt,
       approvedById: staffShiftsTable.approvedById,
+      approvedHourlyRateCents: staffShiftsTable.approvedHourlyRateCents,
       approvedBy: staffShiftsTable.approvedBy,
       storeId: staffShiftsTable.storeId,
       storeName: storesTable.name,
@@ -605,13 +607,19 @@ router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res)
       )
     : null;
 
-  // Build weekly payroll history from completed shifts
+  // Look up active payroll run items for this staff member's shifts so historical pay uses snapshotted rates
+  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
+  const payrollByShift = await getActivePayrollItemsByShiftIds(shifts.map((s) => s.id));
+
+  // Build weekly payroll history from completed shifts using snapshotted rates where available
   const payrollBuckets = new Map<string, {
     weekStart: string;
     shiftCount: number;
     approvedShiftCount: number;
     totalPaidMins: number;
     approvedPaidMins: number;
+    grossPayCents: number;
+    approvedPayCents: number;
   }>();
 
   const timesheets = shifts.map((s) => {
@@ -619,11 +627,14 @@ router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res)
     const endMs = s.clockOut ? new Date(s.clockOut).getTime() : null;
     const totalMins = endMs !== null ? Math.max(0, Math.floor((endMs - startMs) / 60000)) : null;
     const paidMins = totalMins !== null ? Math.max(0, totalMins - (s.unpaidBreakMins ?? 0)) : null;
-    const estimatedPayCents = canViewSensitive && paidMins !== null
-      ? Math.round((paidMins / 60) * hourlyRateCents)
+    const payrollInfo = payrollByShift.get(s.id);
+    const effectiveRateCents = payrollInfo?.hourlyRateCents ?? s.approvedHourlyRateCents ?? hourlyRateCents;
+    const shiftPayCents = paidMins !== null
+      ? (payrollInfo?.grossPayCents ?? Math.round((paidMins / 60) * effectiveRateCents))
       : null;
+    const estimatedPayCents = canViewSensitive ? shiftPayCents : null;
 
-    if (paidMins !== null) {
+    if (paidMins !== null && shiftPayCents !== null) {
       const weekKey = sydneyWeekStartKey(new Date(s.clockIn));
       const existing = payrollBuckets.get(weekKey) ?? {
         weekStart: weekKey,
@@ -631,12 +642,16 @@ router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res)
         approvedShiftCount: 0,
         totalPaidMins: 0,
         approvedPaidMins: 0,
+        grossPayCents: 0,
+        approvedPayCents: 0,
       };
       existing.shiftCount += 1;
       existing.totalPaidMins += paidMins;
+      existing.grossPayCents += shiftPayCents;
       if (s.approvedAt) {
         existing.approvedShiftCount += 1;
         existing.approvedPaidMins += paidMins;
+        existing.approvedPayCents += shiftPayCents;
       }
       payrollBuckets.set(weekKey, existing);
     }
@@ -645,6 +660,8 @@ router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res)
       ...s,
       paidMins,
       estimatedPayCents,
+      payrollRunId: payrollInfo?.payrollRunId ?? null,
+      payrollRunStatus: payrollInfo?.status ?? null,
     };
   });
 
@@ -657,8 +674,8 @@ router.get('/people/staff/:userId', allowedRoles, requireUsers, async (req, res)
       approvedShiftCount: bucket.approvedShiftCount,
       totalHours: Number((bucket.totalPaidMins / 60).toFixed(2)),
       approvedHours: Number((bucket.approvedPaidMins / 60).toFixed(2)),
-      grossPayCents: canViewSensitive ? Math.round((bucket.totalPaidMins / 60) * hourlyRateCents) : null,
-      approvedPayCents: canViewSensitive ? Math.round((bucket.approvedPaidMins / 60) * hourlyRateCents) : null,
+      grossPayCents: canViewSensitive ? bucket.grossPayCents : null,
+      approvedPayCents: canViewSensitive ? bucket.approvedPayCents : null,
       payRedacted: !canViewSensitive,
     }));
 

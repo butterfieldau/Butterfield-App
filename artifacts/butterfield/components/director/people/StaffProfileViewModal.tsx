@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { router } from '@/lib/directorRouter';
 import { useAuth } from '@/context/AuthContext';
 import {
   ADMIN_COLORS,
@@ -476,7 +477,20 @@ export function StaffProfileViewModal({
                 )}
               </ProfileSectionCard>
 
-              <ProfileSectionCard title={`Rostered shifts (${staff.rosteredShifts.length})`}>
+              <ProfileSectionCard
+                title={`Rostered shifts (${staff.rosteredShifts.length})`}
+                action={
+                  <Pressable
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      onClose();
+                      router.push({ pathname: '/(director)/timesheets', params: { tab: 'roster', userId: staff.id } } as any);
+                    }}
+                  >
+                    <Text style={s.linkBtn}>Open Workforce →</Text>
+                  </Pressable>
+                }
+              >
                 {staff.rosteredShifts.length === 0 ? (
                   <Text style={s.emptyText}>No rostered shifts found.</Text>
                 ) : (
@@ -529,7 +543,20 @@ export function StaffProfileViewModal({
                 )}
               </ProfileSectionCard>
 
-              <ProfileSectionCard title={`Timesheets (${staff.timesheets.length})`}>
+              <ProfileSectionCard
+                title={`Timesheets (${staff.timesheets.length})`}
+                action={
+                  <Pressable
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      onClose();
+                      router.push({ pathname: '/(director)/timesheets', params: { tab: 'timesheets', userId: staff.id } } as any);
+                    }}
+                  >
+                    <Text style={s.linkBtn}>Open Workforce →</Text>
+                  </Pressable>
+                }
+              >
                 {staff.timesheets.length === 0 ? (
                   <Text style={s.emptyText}>No timesheet entries recorded.</Text>
                 ) : (

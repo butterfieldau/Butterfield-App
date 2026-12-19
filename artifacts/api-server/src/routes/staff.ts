@@ -4,6 +4,7 @@ import { db, staffShiftsTable, staffTasksTable, staffTaskHistoryTable, staffWast
 import { eq, desc, isNull, and, gte, lte, sql, inArray } from 'drizzle-orm';
 import { normalizeTaskListCompletion } from '../lib/taskReset.js';
 import { sydneyStartOfDay, sydneyDateParts } from '../lib/sydneyTime.js';
+import { findMatchingRosterForClockIn } from '../lib/workforceReconciliation.js';
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371000;
@@ -182,18 +183,23 @@ router.post('/shifts/clock-in', async (req, res) => {
     }
   }
 
+  const clockInTime = new Date();
+  const matchedRoster = await findMatchingRosterForClockIn(req.user!.id, clockInTime, finalStoreId).catch(() => null);
+  const resolvedStoreId = finalStoreId ?? matchedRoster?.storeId ?? null;
+
   const [shift] = await db.insert(staffShiftsTable).values({
     id: randomUUID(),
     userId: req.user!.id,
-    clockIn: new Date(),
-    storeId: finalStoreId,
+    clockIn: clockInTime,
+    rosterId: matchedRoster?.id ?? null,
+    storeId: resolvedStoreId,
     clockInLat: latitude ?? null,
     clockInLng: longitude ?? null,
     clockInDistanceMeters: distanceMeters,
     unpaidBreakMins: 0,
   }).returning();
 
-  const storeName = assignments.find(a => a.storeId === finalStoreId)?.storeName ?? null;
+  const storeName = assignments.find(a => a.storeId === resolvedStoreId)?.storeName ?? null;
   return res.status(201).json({ data: { ...shift, storeName } });
 });
 

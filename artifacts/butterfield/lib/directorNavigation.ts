@@ -224,8 +224,8 @@ const ALL_MORE_WORKSPACES: MoreWorkspace[] = [
           },
           {
             icon: 'clock',
-            label: 'Timesheets',
-            sub: 'Review clock-ins, breaks, pay rates & approvals',
+            label: 'Workforce & Payroll',
+            sub: 'Roster, timesheets, discrepancy review & payroll runs',
             color: BLUE,
             perm: 'timesheets',
             href: '/director-staff-hours' as Href,
@@ -233,12 +233,12 @@ const ALL_MORE_WORKSPACES: MoreWorkspace[] = [
           },
           {
             icon: 'calendar',
-            label: 'Roster',
-            sub: 'Build and publish weekly store shift schedules',
+            label: 'Weekly Roster',
+            sub: 'Build and publish store shift schedules',
             color: BLUE,
             perm: 'timesheets',
-            href: '/director-roster' as Href,
-            onPress: () => router.push('/director-roster' as any),
+            href: { pathname: '/(director)/timesheets', params: { tab: 'roster' } } as unknown as Href,
+            onPress: () => router.push({ pathname: '/(director)/timesheets', params: { tab: 'roster' } } as any),
           },
           {
             icon: 'check-square',

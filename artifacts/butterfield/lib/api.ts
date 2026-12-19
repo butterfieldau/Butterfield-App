@@ -1270,9 +1270,9 @@ export const api = {
     updateRegisterReportNotes: (id: string, data: { closeNote?: string; varianceNote?: string }) =>
       request<{ data: RegisterSessionReport }>(`/director/reports/register-sessions/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
-    // Timesheets
+    // Timesheets & Workforce
     timesheets:          () => request<{ data: DirectorShift[] }>('/director/timesheets'),
-    createTimesheet:     (data: { userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }) =>
+    createTimesheet:     (data: { userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number; rosterId?: string | null; storeId?: string | null; reason?: string }) =>
       request('/director/timesheets', { method: 'POST', body: JSON.stringify(data) }),
     createTimesheetsBulk:(entries: Array<{ userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }>) =>
       request<{ data: DirectorShift[]; count: number }>('/director/timesheets/bulk', { method: 'POST', body: JSON.stringify({ entries }) }),
@@ -1280,8 +1280,40 @@ export const api = {
       request(`/director/timesheets/${id}`, { method: 'DELETE' }),
     deleteTimesheetsBulk: (ids: string[]) =>
       request<{ success: boolean; deletedCount: number; deletedIds: string[] }>('/director/timesheets/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
-    updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number }) =>
+    updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number; reason?: string }) =>
       request<{ data: DirectorShift }>(`/director/timesheets/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+    // Workforce Reconciliation & Payroll Runs
+    workforceReconciliation: (params: { from: string; to: string; storeId?: string; userId?: string }) => {
+      const qs = new URLSearchParams({ from: params.from, to: params.to });
+      if (params.storeId && params.storeId !== 'all') qs.set('storeId', params.storeId);
+      if (params.userId && params.userId !== 'all') qs.set('userId', params.userId);
+      return request<{ data: WorkforceReconciliationResponse }>(`/director/workforce/reconciliation?${qs.toString()}`);
+    },
+    workforceAuditLogs: (params?: { entityId?: string; entityType?: string; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.entityId) qs.set('entityId', params.entityId);
+      if (params?.entityType) qs.set('entityType', params.entityType);
+      if (params?.limit) qs.set('limit', String(params.limit));
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request<{ data: WorkforceAuditLog[] }>(`/director/workforce/audit-logs${suffix}`);
+    },
+    workforceLinkShift: (data: { shiftId: string; rosterId: string | null; reason?: string }) =>
+      request<{ data: DirectorShift }>('/director/workforce/link-shift', { method: 'POST', body: JSON.stringify(data) }),
+    payrollRuns: () =>
+      request<{ data: PayrollRunRecord[] }>('/director/payroll-runs'),
+    payrollRunPreview: (data: { periodStart: string; periodEnd: string; storeId?: string | null }) =>
+      request<{ data: PayrollPreviewResponse }>('/director/payroll-runs/preview', { method: 'POST', body: JSON.stringify(data) }),
+    payrollRunCreate: (data: { periodStart: string; periodEnd: string; storeId?: string | null; notes?: string }) =>
+      request<{ data: { run: PayrollRunRecord; items: PayrollRunItemRecord[]; staffBreakdown: PayrollStaffSummary[] } }>('/director/payroll-runs', { method: 'POST', body: JSON.stringify(data) }),
+    payrollRunDetail: (id: string) =>
+      request<{ data: PayrollRunDetailResponse }>(`/director/payroll-runs/${id}`),
+    payrollRunReview: (id: string, reviewNote?: string) =>
+      request<{ data: PayrollRunRecord }>(`/director/payroll-runs/${id}/review`, { method: 'POST', body: JSON.stringify({ reviewNote }) }),
+    payrollRunFinalise: (id: string) =>
+      request<{ data: PayrollRunRecord }>(`/director/payroll-runs/${id}/finalise`, { method: 'POST', body: JSON.stringify({}) }),
+    payrollRunVoid: (id: string, reason: string) =>
+      request<{ data: PayrollRunRecord }>(`/director/payroll-runs/${id}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
     // Feedback
     allFeedback:         () => request<{ data: DirectorFeedback[] }>('/director/feedback'),
@@ -3056,18 +3088,205 @@ export interface PeopleStaffProfile {
 export interface DirectorShift {
   id: string;
   userId: string;
+  rosterId?: string | null;
+  storeId?: string | null;
   clockIn: string;
   clockOut?: string | null;
   hoursWorked?: string | null;
   unpaidBreakMins?: number | null;
   hourlyRateCents?: number | null;
+  approvedHourlyRateCents?: number | null;
   approvedAt?: string | null;
   approvedById?: string | null;
+  wasOverride?: boolean;
+  overrideReason?: string | null;
   name?: string | null;
   email?: string | null;
   position?: string | null;
   isManager?: boolean | null;
   createdAt?: string;
+}
+
+export type DiscrepancyFlag =
+  | 'late_arrival'
+  | 'early_departure'
+  | 'missed_clock_out'
+  | 'unscheduled_shift'
+  | 'no_show'
+  | 'hours_variance'
+  | 'override_applied';
+
+export interface ReconciledWorkforceEntry {
+  id: string;
+  entryType: 'linked' | 'rostered_only' | 'unscheduled';
+  date: string;
+  userId: string;
+  staffName: string;
+  staffEmail: string | null;
+  position: string;
+  storeId: string | null;
+  storeName: string | null;
+  rosterId: string | null;
+  rosterStartTime: string | null;
+  rosterEndTime: string | null;
+  rosterRole: string | null;
+  rosterConfirmed: boolean | null;
+  rosterNotes: string | null;
+  shiftId: string | null;
+  clockIn: string | null;
+  clockOut: string | null;
+  unpaidBreakMins: number;
+  wasOverride: boolean;
+  overrideReason: string | null;
+  approvedAt: string | null;
+  approvedById: string | null;
+  scheduledMinutes: number;
+  workedMinutes: number;
+  paidMinutes: number;
+  varianceMinutes: number | null;
+  arrivalDeltaMinutes: number | null;
+  departureDeltaMinutes: number | null;
+  flags: DiscrepancyFlag[];
+  severity: 'none' | 'warning' | 'error';
+  status: 'rostered_upcoming' | 'no_show' | 'clocked_in' | 'pending_approval' | 'approved' | 'in_payroll';
+  hourlyRateCents: number | null;
+  estimatedRosterCostCents: number | null;
+  actualPayCents: number | null;
+  payrollRunId: string | null;
+  payrollRunStatus: string | null;
+}
+
+export interface WorkforceReconciliationResponse {
+  period: { from: string; to: string };
+  summary: {
+    estimatedRosterHours: number;
+    estimatedRosterCostCents: number | null;
+    actualHours: number;
+    actualLabourCostCents: number | null;
+    approvedHours: number;
+    approvedLabourCostCents: number | null;
+    pendingApprovalCount: number;
+    approvedCount: number;
+    activeShiftCount: number;
+    discrepancyCount: number;
+    missedClockOutCount: number;
+    lateArrivalCount: number;
+    unscheduledCount: number;
+    noShowCount: number;
+    totalEntries: number;
+  };
+  entries: ReconciledWorkforceEntry[];
+}
+
+export interface WorkforceAuditLog {
+  id: string;
+  actorUserId: string | null;
+  actorName: string | null;
+  actorRole: string | null;
+  entityType: string;
+  entityId: string;
+  action: string;
+  reason: string | null;
+  beforeJson: string | null;
+  afterJson: string | null;
+  createdAt: string;
+}
+
+export interface PayrollRunRecord {
+  id: string;
+  periodStart: string;
+  periodEnd: string;
+  storeId: string | null;
+  storeName?: string | null;
+  status: 'draft' | 'reviewed' | 'finalised' | 'voided';
+  estimatedRosterHours: number;
+  estimatedRosterCostCents: number;
+  actualHours: number;
+  actualLabourCostCents: number;
+  totalGrossCents: number;
+  totalTaxEstCents: number;
+  totalSuperCents: number;
+  totalNetEstCents: number;
+  staffCount: number;
+  shiftCount: number;
+  notes: string | null;
+  createdById: string;
+  createdByName?: string | null;
+  reviewedById: string | null;
+  reviewedByName?: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  finalisedById: string | null;
+  finalisedByName?: string | null;
+  finalisedAt: string | null;
+  voidedById: string | null;
+  voidedByName?: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PayrollRunItemRecord {
+  id: string;
+  payrollRunId: string;
+  shiftId: string;
+  rosterId: string | null;
+  userId: string;
+  staffName: string;
+  staffPosition: string;
+  storeId: string | null;
+  shiftDate: string;
+  scheduledMinutes: number;
+  workedMinutes: number;
+  unpaidBreakMins: number;
+  paidMinutes: number;
+  hourlyRateCents: number;
+  grossPayCents: number;
+  taxEstCents: number;
+  superCents: number;
+  netEstCents: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface PayrollStaffSummary {
+  userId: string;
+  staffName: string;
+  staffPosition: string;
+  hourlyRateCents: number;
+  shiftCount: number;
+  scheduledMinutes: number;
+  paidMinutes: number;
+  grossPayCents: number;
+  taxEstCents: number;
+  superCents: number;
+  netEstCents: number;
+}
+
+export interface PayrollPreviewResponse {
+  estimatedRosterHours: number;
+  estimatedRosterCostCents: number;
+  actualHours: number;
+  actualLabourCostCents: number;
+  totalGrossCents: number;
+  totalTaxEstCents: number;
+  totalSuperCents: number;
+  totalNetEstCents: number;
+  staffCount: number;
+  shiftCount: number;
+  openShiftsCount: number;
+  unapprovedCompletedCount: number;
+  alreadyInPayrollCount: number;
+  existingRun: { id: string; status: string } | null;
+  staffBreakdown: PayrollStaffSummary[];
+}
+
+export interface PayrollRunDetailResponse {
+  run: PayrollRunRecord;
+  items: PayrollRunItemRecord[];
+  staffBreakdown: PayrollStaffSummary[];
+  auditLogs: WorkforceAuditLog[];
 }
 
 export interface DirectorFeedback {
@@ -4028,6 +4247,10 @@ export interface RosterShift {
   id: string;
   userId: string;
   userName?: string | null;
+  storeId?: string | null;
+  storeName?: string | null;
+  linkedShiftId?: string | null;
+  linkedShiftActive?: boolean;
   date: string;
   startTime: string;
   endTime: string;

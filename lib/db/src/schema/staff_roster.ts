@@ -8,6 +8,7 @@ import { z } from "zod/v4";
 export const staffRosterTable = pgTable("staff_roster", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
+  storeId: text("store_id"),
   // YYYY-MM-DD
   date: text("date").notNull(),
   // HH:MM 24-hour

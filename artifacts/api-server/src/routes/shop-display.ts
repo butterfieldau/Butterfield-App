@@ -1099,13 +1099,16 @@ router.post('/staff-clock', async (req, res) => {
           displayStoreIds.includes(a.storeId)
         )?.storeId ?? null)
       : null;
+    const { findMatchingRosterForClockIn } = await import('../lib/workforceReconciliation.js');
+    const matchedRoster = await findMatchingRosterForClockIn(staffId, now, clockInStoreId).catch(() => null);
     await db.insert(staffShiftsTable).values({
       id: shiftId,
       userId: staffId,
       clockIn: now,
-      storeId: clockInStoreId,
+      rosterId: matchedRoster?.id ?? null,
+      storeId: clockInStoreId ?? matchedRoster?.storeId ?? null,
     });
-    return res.json({ data: { clocked: 'in', name: staffUser!.name, shiftId } });
+    return res.json({ data: { clocked: 'in', name: staffUser!.name, shiftId, rosterId: matchedRoster?.id ?? null } });
   }
 });
 
