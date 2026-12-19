@@ -22,7 +22,7 @@ const API_BASE = Platform.OS === 'web' ? '/api' : process.env.EXPO_PUBLIC_DOMAIN
   : 'http://localhost:80/api';
 
 // ── Export definitions ────────────────────────────────────────────────────────
-type ExportAction = 'excel' | 'csv_summary' | 'csv_transactions' | 'csv_products' | 'csv_payroll' | 'csv_wastage' | 'csv_wholesale';
+type ExportAction = 'excel' | 'soon';
 
 interface ExportDef {
   title:   string;
@@ -36,59 +36,67 @@ interface ExportDef {
 const EXPORTS: ExportDef[] = [
   {
     title:  'Business Report',
-    desc:   'Full reconciled workbook — collected revenue, tenders, item sales, refunds, payroll & wastage',
+    desc:   'Full P&L — orders, revenue, GST, refunds & discounts',
     icon:   'bar-chart-2',
     color:  BLUE,
     format: 'XLSX',
     action: 'excel',
   },
   {
-    title:  'Financial Summary (P&L)',
-    desc:   'Collected revenue, GST, tenders, wholesale receivables, payroll & wastage summary',
-    icon:   'file-text',
+    title:  'Register Reports',
+    desc:   'Daily session summaries with cash & card breakdown',
+    icon:   'archive',
     color:  GREEN,
     format: 'CSV',
-    action: 'csv_summary',
+    action: 'soon',
   },
   {
-    title:  'Unified Transactions Ledger',
-    desc:   'All POS, Retail App & Wholesale transactions with split-safe tender allocations',
-    icon:   'list',
-    color:  PINK,
-    format: 'CSV',
-    action: 'csv_transactions',
-  },
-  {
-    title:  'Payroll Labour Costs',
-    desc:   'Snapshotted payroll shift hours, rates, gross pay & superannuation',
+    title:  'Staff Hours & Wages',
+    desc:   'Clock-in / clock-out history with estimated wage costs',
     icon:   'clock',
     color:  PURPLE,
     format: 'CSV',
-    action: 'csv_payroll',
+    action: 'soon',
   },
   {
-    title:  'Wastage & Expense Log',
+    title:  'Wastage Log',
     desc:   'All logged wastage items with estimated cost breakdown',
     icon:   'trash-2',
     color:  AMBER,
     format: 'CSV',
-    action: 'csv_wastage',
+    action: 'soon',
+  },
+  {
+    title:  'Customer Data',
+    desc:   'Customer list with loyalty tier and lifetime spend',
+    icon:   'users',
+    color:  PINK,
+    format: 'CSV',
+    action: 'soon',
   },
   {
     title:  'Sales by Product',
-    desc:   'Reconciled product-level line revenue, discounts, fees & units sold',
+    desc:   'Product-level revenue and units sold for the period',
     icon:   'shopping-bag',
     color:  TEAL,
     format: 'CSV',
-    action: 'csv_products',
+    action: 'soon',
   },
   {
-    title:  'Wholesale Invoices & Orders',
-    desc:   'Wholesale orders with invoice #, PO reference, due dates & payment status',
+    title:  'Wholesale Orders',
+    desc:   'All wholesale orders with PO reference and invoice status',
     icon:   'package',
     color:  '#059669',
     format: 'CSV',
-    action: 'csv_wholesale',
+    action: 'soon',
+  },
+  {
+    title:  'Loyalty Transactions',
+    desc:   'Points earned, redeemed and rewards claimed per customer',
+    icon:   'star',
+    color:  '#C9A84C',
+    format: 'CSV',
+    action: 'soon',
   },
 ];
 
@@ -96,7 +104,7 @@ const EXPORTS: ExportDef[] = [
 export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: () => void }) {
   const [preset,      setPreset]      = useState<RangePreset>('month');
   const [customRange, setCustomRange] = useState<DateRange>(() => getPresetRange('month'));
-  const [downloadingAction, setDownloadingAction] = useState<ExportAction | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const range = useMemo<DateRange>(() =>
     preset === 'custom' ? customRange : getPresetRange(preset),
@@ -108,24 +116,17 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
     if (p !== 'custom') setCustomRange(getPresetRange(p));
   }, []);
 
-  const handleExport = useCallback(async (exp: ExportDef) => {
-    setDownloadingAction(exp.action);
+  const handleExcel = useCallback(async () => {
+    setDownloading(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      const token = await getToken();
-      const isExcel = exp.action === 'excel';
-      const csvType = exp.action.replace(/^csv_/, '');
-      const url = isExcel
-        ? `${API_BASE}/director/reports/export?from=${range.from}&to=${range.to}`
-        : `${API_BASE}/director/finance/export/csv?type=${encodeURIComponent(csvType)}&from=${range.from}&to=${range.to}`;
-      const filename = isExcel
-        ? `butterfield-report-${range.from}-to-${range.to}.xlsx`
-        : `butterfield-${csvType}-${range.from}-to-${range.to}.csv`;
-
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token ?? ''}` } });
-      if (!res.ok) throw new Error(await res.text());
+      const token    = await getToken();
+      const url      = `${API_BASE}/director/reports/export?from=${range.from}&to=${range.to}`;
+      const filename = `butterfield-report-${range.from}-to-${range.to}.xlsx`;
 
       if (Platform.OS === 'web') {
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${token ?? ''}` } });
+        if (!res.ok) throw new Error(await res.text());
         const blob   = await res.blob();
         const objUrl = URL.createObjectURL(blob);
         const a      = document.createElement('a');
@@ -133,23 +134,19 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         URL.revokeObjectURL(objUrl);
       } else {
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${token ?? ''}` } });
+        if (!res.ok) throw new Error(await res.text());
+        const buf    = await res.arrayBuffer();
+        const bytes  = new Uint8Array(buf);
+        const binary = Array.from(bytes).map(b => String.fromCharCode(b)).join('');
         const cacheDir = ((FileSystem as any).cacheDirectory ?? '') as string;
         const fileUri  = cacheDir + filename;
-        if (isExcel) {
-          const buf    = await res.arrayBuffer();
-          const bytes  = new Uint8Array(buf);
-          const binary = Array.from(bytes).map(b => String.fromCharCode(b)).join('');
-          await FileSystem.writeAsStringAsync(fileUri, btoa(binary), { encoding: 'base64' as any });
-        } else {
-          const text = await res.text();
-          await FileSystem.writeAsStringAsync(fileUri, text, { encoding: 'utf8' as any });
-        }
+        await FileSystem.writeAsStringAsync(fileUri, btoa(binary), { encoding: 'base64' as any });
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(fileUri, {
-            mimeType: isExcel
-              ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-              : 'text/csv',
-            dialogTitle: `Save ${exp.title}`,
+            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            dialogTitle: 'Save Butterfield Report',
+            UTI: 'com.microsoft.excel.xlsx',
           });
         } else {
           Alert.alert('File Saved', `Saved to: ${fileUri}`);
@@ -159,9 +156,22 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
     } catch (e: any) {
       Alert.alert('Download Failed', e?.message ?? 'Unknown error. Please try again.');
     } finally {
-      setDownloadingAction(null);
+      setDownloading(false);
     }
   }, [range.from, range.to]);
+
+  const handleExport = useCallback((exp: ExportDef) => {
+    if (exp.action === 'excel') {
+      handleExcel();
+      return;
+    }
+    Haptics.selectionAsync();
+    Alert.alert(
+      exp.title,
+      'This export is coming soon. Check back in a future update.',
+      [{ text: 'OK' }],
+    );
+  }, [handleExcel]);
 
   const dateLabel = `${fmtDisplayDate(range.from)} — ${fmtDisplayDate(range.to)}`;
 
@@ -202,10 +212,10 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
                 </View>
                 <Pressable
                   onPress={() => handleExport(exp)}
-                  disabled={downloadingAction !== null}
+                  disabled={downloading && exp.action === 'excel'}
                   style={[e.dlBtn, { borderColor: exp.color + '40', backgroundColor: exp.color + '12' }]}
                 >
-                  {downloadingAction === exp.action ? (
+                  {downloading && exp.action === 'excel' ? (
                     <ActivityIndicator size="small" color={exp.color} />
                   ) : (
                     <>

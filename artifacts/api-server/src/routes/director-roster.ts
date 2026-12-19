@@ -1,31 +1,18 @@
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
-import {
-  db,
-  staffRosterTable,
-  usersTable,
-  staffProfilesTable,
-  storesTable,
-  staffShiftsTable,
-} from '@workspace/db';
-import { eq, and, gte, lte, desc, inArray } from 'drizzle-orm';
+import { db, staffRosterTable, usersTable, staffProfilesTable } from '@workspace/db';
+import { eq, and, gte, lte, desc } from 'drizzle-orm';
 import { requireRole } from '../middlewares/auth.js';
 import { requireManagerPermission } from '../middlewares/managerPermission.js';
 import { notifyUser } from '../lib/notificationService.js';
-import { recordAuditLog } from '../lib/auditLog.js';
-import { ensureWorkforceSchemaReady } from '../lib/ensureWorkforceSchemaReady.js';
-import {
-  getActivePayrollItemsByShiftIds,
-  getPrimaryStoreIdForStaff,
-} from '../lib/workforceReconciliation.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function formatShiftDate(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d!));
-  return `${DAYS[dt.getUTCDay()]}, ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
+  const dt = new Date(y!, m! - 1, d!);
+  return `${DAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}`;
 }
 
 function formatTime12h(time: string): string {
@@ -43,7 +30,6 @@ const requireTimesheets = requireManagerPermission('timesheets');
 
 // GET /director/roster?weekStart=YYYY-MM-DD
 router.get('/roster', requireTimesheets, async (req, res) => {
-  await ensureWorkforceSchemaReady();
   const { weekStart } = req.query as Record<string, string>;
 
   let shifts;
@@ -55,7 +41,6 @@ router.get('/roster', requireTimesheets, async (req, res) => {
     shifts = await db.select({
       id: staffRosterTable.id,
       userId: staffRosterTable.userId,
-      storeId: staffRosterTable.storeId,
       date: staffRosterTable.date,
       startTime: staffRosterTable.startTime,
       endTime: staffRosterTable.endTime,
@@ -76,44 +61,28 @@ router.get('/roster', requireTimesheets, async (req, res) => {
   }
 
   const userIds = [...new Set(shifts.map(s => s.userId))];
-  const storeIds = [...new Set(shifts.map(s => s.storeId).filter((x): x is string => Boolean(x)))];
-  const rosterIds = shifts.map(s => s.id);
-
-  const [users, stores, linkedShifts] = await Promise.all([
-    userIds.length > 0
-      ? db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(inArray(usersTable.id, userIds))
-      : Promise.resolve([]),
-    storeIds.length > 0
-      ? db.select({ id: storesTable.id, name: storesTable.name }).from(storesTable).where(inArray(storesTable.id, storeIds))
-      : Promise.resolve([]),
-    rosterIds.length > 0
-      ? db.select({ id: staffShiftsTable.id, rosterId: staffShiftsTable.rosterId, clockOut: staffShiftsTable.clockOut })
-          .from(staffShiftsTable).where(inArray(staffShiftsTable.rosterId, rosterIds))
-      : Promise.resolve([]),
-  ]);
-
+  const users = userIds.length > 0
+    ? await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable)
+        .where(eq(usersTable.id, userIds[0]!))
+        .then(async (first) => {
+          const rest = await Promise.all(
+            userIds.slice(1).map(uid =>
+              db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(eq(usersTable.id, uid))
+            )
+          );
+          return [first, ...rest].flat().flat();
+        })
+    : [];
   const nameMap = Object.fromEntries(users.map(u => [u.id, u.name ?? '']));
-  const storeMap = Object.fromEntries(stores.map(st => [st.id, st.name]));
-  const linkedMap = new Map(linkedShifts.map(ls => [ls.rosterId!, ls]));
 
   return res.json({
-    data: shifts.map(s => {
-      const linked = linkedMap.get(s.id);
-      return {
-        ...s,
-        userName: nameMap[s.userId] ?? null,
-        storeName: s.storeId ? (storeMap[s.storeId] ?? null) : null,
-        linkedShiftId: linked?.id ?? null,
-        linkedShiftActive: linked ? !linked.clockOut : false,
-      };
-    }),
+    data: shifts.map(s => ({ ...s, userName: nameMap[s.userId] ?? null })),
   });
 });
 
 // POST /director/roster
 router.post('/roster', requireTimesheets, async (req, res) => {
-  await ensureWorkforceSchemaReady();
-  const { userId, date, startTime, endTime, role, notes, storeId } = req.body;
+  const { userId, date, startTime, endTime, role, notes } = req.body;
   if (!userId || !date || !startTime || !endTime) {
     return res.status(400).json({ error: 'userId, date, startTime, endTime are required.' });
   }
@@ -121,14 +90,9 @@ router.post('/roster', requireTimesheets, async (req, res) => {
   if (!/^\d{2}:\d{2}$/.test(startTime))               return res.status(400).json({ error: 'startTime must be HH:MM.' });
   if (!/^\d{2}:\d{2}$/.test(endTime))                 return res.status(400).json({ error: 'endTime must be HH:MM.' });
 
-  const resolvedStoreId = storeId !== undefined
-    ? (storeId || null)
-    : await getPrimaryStoreIdForStaff(userId);
-
   const [shift] = await db.insert(staffRosterTable).values({
     id: randomUUID(),
     userId,
-    storeId: resolvedStoreId,
     date,
     startTime,
     endTime,
@@ -142,19 +106,11 @@ router.post('/roster', requireTimesheets, async (req, res) => {
 
   const [user] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, userId));
 
-  await recordAuditLog({
-    actor: req.user,
-    entityType: 'roster',
-    entityId: shift!.id,
-    action: 'roster_created',
-    after: { userId, date, startTime, endTime, role: shift!.role, storeId: shift!.storeId },
-  }).catch(() => {});
-
   notifyUser(
     userId,
     'roster_assigned',
     'New Shift Rostered',
-    `You've been rostered on ${formatShiftDate(shift!.date)}, from ${formatTime12h(shift!.startTime)} to ${formatTime12h(shift!.endTime)}`,
+    `You've been rostered on ${formatShiftDate(shift.date)}, from ${formatTime12h(shift.startTime)} to ${formatTime12h(shift.endTime)}`,
     { screen: '/(director)/schedule' },
   ).catch(() => {});
 
@@ -163,9 +119,8 @@ router.post('/roster', requireTimesheets, async (req, res) => {
 
 // POST /director/roster/bulk
 router.post('/roster/bulk', requireTimesheets, async (req, res) => {
-  await ensureWorkforceSchemaReady();
   const { entries } = req.body as {
-    entries?: Array<{ userId: string; date: string; startTime: string; endTime: string; role?: string; notes?: string; storeId?: string | null }>;
+    entries?: Array<{ userId: string; date: string; startTime: string; endTime: string; role?: string; notes?: string }>;
   };
   if (!Array.isArray(entries) || entries.length === 0) {
     return res.status(400).json({ error: 'At least one shift entry is required.' });
@@ -184,34 +139,20 @@ router.post('/roster/bulk', requireTimesheets, async (req, res) => {
     if (entry.endTime <= entry.startTime)         return res.status(400).json({ error: 'endTime must be after startTime.' });
   }
 
-  const primaryStoreCache = new Map<string, string | null>();
   const now = new Date();
-  const rows = [];
-  for (const entry of entries) {
-    let resolvedStoreId: string | null;
-    if (entry.storeId !== undefined) {
-      resolvedStoreId = entry.storeId || null;
-    } else {
-      if (!primaryStoreCache.has(entry.userId)) {
-        primaryStoreCache.set(entry.userId, await getPrimaryStoreIdForStaff(entry.userId));
-      }
-      resolvedStoreId = primaryStoreCache.get(entry.userId) ?? null;
-    }
-    rows.push({
-      id: randomUUID(),
-      userId: entry.userId,
-      storeId: resolvedStoreId,
-      date: entry.date,
-      startTime: entry.startTime,
-      endTime: entry.endTime,
-      role: entry.role ?? 'crew',
-      notes: entry.notes ?? null,
-      isConfirmed: false,
-      createdBy: req.user!.id,
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
+  const rows = entries.map(entry => ({
+    id: randomUUID(),
+    userId: entry.userId,
+    date: entry.date,
+    startTime: entry.startTime,
+    endTime: entry.endTime,
+    role: entry.role ?? 'crew',
+    notes: entry.notes ?? null,
+    isConfirmed: false,
+    createdBy: req.user!.id,
+    createdAt: now,
+    updatedAt: now,
+  }));
 
   const inserted = await db.insert(staffRosterTable).values(rows).returning();
 
@@ -235,16 +176,11 @@ router.post('/roster/bulk', requireTimesheets, async (req, res) => {
 
 // PATCH /director/roster/:id
 router.patch('/roster/:id', requireTimesheets, async (req, res) => {
-  await ensureWorkforceSchemaReady();
   const rosterId = String(req.params.id);
-  const { userId, date, startTime, endTime, role, notes, isConfirmed, storeId } = req.body;
-
-  const [before] = await db.select().from(staffRosterTable).where(eq(staffRosterTable.id, rosterId));
-  if (!before) return res.status(404).json({ error: 'Shift not found.' });
+  const { userId, date, startTime, endTime, role, notes, isConfirmed } = req.body;
 
   const updates: Record<string, any> = { updatedAt: new Date() };
   if (userId    !== undefined) updates.userId    = userId;
-  if (storeId   !== undefined) updates.storeId   = storeId || null;
   if (date      !== undefined) updates.date      = date;
   if (startTime !== undefined) updates.startTime = startTime;
   if (endTime   !== undefined) updates.endTime   = endTime;
@@ -257,15 +193,6 @@ router.patch('/roster/:id', requireTimesheets, async (req, res) => {
 
   const [shift] = await db.update(staffRosterTable).set(updates).where(eq(staffRosterTable.id, rosterId)).returning();
   if (!shift) return res.status(404).json({ error: 'Shift not found.' });
-
-  await recordAuditLog({
-    actor: req.user,
-    entityType: 'roster',
-    entityId: rosterId,
-    action: 'roster_updated',
-    before: { date: before.date, startTime: before.startTime, endTime: before.endTime, role: before.role, storeId: before.storeId, isConfirmed: before.isConfirmed },
-    after: { date: shift.date, startTime: shift.startTime, endTime: shift.endTime, role: shift.role, storeId: shift.storeId, isConfirmed: shift.isConfirmed },
-  }).catch(() => {});
 
   const uid = userId ?? shift.userId;
   const [user] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, uid));
@@ -283,44 +210,9 @@ router.patch('/roster/:id', requireTimesheets, async (req, res) => {
 
 // DELETE /director/roster/:id
 router.delete('/roster/:id', requireTimesheets, async (req, res) => {
-  await ensureWorkforceSchemaReady();
   const rosterId = String(req.params.id);
-  const [existing] = await db.select().from(staffRosterTable).where(eq(staffRosterTable.id, rosterId));
-  if (!existing) return res.status(404).json({ error: 'Shift not found.' });
-
-  // Protect historical shifts: if a shift is linked to this roster entry, check if it's in finalised payroll
-  const linkedShifts = await db
-    .select({ id: staffShiftsTable.id })
-    .from(staffShiftsTable)
-    .where(eq(staffShiftsTable.rosterId, rosterId));
-
-  if (linkedShifts.length > 0) {
-    const payrollMap = await getActivePayrollItemsByShiftIds(linkedShifts.map(s => s.id));
-    for (const s of linkedShifts) {
-      const p = payrollMap.get(s.id);
-      if (p?.status === 'finalised') {
-        return res.status(409).json({
-          error: 'Cannot delete a rostered shift linked to a finalised payroll run.',
-        });
-      }
-    }
-    // Unlink historical clock record cleanly so the shift itself is preserved intact
-    await db
-      .update(staffShiftsTable)
-      .set({ rosterId: null, updatedAt: new Date() })
-      .where(eq(staffShiftsTable.rosterId, rosterId));
-  }
-
-  await db.delete(staffRosterTable).where(eq(staffRosterTable.id, rosterId));
-
-  await recordAuditLog({
-    actor: req.user,
-    entityType: 'roster',
-    entityId: rosterId,
-    action: 'roster_deleted',
-    before: { userId: existing.userId, date: existing.date, startTime: existing.startTime, endTime: existing.endTime, storeId: existing.storeId },
-  }).catch(() => {});
-
+  const [shift] = await db.delete(staffRosterTable).where(eq(staffRosterTable.id, rosterId)).returning();
+  if (!shift) return res.status(404).json({ error: 'Shift not found.' });
   return res.json({ success: true });
 });
 

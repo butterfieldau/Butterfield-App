@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
-import { resetDirectorFilterStore } from '@/lib/directorFilterStore';
 import { assertBrowserBoundary, BrowserBoundaryError, captureBrowserBoundary } from '@/lib/browserRequestBoundary';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -294,7 +293,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const clearedBoundary = await clearToken();
     if (!isDirectorBrowserMode()) await AsyncStorage.removeItem(USER_KEY);
     await clearAccountQueries();
-    resetDirectorFilterStore();
     assertBrowserBoundary(clearedBoundary);
     setUser(null);
     browserChannel?.postMessage('signed-out');

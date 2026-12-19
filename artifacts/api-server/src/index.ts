@@ -14,10 +14,9 @@ import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { ensureLinklySchemaReady, recoverOrPollTransaction } from "./lib/linklyCloud.js";
 import { ensureLoginHistorySchemaReady } from "./lib/ensureLoginHistorySchemaReady.js";
-import { ensureWorkforceSchemaReady } from "./lib/ensureWorkforceSchemaReady.js";
+import { ensureRosterSchemaReady } from "./lib/ensureRosterSchemaReady.js";
 import { ensureProductsSchemaReady, repairProductCategoryLinks } from "./lib/ensureProductsSchemaReady.js";
 import { ensureOrderModificationSchemaReady } from "./lib/ensureOrderModificationSchemaReady.js";
-import { ensureAdminPerformanceIndexesReady } from "./lib/ensureAdminPerformanceIndexesReady.js";
 
 // Catch any unhandled rejections so they never crash the process
 process.on('unhandledRejection', (reason: any) => {
@@ -142,7 +141,7 @@ app.listen(port, (err) => {
 Promise.resolve()
   .then(() => ensureLoyaltySchemaReady())
   .then(() => ensureLoginHistorySchemaReady())
-  .then(() => ensureWorkforceSchemaReady())
+  .then(() => ensureRosterSchemaReady())
   .then(() => ensureShopDisplaySchemaReady())
   .then(() => ensureScheduledNotificationSchemaReady())
   .then(() => ensureRegisterSchemaReady())
@@ -153,7 +152,6 @@ Promise.resolve()
   .then(() => startShiftReminderService())
   .then(() => ensureScheduledOrderSchemaReady())
   .then(() => ensureOrderModificationSchemaReady())
-  .then(() => ensureAdminPerformanceIndexesReady())
   .then(() => startScheduledDeliveryAlertService())
   .then(() => startupLinklyRecovery())
   .then(() => repairProductCategoryLinks())

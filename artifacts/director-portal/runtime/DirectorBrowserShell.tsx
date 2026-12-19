@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, Image, Platform } from 'react-native';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { buildMoreWorkspaces, hasDirectorPermission } from '@/lib/directorNavigation';
+import { buildCategories } from '@/app/(director)/_moreCategories';
 import { directorHref } from '@/lib/directorRouter';
 import { RED } from '@/constants/directorColors';
 import {
@@ -47,12 +47,10 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    departments: true,
-    'category:workforce': false,
-    'category:finance': false,
-    'category:marketing': false,
-    'category:reports': false,
-    'category:settings': false,
+    overview: true,
+    business: true,
+    operations: true,
+    management: true,
   });
   const previousUserId = useRef(user?.id);
   const navigationSearch = useRef<HTMLInputElement | null>(null);
@@ -70,18 +68,13 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
     () => managerProfileData?.data?.permissions ?? [],
     [managerProfileData],
   );
-  const hasPerm = useCallback((p: string | null | undefined) => (
-    hasDirectorPermission({
-      role: user?.role,
-      permissions: managerPerms,
-      permission: p ?? null,
-      isWeb: true,
-    })
-  ), [user?.role, managerPerms]);
-  const categories = useMemo(
-    () => buildMoreWorkspaces((p) => hasPerm(p), !isManager),
-    [hasPerm, isManager],
-  );
+  const hasPerm = useCallback((p: string) => {
+    if (!isManager) return true;
+    if (managerPerms.includes(p)) return true;
+    if (managerPerms.includes('web_products') && ['products', 'pricing', 'stock', 'users'].includes(p)) return true;
+    return false;
+  }, [isManager, managerPerms]);
+  const categories = useMemo(() => buildCategories(hasPerm, !isManager), [hasPerm, isManager]);
   const qc = useQueryClient();
   const subscribe = useCallback((onChange: () => void) => qc.getQueryCache().subscribe(onChange), [qc]);
   const getErrors = useCallback(() => qc.getQueryCache().getAll()
@@ -90,12 +83,37 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
     .filter((message, index, all) => all.indexOf(message) === index).join('\n'), [qc]);
   const errors = useSyncExternalStore(subscribe, getErrors, () => '');
 
+  const CORE_LABEL_PERM: Record<string, string | 'director_only' | null> = {
+    'Dashboard': 'dashboard',
+    'Orders': 'orders',
+    'People': 'users',
+    'Products': 'products',
+    'Customers': 'users',
+    'Reports': 'reports',
+    'Timesheets': 'timesheets',
+    'Roster': 'timesheets',
+    'Staff Hub': 'director_only',
+    'Schedule': 'director_only',
+    'Profile': null,
+    'Tables & QR': 'settings',
+    'Directors': 'director_only',
+    'Managers & permissions': 'director_only',
+    'Staff accounts': 'director_only',
+    'Staff shift confirmations': 'director_only',
+    'Vault': 'director_only',
+    'Send push': 'announcements',
+    'More': 'director_only',
+  };
+
   const coreItems = useMemo(() => CORE
     .filter(item => {
-      const req = item.webPerm !== undefined ? item.webPerm : item.perm;
+      if (!isManager) return true;
+      const req = CORE_LABEL_PERM[item.label];
+      if (req === 'director_only') return false;
+      if (req === null || req === undefined) return true;
       return hasPerm(req);
     })
-    .map(item => makeNavigationItem(item.label, item.icon, item.href, item.match)), [hasPerm]);
+    .map(item => makeNavigationItem(item.label, item.icon, item.href, item.match)), [isManager, hasPerm]);
   const moreItems = useMemo(() => {
     const seen = new Set(coreItems.map(item => item.identity));
     return categories.map(category => ({
@@ -122,14 +140,7 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
       setMobileOpen(false);
       setQuery('');
       setCollapsed(false);
-      setOpenGroups({
-        departments: true,
-        'category:workforce': false,
-        'category:finance': false,
-        'category:marketing': false,
-        'category:reports': false,
-        'category:settings': false,
-      });
+      setOpenGroups({ overview: true, business: true, operations: true, management: true });
     }
   }, [user?.id]);
 
@@ -269,6 +280,13 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
             );
           })}
 
+          {visibleCore.some(item => item.label === 'More') && (
+            <section className="bf-portal-group bf-portal-more-route">
+              <p className="bf-portal-group-label">More</p>
+              {renderLink(coreByLabel.get('More')!)}
+            </section>
+          )}
+
           {hasPerm('users') && (
             <section className="bf-portal-group">
               <p className="bf-portal-group-label">Wholesale Onboarding</p>
@@ -288,7 +306,7 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
           )}
 
           <section className="bf-portal-group bf-portal-more-categories">
-            <p className="bf-portal-group-label">More workspaces</p>
+            <p className="bf-portal-group-label">More categories</p>
             {visibleCategories.map(category => {
               const groupKey = `category:${category.key}`;
               const expanded = Boolean(needle) || openGroups[groupKey] === true;

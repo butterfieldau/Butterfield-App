@@ -405,29 +405,13 @@ router.post('/clock-override', async (req, res) => {
       .where(and(eq(staffShiftsTable.userId, userId), isNull(staffShiftsTable.clockOut)));
     if (existing.length > 0) return res.status(400).json({ error: 'Staff member is already clocked in.' });
 
-    const clockInTime = new Date();
-    const { findMatchingRosterForClockIn } = await import('../lib/workforceReconciliation.js');
-    const { recordAuditLog } = await import('../lib/auditLog.js');
-    const matchedRoster = await findMatchingRosterForClockIn(userId, clockInTime, storeId ?? null).catch(() => null);
-
     const [shift] = await db.insert(staffShiftsTable).values({
-      id: randomUUID(), userId, clockIn: clockInTime,
-      rosterId: matchedRoster?.id ?? null,
-      storeId: storeId ?? matchedRoster?.storeId ?? null,
+      id: randomUUID(), userId, clockIn: new Date(),
+      storeId: storeId ?? null,
       clockInLat: latitude ?? null, clockInLng: longitude ?? null,
       wasOverride: true, overrideReason: reason, approvedBy: req.user!.id,
       unpaidBreakMins: 0,
     }).returning();
-
-    await recordAuditLog({
-      actor: req.user,
-      entityType: 'timesheet',
-      entityId: shift!.id,
-      action: 'clock_override_in',
-      reason,
-      after: { userId, clockIn: shift!.clockIn, rosterId: shift!.rosterId, storeId: shift!.storeId, wasOverride: true },
-    }).catch(() => {});
-
     return res.status(201).json({ data: shift });
   }
 
@@ -440,30 +424,18 @@ router.post('/clock-override', async (req, res) => {
     const ms = now.getTime() - active.clockIn.getTime();
     const totalMins = Math.floor(ms / 60000);
     const paidMins = Math.max(0, totalMins - (active.unpaidBreakMins ?? 0));
-    const hoursWorked = (paidMins / 60).toFixed(2);
-    const { recordAuditLog } = await import('../lib/auditLog.js');
+    const hrs = Math.floor(paidMins / 60);
+    const mins = paidMins % 60;
 
     const [shift] = await db.update(staffShiftsTable)
       .set({
-        clockOut: now, hoursWorked,
+        clockOut: now, hoursWorked: `${hrs}h ${mins}m`,
         clockOutLat: latitude ?? null, clockOutLng: longitude ?? null,
         wasOverride: true,
         overrideReason: active.overrideReason ? active.overrideReason + ' | ' + reason : reason,
         approvedBy: req.user!.id,
-        updatedAt: now,
       })
       .where(eq(staffShiftsTable.id, active.id)).returning();
-
-    await recordAuditLog({
-      actor: req.user,
-      entityType: 'timesheet',
-      entityId: active.id,
-      action: 'clock_override_out',
-      reason,
-      before: { clockOut: null, hoursWorked: active.hoursWorked },
-      after: { clockOut: shift!.clockOut, hoursWorked: shift!.hoursWorked, wasOverride: true },
-    }).catch(() => {});
-
     return res.json({ data: shift });
   }
 

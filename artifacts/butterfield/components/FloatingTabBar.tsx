@@ -18,7 +18,6 @@ import Reanimated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { navScale, snapNavScaleFull } from '@/hooks/useNavScroll';
 
 export type TabCfg = { icon: string; title: string };
@@ -45,18 +44,15 @@ export function AnimatedTabItem({
   cfg,
   activeColor,
   badgeCount,
-  compact = false,
 }: {
   focused:     boolean;
   onPress:     () => void;
   cfg:         TabCfg;
   activeColor: string;
   badgeCount?: number;
-  compact?:    boolean;
 }) {
   const anim  = useRef(new Animated.Value(focused ? 1 : 0)).current;
-  const baseW = compact ? 38 : BASE_W;
-  const EXP_W = compact ? Math.min(expandedWidth(cfg.title), 118) : expandedWidth(cfg.title);
+  const EXP_W = expandedWidth(cfg.title);
 
   // Badge bounce — spring scale up then back when count increases
   const badgeScale   = useSharedValue(1);
@@ -87,7 +83,7 @@ export function AnimatedTabItem({
     transform: [{ scale: badgeScale.value }],
   }));
 
-  const animWidth    = anim.interpolate({ inputRange: [0, 1], outputRange: [baseW, EXP_W] });
+  const animWidth    = anim.interpolate({ inputRange: [0, 1], outputRange: [BASE_W, EXP_W] });
   const animBg       = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(0,0,0,0)', activeColor] });
   const labelOpacity = anim.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] });
 
@@ -194,10 +190,7 @@ export function FloatingInternalTabBar({
   tabConfig:          Record<string, TabCfg>;
   activeColor?:       string;
 }) {
-  const layout = useAdaptiveLayout();
-  const insets = layout.safeInsets;
-  const padLeft = Math.max(layout.isCompactOuter ? 12 : 24, insets.left + 12);
-  const padRight = Math.max(layout.isCompactOuter ? 12 : 24, insets.right + 12);
+  const insets = useSafeAreaInsets();
 
   const barAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(navScale.value, { damping: 20, stiffness: 180, mass: 0.8 }) }],
@@ -210,15 +203,7 @@ export function FloatingInternalTabBar({
   return (
     <Reanimated.View
       pointerEvents="box-none"
-      style={[
-        ft.wrap,
-        {
-          paddingBottom: Math.max(insets.bottom, 12),
-          paddingLeft: padLeft,
-          paddingRight: padRight,
-        },
-        barAnimStyle,
-      ]}
+      style={[ft.wrap, { paddingBottom: Math.max(insets.bottom, 12) }, barAnimStyle]}
     >
       <GlassPill>
         {visibleRoutes.map((route: any) => {
@@ -244,7 +229,6 @@ export function FloatingInternalTabBar({
               onPress={onPress}
               cfg={cfg}
               activeColor={activeColor}
-              compact={layout.isCompactOuter}
             />
           );
         })}

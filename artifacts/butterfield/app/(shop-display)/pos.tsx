@@ -11,7 +11,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useAuth } from '@/context/AuthContext';
 import { useLayoutHandledSafeArea } from '@/context/LayoutSafeAreaContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -147,13 +146,10 @@ function getDefaultCatColor(cat: string, apiColor?: string | null): string {
 
 // ── POS Screen (inner, wrapped by OfflineProvider below) ─────────────────────
 function PosScreenInner() {
-  const layout = useAdaptiveLayout();
-  const insets = layout.safeInsets;
+  const insets = useSafeAreaInsets();
   const layoutHandledSafeArea = useLayoutHandledSafeArea();
-  const isWide = layout.isExpanded;
-  const verticalFoldGap = isWide && layout.fold.isActive && layout.fold.axis === 'vertical' && layout.fold.rect
-    ? layout.fold.rect.width
-    : 0;
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { isOnline, pendingCount, syncToast, enqueueOrder } = useOffline();
@@ -734,8 +730,6 @@ function PosScreenInner() {
             onBuildABox={() => setShowBuildABox(true)}
           />
         )}
-
-        {verticalFoldGap > 0 && <View style={{ width: verticalFoldGap }} />}
 
         {(isWide || paneTab === 'ticket') && (
           <View style={[styles.ticketPane, isWide && { flex: 2 }]}>

@@ -11,7 +11,6 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { LoginRequiredModal } from '@/components/LoginRequiredModal';
@@ -22,8 +21,7 @@ function CustomerFloatingCartBar() {
   const { totalItems, totalPriceCents } = useCart();
   const { user } = useAuth();
   const router = useRouter();
-  const layout = useAdaptiveLayout();
-  const insets = layout.safeInsets;
+  const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const [showLoginModal, setShowLoginModal] = useState(false);
 
@@ -31,8 +29,6 @@ function CustomerFloatingCartBar() {
 
   // Tab bar = 46px pill + Math.max(insets.bottom, 12) padding — same formula as FloatingCustomerTabBar
   const TAB_BAR_H = 46 + Math.max(insets.bottom, 12);
-  const sideInset = Math.max(layout.isCompactOuter ? 12 : 16, insets.left + 8, insets.right + 8);
-  const expandedMaxW = Math.min(layout.sheetMaxWidth, 520);
 
   // Start fully off-screen (200px) so it is never visible when cart is empty
   const translateY = useSharedValue(200);
@@ -76,11 +72,7 @@ function CustomerFloatingCartBar() {
         animatedProps={animatedProps}
         style={[
           styles.floatBar,
-          {
-            bottom: TAB_BAR_H + 25,
-            left: layout.isExpanded ? Math.max(sideInset, Math.round((layout.width - expandedMaxW) / 2)) : sideInset,
-            right: layout.isExpanded ? Math.max(sideInset, Math.round((layout.width - expandedMaxW) / 2)) : sideInset,
-          },
+          { bottom: TAB_BAR_H + 25 },
           animatedStyle,
         ]}
       >

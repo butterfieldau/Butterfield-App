@@ -1,6 +1,6 @@
 import React from 'react';
-import { Redirect } from 'expo-router';
+import { DirectorUsersScreen } from './(director)/users';
 
-export default function DirectorStaffAccountsRedirect() {
-  return <Redirect href={'/(director)/users?tab=Staff' as any} />;
+export default function DirectorStaffAccountsPage() {
+  return <DirectorUsersScreen modeOverride="staff" />;
 }

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Dimensions, Image, StyleSheet, Text, View } from 'react-native';
 
 interface Props {
   businessName?: string;
@@ -7,16 +7,16 @@ interface Props {
 }
 
 const LOGO = require('@/assets/images/logo-blue.png');
+const { width: SW, height: SH } = Dimensions.get('window');
 
 const CELL_W = 200;
 const CELL_H = 120;
 const ANGLE  = -22;
 
-export default function WholesaleConfidentialWatermark({ businessName, email }: Props) {
-  const { width, height } = useWindowDimensions();
-  const cols = Math.max(3, Math.ceil(width / CELL_W) + 2);
-  const rows = Math.max(4, Math.ceil(height / CELL_H) + 4);
+const COLS = Math.ceil(SW / CELL_W) + 2;
+const ROWS = Math.ceil(SH / CELL_H) + 4;
 
+export default function WholesaleConfidentialWatermark({ businessName, email }: Props) {
   const subLine = useMemo(() => {
     const parts: string[] = [];
     if (businessName) parts.push(businessName);
@@ -27,8 +27,8 @@ export default function WholesaleConfidentialWatermark({ businessName, email }: 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <View style={styles.grid}>
-        {Array.from({ length: rows }).map((_, r) =>
-          Array.from({ length: cols }).map((__, c) => (
+        {Array.from({ length: ROWS }).map((_, r) =>
+          Array.from({ length: COLS }).map((__, c) => (
             <View
               key={`${r}-${c}`}
               style={[

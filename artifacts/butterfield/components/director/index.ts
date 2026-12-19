@@ -1,7 +1,4 @@
-// ── Shared Administrative Design System Primitives ───────────────────────────
-export * from './primitives';
-
-// ── Legacy / Domain Primitives ───────────────────────────────────────────────
+// ── Primitives ──────────────────────────────────────────────────────────────
 export { default as StatCard }              from './StatCard';
 export { default as HBar }                  from './HBar';
 export { default as EmptyState }            from './EmptyState';
@@ -31,10 +28,6 @@ export { default as FeedbackTab }           from './FeedbackTab';
 export { default as ExportCentreTab }       from './ExportCentreTab';
 
 // ── Orders ───────────────────────────────────────────────────────────────────
-export { default as UnifiedOrderDetailModal } from './UnifiedOrderDetailModal';
-export { default as UnifiedOrderRow }       from './UnifiedOrderRow';
-export { default as OrderCustomerBlock }    from './OrderCustomerBlock';
-export { default as OrderTransactionHistory } from './OrderTransactionHistory';
 export { default as OrderDetailModal }      from './OrderDetailModal';
 export { default as OrderCard }             from './OrderCard';
 export { default as OrdersSectionHeader }   from './OrdersSectionHeader';

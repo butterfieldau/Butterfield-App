@@ -2,7 +2,6 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView,
@@ -18,9 +17,6 @@ import { useAuth } from '@/context/AuthContext';
 import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApprovalActions';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import TimeWheelPicker from '@/components/TimeWheelPicker';
-import { AdminSegmentedControl } from '@/components/director';
-import { WorkforceReconciliationPanel } from '@/components/director/workforce/WorkforceReconciliationPanel';
-import { WorkforcePayrollTab } from '@/components/director/workforce/WorkforcePayrollTab';
 import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
@@ -279,42 +275,32 @@ function buildPaySlipHtml(summary: StaffPaySummary, shifts: DirectorShift[], fro
 }
 
 // ── Tab Bar ───────────────────────────────────────────────────────────────────
-type TimesheetTab = 'roster' | 'timesheets' | 'discrepancies' | 'payrun';
+type TimesheetTab = 'roster' | 'timesheets' | 'payrun';
 
-function TimesheetTabBar({
-  active,
-  onChange,
-  discrepancyCount = 0,
-}: {
-  active: TimesheetTab;
-  onChange: (t: TimesheetTab) => void;
-  discrepancyCount?: number;
-}) {
+function TimesheetTabBar({ active, onChange }: { active: TimesheetTab; onChange: (t: TimesheetTab) => void }) {
+  const tabs: Array<{ key: TimesheetTab; label: string; icon: string }> = [
+    { key: 'roster',     label: 'Roster',     icon: 'calendar' },
+    { key: 'timesheets', label: 'Timesheets', icon: 'check-square' },
+    { key: 'payrun',     label: 'Pay Run',    icon: 'dollar-sign' },
+  ];
   return (
     <View style={tb.bar}>
-      <AdminSegmentedControl<TimesheetTab>
-        value={active}
-        onChange={(t) => {
-          Haptics.selectionAsync();
-          onChange(t);
-        }}
-        scrollable
-        options={[
-          { key: 'roster', label: 'Roster', icon: 'calendar' },
-          { key: 'timesheets', label: 'Timesheets', icon: 'check-square' },
-          {
-            key: 'discrepancies',
-            label: discrepancyCount > 0 ? `Issues (${discrepancyCount})` : 'Issues',
-            icon: 'alert-triangle',
-          },
-          { key: 'payrun', label: 'Pay Run', icon: 'dollar-sign' },
-        ]}
-      />
+      {tabs.map(t => {
+        const isActive = active === t.key;
+        return (
+          <Pressable key={t.key} onPress={() => { onChange(t.key); Haptics.selectionAsync(); }}
+            style={[tb.tab, isActive && tb.tabActive]}>
+            <Feather name={t.icon as ComponentProps<typeof Feather>['name']} size={14}
+              color={isActive ? '#fff' : MUTED} />
+            <Text style={[tb.tabText, { color: isActive ? '#fff' : MUTED }]}>{t.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 const tb = StyleSheet.create({
-  bar:      { paddingHorizontal: 16, paddingVertical: 10, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
+  bar:      { flexDirection: 'row', gap: 7, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
   tab:      { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
   tabActive:{ backgroundColor: TEXT, borderColor: TEXT },
   tabText:  { fontSize: 11, fontWeight: '600' },
@@ -1253,22 +1239,14 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
           clockOut: endDate.toISOString(),
           unpaidBreakMins: breakMins,
         });
-        await Promise.all([
-        qc.invalidateQueries({ queryKey: ['director-timesheets'] }),
-        qc.invalidateQueries({ queryKey: ['workforce-reconciliation'] }),
-        qc.invalidateQueries({ queryKey: ['payroll-preview'] }),
-      ]);
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       } else {
         await api.director.updateShift(shift!.id, {
           clockIn: base.toISOString(),
           clockOut: endDate.toISOString(),
           unpaidBreakMins: breakMins,
         });
-        await Promise.all([
-        qc.invalidateQueries({ queryKey: ['director-timesheets'] }),
-        qc.invalidateQueries({ queryKey: ['workforce-reconciliation'] }),
-        qc.invalidateQueries({ queryKey: ['payroll-preview'] }),
-      ]);
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onSaved(base);
@@ -1295,11 +1273,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
         await qc.invalidateQueries({ queryKey: ['director-roster'] });
       } else {
         await api.director.deleteTimesheet(targetId);
-        await Promise.all([
-        qc.invalidateQueries({ queryKey: ['director-timesheets'] }),
-        qc.invalidateQueries({ queryKey: ['workforce-reconciliation'] }),
-        qc.invalidateQueries({ queryKey: ['payroll-preview'] }),
-      ]);
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setConfirmDelete(false);
@@ -1796,11 +1770,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
           };
         });
         await api.director.createTimesheetsBulk(entries);
-        await Promise.all([
-        qc.invalidateQueries({ queryKey: ['director-timesheets'] }),
-        qc.invalidateQueries({ queryKey: ['workforce-reconciliation'] }),
-        qc.invalidateQueries({ queryKey: ['payroll-preview'] }),
-      ]);
+        await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
       }
       onSaved(firstDate);
     } catch (e: unknown) {
@@ -2294,28 +2264,11 @@ export default function DirectorTimesheetsScreen() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const { width } = useWindowDimensions();
-  const routeParams = useLocalSearchParams<{ tab?: string; userId?: string }>();
   const isManager = user?.role === 'manager';
   const isDesktopWeb = Platform.OS === 'web' && width >= 768;
   const canBulkDelete = isDesktopWeb && !isManager;
 
-  const initialTab: TimesheetTab =
-    routeParams.tab === 'timesheets' || routeParams.tab === 'discrepancies' || routeParams.tab === 'payrun' || routeParams.tab === 'roster'
-      ? routeParams.tab
-      : 'roster';
-
-  const [activeTab, setActiveTab] = useState<TimesheetTab>(initialTab);
-
-  React.useEffect(() => {
-    if (
-      routeParams.tab === 'timesheets' ||
-      routeParams.tab === 'discrepancies' ||
-      routeParams.tab === 'payrun' ||
-      routeParams.tab === 'roster'
-    ) {
-      setActiveTab(routeParams.tab);
-    }
-  }, [routeParams.tab]);
+  const [activeTab, setActiveTab] = useState<TimesheetTab>('roster');
 
   // appliedRange = what's actually filtering the list; panelOpen = custom picker visible
   const [appliedRange, setAppliedRange] = useState<WeekRangeKey>('w0');
@@ -2325,11 +2278,7 @@ export default function DirectorTimesheetsScreen() {
   const [draftFrom,    setDraftFrom]    = useState<Date | null>(null);
   const [draftTo,      setDraftTo]      = useState<Date | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [personFilter, setPersonFilter] = useState<string>(routeParams.userId ?? 'all');
-
-  React.useEffect(() => {
-    if (routeParams.userId) setPersonFilter(routeParams.userId);
-  }, [routeParams.userId]);
+  const [personFilter, setPersonFilter] = useState<string>('all');
   const [modalMode,    setModalMode]    = useState<'add' | 'edit'>('add');
   const [modalTarget,  setModalTarget]  = useState<'timesheet' | 'roster'>('timesheet');
   const [rosterFocusDate, setRosterFocusDate] = useState<Date | null>(null);
@@ -2447,11 +2396,7 @@ export default function DirectorTimesheetsScreen() {
       setBulkDeleteError(null);
       setSelectMode(false);
       setBulkDeleteNotice(`Deleted ${res.deletedCount} timesheet${res.deletedCount === 1 ? '' : 's'}.`);
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['director-timesheets'] }),
-        qc.invalidateQueries({ queryKey: ['workforce-reconciliation'] }),
-        qc.invalidateQueries({ queryKey: ['payroll-preview'] }),
-      ]);
+      await qc.invalidateQueries({ queryKey: ['director-timesheets'] });
     },
     onError: (e: unknown) => {
       setBulkDeleteError(getErrorMessage(e, 'Could not delete selected timesheets.'));
@@ -2543,30 +2488,9 @@ export default function DirectorTimesheetsScreen() {
     } finally { setExporting(false); }
   };
 
-  const rangeFromYmd = useMemo(
-    () => `${rangeStart.getFullYear()}-${String(rangeStart.getMonth() + 1).padStart(2, '0')}-${String(rangeStart.getDate()).padStart(2, '0')}`,
-    [rangeStart],
-  );
-  const rangeToYmd = useMemo(
-    () => `${rangeEnd.getFullYear()}-${String(rangeEnd.getMonth() + 1).padStart(2, '0')}-${String(rangeEnd.getDate()).padStart(2, '0')}`,
-    [rangeEnd],
-  );
-
-  const { data: reconBadgeData } = useQuery({
-    queryKey: ['workforce-reconciliation', rangeFromYmd, rangeToYmd, personFilter],
-    queryFn: () => api.director.workforceReconciliation({
-      from: rangeFromYmd,
-      to: rangeToYmd,
-      userId: personFilter !== 'all' ? personFilter : undefined,
-    }),
-    staleTime: 20_000,
-  });
-  const discrepancyCount = reconBadgeData?.data?.summary?.discrepancyCount ?? 0;
-
   return (
     <DirectorStandaloneScreen
-      title="Workforce"
-      subtitle="Roster, timesheets, discrepancies & payroll"
+      title="Timesheets"
       headerRight={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {canBulkDelete && activeTab === 'timesheets' && filtered.length > 0 && (
@@ -2622,32 +2546,20 @@ export default function DirectorTimesheetsScreen() {
       }
     >
       {/* ── Tab bar ─────────────────────────────────────────────────────── */}
-      <TimesheetTabBar active={activeTab} onChange={setActiveTab} discrepancyCount={discrepancyCount} />
+      <TimesheetTabBar active={activeTab} onChange={setActiveTab} />
 
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
         <RosterTab onAddShift={openAdd} onEditShift={openEditRoster} focusDate={rosterFocusDate} />
       )}
 
-      {/* ── Discrepancies tab ───────────────────────────────────────────── */}
-      {activeTab === 'discrepancies' && (
-        <WorkforceReconciliationPanel
-          from={rangeFromYmd}
-          to={rangeToYmd}
-          userId={personFilter}
-          mode="discrepancies"
-          isManager={isManager}
-          allShifts={allShifts}
-          onEditShift={openEdit}
-          onOpenAddShift={openAdd}
-        />
-      )}
-
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
       {activeTab === 'payrun' && (
-        <WorkforcePayrollTab
-          periodStart={rangeFromYmd}
-          periodEnd={rangeToYmd}
+        <PayRunTab
+          payrollSummary={payrollSummary}
+          rangeShifts={rangeShifts}
+          rangeStart={rangeStart}
+          rangeEnd={rangeEnd}
           isManager={isManager}
           appliedRange={appliedRange}
           onApplyRange={k => { setAppliedRange(k); setPersonFilter('all'); setCustomFrom(null); setCustomTo(null); }}
@@ -2661,16 +2573,6 @@ export default function DirectorTimesheetsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
       >
-        <WorkforceReconciliationPanel
-          from={rangeFromYmd}
-          to={rangeToYmd}
-          userId={personFilter}
-          mode="summary_strip"
-          isManager={isManager}
-          allShifts={allShifts}
-          onEditShift={openEdit}
-          onOpenAddShift={openAdd}
-        />
         {/* ── Top bar ─────────────────────────────────────────────────────── */}
         {/* The menu's z-index cannot escape this row's browser stacking context. */}
         <View style={[sc.topBar, { paddingTop: 8 }, Platform.OS === 'web' && { position: 'relative', zIndex: 30 }]}>

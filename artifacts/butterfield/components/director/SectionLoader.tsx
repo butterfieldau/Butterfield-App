@@ -1,6 +1,12 @@
 import React from 'react';
-import { AdminLoadingState } from './primitives/AdminStateViews';
+import { ActivityIndicator, View } from 'react-native';
+import { s } from './reportStyles';
+import { BLUE } from './directorColors';
 
 export default function SectionLoader() {
-  return <AdminLoadingState />;
+  return (
+    <View style={s.sectionLoader}>
+      <ActivityIndicator color={BLUE} size="small" />
+    </View>
+  );
 }

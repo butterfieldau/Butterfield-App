@@ -1,22 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fixture = vi.hoisted(() => ({
   rows: [{ id: 'one', userId: 'staff-a' }],
-  approved: [{ id: 'one', userId: 'staff-a' }],
-  ids: vi.fn(), lock: vi.fn(), set: vi.fn(), predicate: vi.fn(), audit: vi.fn(),
+  approved: [{ id: 'one' }],
+  ids: vi.fn(), lock: vi.fn(), set: vi.fn(), predicate: vi.fn(),
 }));
 vi.mock('@workspace/db', () => ({
-  staffShiftsTable: {
-    id: 'id',
-    userId: 'user',
-    clockIn: 'in',
-    clockOut: 'out',
-    hoursWorked: 'hours',
-    unpaidBreakMins: 'break',
-    approvedAt: 'approval',
-    approvedById: 'approved_by',
-    approvedHourlyRateCents: 'rate',
-  },
-  staffProfilesTable: null,
+  staffShiftsTable: { id: 'id', userId: 'user', clockOut: 'out', approvedAt: 'approval' },
   db: { transaction: async (work: any) => work({
     select: () => ({ from: () => ({ where: (predicate: unknown) => {
       fixture.ids(predicate);
@@ -33,12 +22,6 @@ vi.mock('@workspace/db', () => ({
     } }),
   }) },
 }));
-vi.mock('../lib/auditLog.js', () => ({
-  recordAuditLog: (...args: unknown[]) => {
-    fixture.audit(...args);
-    return Promise.resolve();
-  },
-}));
 vi.mock('drizzle-orm', () => ({
   and: (...values: unknown[]) => values,
   inArray: (column: unknown, values: unknown[]) => ['in', column, values],
@@ -53,7 +36,7 @@ import { ApproveDirectorTimesheetsBody } from '@workspace/api-zod';
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.rows = [{ id: 'one', userId: 'staff-a' }];
-  fixture.approved = [{ id: 'one', userId: 'staff-a' }];
+  fixture.approved = [{ id: 'one' }];
 });
 describe('bulk timesheet approval', () => {
   it('approves the explicit snapshot with server-owned approval attribution, without editing pay or hours', async () => {
@@ -63,17 +46,11 @@ describe('bulk timesheet approval', () => {
     expect(fixture.predicate.mock.calls[0][0]).toContainEqual(['null', 'approval']);
     expect(fixture.predicate.mock.calls[0][0]).toContainEqual(['not-null', 'out']);
     expect(fixture.predicate.mock.calls[0][0]).toContainEqual(['in', 'id', ['one']]);
-    expect(fixture.audit).toHaveBeenCalledWith(expect.objectContaining({
-      entityType: 'timesheet',
-      entityId: 'one',
-      action: 'timesheet_approved',
-    }));
   });
   it('deduplicates ids and safely skips previously approved or active shifts', async () => {
     fixture.approved = [];
     expect(await approveTimesheetBatch(['one', 'one'], 'director', false)).toEqual({ approvedCount: 0, skippedCount: 1 });
     expect(fixture.ids).toHaveBeenCalledWith(['in', 'id', ['one']]);
-    expect(fixture.audit).not.toHaveBeenCalled();
   });
   it('rejects a mixed self-only request before approving anyone', async () => {
     fixture.rows = [{ id: 'one', userId: 'staff-a' }, { id: 'two', userId: 'staff-b' }];

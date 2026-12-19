@@ -1,8 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from '@/lib/directorRouter';
 import React, { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { ADMIN_COLORS, ADMIN_RADII } from '@/components/director/directorColors';
+import { Pressable, View } from 'react-native';
 import { BrowserPageHeader } from './director/BrowserPageHeader';
 
 interface Props {
@@ -24,36 +23,15 @@ export function DirectorStandaloneScreen({ title, subtitle, headerRight, headerB
     router.navigate('/(director)/more' as any);
   };
   return (
-    <View dataSet={{ portalPage: 'true' }} style={styles.page}>
+    <View dataSet={{ portalPage: 'true' }} style={{ flex: 1, minHeight: 0, backgroundColor: '#F5F8FD' }}>
       <BrowserPageHeader title={title} subtitle={subtitle} right={headerRight} left={
-        <Pressable onPress={handleBack} accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn}>
-          <Feather name="arrow-left" size={17} color={ADMIN_COLORS.navy} />
+        <Pressable onPress={handleBack} accessibilityRole="button" accessibilityLabel="Go back"
+          style={{ width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6EBF2' }}>
+          <Feather name="arrow-left" size={17} color="#1A2B4A" />
         </Pressable>
       } />
       {headerBottom ?? null}
-      <View style={styles.content}>{children}</View>
+      <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    minHeight: 0,
-    backgroundColor: ADMIN_COLORS.webCanvas,
-  },
-  content: {
-    flex: 1,
-    minHeight: 0,
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: ADMIN_RADII.sm + 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: ADMIN_COLORS.surface,
-    borderWidth: 1,
-    borderColor: ADMIN_COLORS.webBorder,
-  },
-});

@@ -75,7 +75,6 @@ import { normalizePosInviteContact, shouldSendPosSignupInvite } from '../lib/pos
 import { countCoffeeItemsFromOrderItems, getOutstandingCoffeeStampsForOrder } from '../lib/orderLoyaltyUtils.js';
 import { generateOrderNumber } from '../lib/orderNumber.js';
 import { recordAuditLog } from '../lib/auditLog.js';
-import { validatePosSplitPayments } from '../lib/unifiedOrders.js';
 import {
   addRegisterCashMovement,
   closeRegisterSession,
@@ -352,14 +351,14 @@ async function buildCurrentRegisterResponse(user: { id: string; role: string }) 
     db.execute(sql`
       SELECT COUNT(*)::int AS count, COALESCE(SUM(total_cents), 0)::int AS revenue
       FROM orders
-      WHERE (source IS NULL OR source != 'pos')
-        AND status NOT IN ('cancelled', 'refunded', 'voided')
+      WHERE source = 'customer_app'
+        AND status NOT IN ('cancelled', 'refunded')
         AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Australia/Sydney') AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
     `),
     db.execute(sql`
       SELECT COUNT(*)::int AS count, COALESCE(SUM(total_cents), 0)::int AS revenue
       FROM wholesale_orders
-      WHERE status NOT IN ('cancelled', 'refunded', 'voided')
+      WHERE status != 'cancelled'
         AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Australia/Sydney') AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
     `),
   ]);
@@ -1308,19 +1307,11 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
     }
   }
   if (paymentMethod === 'split') {
-    const validation = validatePosSplitPayments(totalCents, splitPayments);
-    if (!validation.ok) {
+    const splitCoveredCents = (splitPayments ?? []).reduce((sum, p) => sum + p.amountCents, 0);
+    if (splitCoveredCents < totalCents) {
       return res.status(400).json({
-        error: validation.error,
-        code: validation.code,
-      });
-    }
-  } else if (splitPayments && splitPayments.length > 0) {
-    const validation = validatePosSplitPayments(totalCents, splitPayments);
-    if (!validation.ok) {
-      return res.status(400).json({
-        error: validation.error,
-        code: validation.code,
+        error: 'Split payments must cover the full order total before completing the order.',
+        code: 'INSUFFICIENT_PAYMENT',
       });
     }
   }
@@ -1830,7 +1821,7 @@ router.get('/summary', async (req, res) => {
       FROM orders
       WHERE source = 'pos'
         AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'Australia/Sydney') AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC'
-        AND status NOT IN ('cancelled', 'refunded', 'voided')
+        AND status NOT IN ('cancelled', 'refunded')
     `);
 
     const row = (result.rows ?? result as unknown as any[])[0];
@@ -1885,8 +1876,8 @@ router.post('/linkly/refund', async (req, res) => {
   const order = ((((orderResult as any).rows ?? (orderResult as any) ?? []) as any[])[0] ?? null) as any;
   if (!order) return res.status(404).json({ error: 'Order not found' });
   if (order.source !== 'pos') return res.status(400).json({ error: 'Only POS orders can be refunded via this endpoint' });
-  if (order.status === 'cancelled' || order.status === 'refunded' || order.status === 'voided') {
-    return res.status(400).json({ error: 'Order is already cancelled, voided, or refunded' });
+  if (order.status === 'cancelled' || order.status === 'refunded') {
+    return res.status(400).json({ error: 'Order is already cancelled or refunded' });
   }
   if (order.payment_method !== 'eftpos') {
     return res.status(400).json({ error: 'This order was not paid by EFTPOS' });

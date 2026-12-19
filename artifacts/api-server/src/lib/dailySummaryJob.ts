@@ -2,7 +2,6 @@ import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { logger } from './logger.js';
 import { randomUUID } from 'crypto';
-import { allocatePaymentBreakdown } from './registers.js';
 
 // ── Sydney timezone helpers (DST-aware, same approach as shop-display route) ─
 
@@ -66,54 +65,22 @@ export async function computeDailySummary(dateStr: string, storeId = ''): Promis
     ? sql` AND store_id = ${storeId}`
     : sql``;
 
-  // Aggregate totals (using allocatePaymentBreakdown so split payments are accurately attributed)
-  const orderRowsResult = await db.execute(sql`
-    SELECT status, total_cents, payment_method, split_payments, discount_cents
+  // Aggregate totals
+  const totalsResult = await db.execute(sql`
+    SELECT
+      COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded') THEN total_cents    ELSE 0 END), 0)::int AS total_sales_cents,
+      COUNT(CASE WHEN status NOT IN ('cancelled','refunded') THEN 1 END)::int            AS transaction_count,
+      COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded') AND payment_method = 'cash'  THEN total_cents ELSE 0 END), 0)::int AS cash_total_cents,
+      COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded') AND payment_method != 'cash' THEN total_cents ELSE 0 END), 0)::int AS card_total_cents,
+      COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded') THEN discount_cents ELSE 0 END), 0)::int AS discount_total_cents,
+      COALESCE(SUM(CASE WHEN status IN ('cancelled','refunded')     THEN total_cents    ELSE 0 END), 0)::int AS cancelled_cents
     FROM orders
     WHERE source = 'pos'
       AND created_at >= ${startUtc}
       AND created_at <= ${endUtc}
       ${storeClause}
   `);
-  const orderRows = ((orderRowsResult as any).rows ?? (orderRowsResult as any) ?? []) as Array<{
-    status: string;
-    total_cents: string | number;
-    payment_method: string | null;
-    split_payments: unknown;
-    discount_cents: string | number;
-  }>;
-
-  let totalSalesCents = 0;
-  let transactionCount = 0;
-  let cashTotalCents = 0;
-  let cardTotalCents = 0;
-  let otherTotalCents = 0;
-  let discountTotalCents = 0;
-  let cancelledCents = 0;
-
-  for (const r of orderRows) {
-    const amt = Number(r.total_cents ?? 0);
-    if (r.status === 'cancelled' || r.status === 'refunded' || r.status === 'voided') {
-      cancelledCents += amt;
-      continue;
-    }
-    transactionCount += 1;
-    totalSalesCents += amt;
-    discountTotalCents += Number(r.discount_cents ?? 0);
-    const breakdown = allocatePaymentBreakdown(amt, r.payment_method, r.split_payments);
-    cashTotalCents += breakdown.cash;
-    cardTotalCents += breakdown.card;
-    otherTotalCents += breakdown.other;
-  }
-
-  const totals = {
-    total_sales_cents: totalSalesCents,
-    transaction_count: transactionCount,
-    cash_total_cents: cashTotalCents,
-    card_total_cents: cardTotalCents,
-    discount_total_cents: discountTotalCents,
-    cancelled_cents: cancelledCents,
-  };
+  const totals = ((totalsResult as any).rows ?? (totalsResult as any))[0] ?? {};
 
   // Items sold
   const itemsResult = await db.execute(sql`
@@ -125,7 +92,7 @@ export async function computeDailySummary(dateStr: string, storeId = ''): Promis
     ), 0)::int AS items_sold
     FROM orders
     WHERE source = 'pos'
-      AND status NOT IN ('cancelled','refunded','voided')
+      AND status NOT IN ('cancelled','refunded')
       AND created_at >= ${startUtc}
       AND created_at <= ${endUtc}
       ${storeClause}
@@ -141,7 +108,7 @@ export async function computeDailySummary(dateStr: string, storeId = ''): Promis
     FROM orders,
       jsonb_array_elements(items) AS item
     WHERE source = 'pos'
-      AND status NOT IN ('cancelled','refunded','voided')
+      AND status NOT IN ('cancelled','refunded')
       AND created_at >= ${startUtc}
       AND created_at <= ${endUtc}
       AND items IS NOT NULL
@@ -167,7 +134,7 @@ export async function computeDailySummary(dateStr: string, storeId = ''): Promis
       COALESCE(SUM(total_cents), 0)::int AS hour_cents
     FROM orders
     WHERE source = 'pos'
-      AND status NOT IN ('cancelled','refunded','voided')
+      AND status NOT IN ('cancelled','refunded')
       AND created_at >= ${startUtc}
       AND created_at <= ${endUtc}
       ${storeClause}
@@ -180,11 +147,26 @@ export async function computeDailySummary(dateStr: string, storeId = ''): Promis
     if (h >= 0 && h <= 23) hourlyTotals[h] = Number(r.hour_cents ?? 0);
   }
 
-  // Tender breakdown (derived from split-aware totals so split tenders are never double-counted)
+  // Tender breakdown
+  const tenderResult = await db.execute(sql`
+    SELECT
+      COALESCE(payment_method, 'other') AS payment_method,
+      COALESCE(SUM(total_cents), 0)::int AS tender_cents
+    FROM orders
+    WHERE source = 'pos'
+      AND status NOT IN ('cancelled','refunded')
+      AND created_at >= ${startUtc}
+      AND created_at <= ${endUtc}
+      ${storeClause}
+    GROUP BY payment_method
+  `);
+  const tenderRows = (tenderResult as any).rows ?? (tenderResult as any) ?? [];
   const tenderBreakdown: Record<string, number> = {};
-  if (cashTotalCents > 0) tenderBreakdown['Cash'] = cashTotalCents;
-  if (cardTotalCents > 0) tenderBreakdown['Eftpos'] = cardTotalCents;
-  if (otherTotalCents > 0) tenderBreakdown['Other'] = otherTotalCents;
+  for (const r of tenderRows) {
+    const method = String(r.payment_method ?? 'other');
+    const key = method.charAt(0).toUpperCase() + method.slice(1);
+    tenderBreakdown[key] = Number(r.tender_cents ?? 0);
+  }
 
   // Upsert — conflict target is (date, store_id) compound unique index
   await db.execute(sql`

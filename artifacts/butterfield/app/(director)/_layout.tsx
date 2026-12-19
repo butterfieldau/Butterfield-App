@@ -10,18 +10,11 @@ import { getHomeRouteForRole, isInternalRole } from '@/lib/roleRoutes';
 import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 import { FloatingInternalTabBar } from '@/components/FloatingTabBar';
 import { LayoutSafeAreaContext } from '@/context/LayoutSafeAreaContext';
-import { BG, BLUE } from '@/constants/directorColors';
-import {
-  DIRECTOR_DEPARTMENTS,
-  MANAGER_SEGMENT_PERMS,
-  getVisibleDepartments,
-  hasDirectorPermission,
-} from '@/lib/directorNavigation';
+import { BG, BLUE, NAVY } from '@/constants/directorColors';
 
 const STAFF_TAB_CONFIG = {
-  index:    { icon: 'home',          title: 'Home'      },
+  index:    { icon: 'home',          title: 'Dashboard' },
   orders:   { icon: 'bag',           title: 'Orders'    },
-  users:    { icon: 'people',        title: 'People'    },
   schedule: { icon: 'calendar',      title: 'Schedule'  },
   products: { icon: 'cube',          title: 'Products'  },
   scan:     { icon: 'scan',          title: 'Scan'      },
@@ -30,9 +23,13 @@ const STAFF_TAB_CONFIG = {
   more:     { icon: 'grid',          title: 'More'      },
 } as const;
 
-const DIRECTOR_ROOT_TAB_PATHS = Object.fromEntries(
-  DIRECTOR_DEPARTMENTS.map((dept) => [dept.tabName, dept.href]),
-) as Record<'index' | 'orders' | 'users' | 'products' | 'more', Href>;
+const DIRECTOR_ROOT_TAB_PATHS = {
+  index: '/(director)',
+  orders: '/(director)/orders',
+  users: '/(director)/users',
+  products: '/(director)/products',
+  more: '/(director)/more',
+} satisfies Record<string, Href>;
 
 function rootTabListeners(path: Href) {
   return {
@@ -77,24 +74,37 @@ export default function DirectorLayout() {
     ? (staffProfileData?.data as any)?.canViewOrders === true
     : true;
 
-  // Shared permission evaluator across mobile tabs and web Director Portal.
-  const isWeb = Platform.OS === 'web';
+  // Returns true if: not a manager, OR manager has the given permission.
+  // On web only, the `web_products` permission unlocks full Products, Pricing, Stock & Wholesale/Users.
+  const webProductsGranted = Platform.OS === 'web' && managerPerms.includes('web_products');
   const hasPerm = (p: string) =>
-    hasDirectorPermission({
-      role: user.role,
-      permissions: managerPerms,
-      permission: p,
-      isWeb,
-    });
+    !isManager ||
+    managerPerms.includes(p) ||
+    (webProductsGranted && ['products', 'pricing', 'stock', 'users'].includes(p));
 
   // href helper: staff always blocked, managers gated by permission
   const mgrHref = (perm: string) => isStaff ? null : (hasPerm(perm) ? undefined : null);
 
   const visibleRouteNames: string[] = isManager
-    ? getVisibleDepartments({ role: user.role, permissions: managerPerms, isWeb }).map((dept) => dept.tabName)
+    ? [
+        'index',
+        ...(hasPerm('orders')    ? ['orders']   : []),
+        ...(hasPerm('products')  ? ['products'] : []),
+        'staffhub',
+        'more',
+      ]
     : canViewOrders
       ? ['index', 'orders', 'schedule', 'staffhub', 'profile']
       : ['index', 'schedule', 'staffhub', 'profile'];
+
+  const badgeLabel = isStaff   ? 'STAFF'
+                   : isManager ? 'STORE MANAGER'
+                   : isMaster  ? 'MASTER'
+                   :             'DIRECTOR';
+  const badgeColor = isStaff   ? '#1493FF'
+                   : isManager ? '#16A34A'
+                   : isMaster  ? '#7C3AED'
+                   :             '#EF4444';
 
   // ── Render-time route guard ───────────────────────────────────────────────────
   // href:null hides a tab but does NOT block direct URL navigation, so we enforce
@@ -106,6 +116,29 @@ export default function DirectorLayout() {
   const pathname = usePathname();
   const routeSegmentMatch = pathname.match(/\/\(director\)\/([^/]+)/);
   const routeSegment = routeSegmentMatch ? routeSegmentMatch[1] : '';
+
+  // Segments with no permission requirement (always OK for any internal role)
+  const MANAGER_SEGMENT_PERMS: Record<string, string | null> = {
+    '':                  null,
+    'orders':            'orders',
+    'products':          'products',
+    'users':             'users',
+    'customers':         'users',
+    'reports':           'reports',
+    'timesheets':        'timesheets',
+    'stock':             'stock',
+    'pricing':           'pricing',
+    'discounts':         'pricing',
+    'stores':            'settings',
+    'feedback':          'announcements',
+    'customer-segments': 'announcements',
+    'build-a-box':       'products',
+    'app-specials':      'products',
+    'profile':           null,
+    'staffhub':          null,
+    'more':              null,
+    'more-category':     null,
+  };
 
   if (isInternal && routeSegment !== '') {
     if (isStaff) {
@@ -141,16 +174,14 @@ export default function DirectorLayout() {
         <LayoutSafeAreaContext.Provider value={true}>
         <Tabs
           initialRouteName="index"
-          tabBar={(props) =>
-            isDirectorBrowserMode() ? null : (
-              <FloatingInternalTabBar
-                {...props}
-                visibleRouteNames={visibleRouteNames}
-                tabConfig={STAFF_TAB_CONFIG}
-                activeColor={BLUE}
-              />
-            )
-          }
+          tabBar={(props) => (
+            <FloatingInternalTabBar
+              {...props}
+              visibleRouteNames={visibleRouteNames}
+              tabConfig={STAFF_TAB_CONFIG}
+              activeColor={BLUE}
+            />
+          )}
           screenOptions={{
             headerShown: false,
             tabBarStyle: {
@@ -159,7 +190,7 @@ export default function DirectorLayout() {
             },
           }}
         >
-          <Tabs.Screen name="index"    options={{ title: 'Home' }} />
+          <Tabs.Screen name="index"    options={{ title: 'Dashboard' }} />
           <Tabs.Screen name="orders"   options={{ title: 'Orders', href: isStaff && !canViewOrders ? null : undefined }} />
           <Tabs.Screen name="schedule" options={{ title: 'Schedule',  href: isStaff ? undefined : null }} />
           <Tabs.Screen name="tasks"    options={{ title: 'Staff Hub', href: null }} />
@@ -222,19 +253,21 @@ export default function DirectorLayout() {
           tabBarLabelStyle: { fontWeight: '500', fontSize: 10, marginBottom: 2 },
         }}
       >
-        {DIRECTOR_DEPARTMENTS.map((dept) => (
-          <Tabs.Screen
-            key={dept.key}
-            name={dept.tabName}
-            listeners={rootTabListeners(DIRECTOR_ROOT_TAB_PATHS[dept.tabName])}
-            options={{
-              title: dept.label,
-              tabBarIcon: ({ color, size }) => (
-                <Ionicons name={dept.ionicon} size={size} color={color} />
-              ),
-            }}
-          />
-        ))}
+        <Tabs.Screen name="index"
+          listeners={rootTabListeners(DIRECTOR_ROOT_TAB_PATHS.index)}
+          options={{ title: 'Home',     tabBarIcon: ({ color, size }) => <Ionicons name="home"          size={size} color={color} /> }} />
+        <Tabs.Screen name="orders"
+          listeners={rootTabListeners(DIRECTOR_ROOT_TAB_PATHS.orders)}
+          options={{ title: 'Orders',   tabBarIcon: ({ color, size }) => <Ionicons name="bag"           size={size} color={color} /> }} />
+        <Tabs.Screen name="users"
+          listeners={rootTabListeners(DIRECTOR_ROOT_TAB_PATHS.users)}
+          options={{ title: 'People',   tabBarIcon: ({ color, size }) => <Ionicons name="people"        size={size} color={color} /> }} />
+        <Tabs.Screen name="products"
+          listeners={rootTabListeners(DIRECTOR_ROOT_TAB_PATHS.products)}
+          options={{ title: 'Products', tabBarIcon: ({ color, size }) => <Ionicons name="cube"          size={size} color={color} /> }} />
+        <Tabs.Screen name="more"
+          listeners={rootTabListeners(DIRECTOR_ROOT_TAB_PATHS.more)}
+          options={{ title: 'More',     tabBarIcon: ({ color, size }) => <Ionicons name="grid"          size={size} color={color} /> }} />
         {/* Hidden for director/master */}
         <Tabs.Screen name="schedule"         options={{ href: null }} />
         <Tabs.Screen name="tasks"            options={{ href: null }} />
@@ -248,7 +281,6 @@ export default function DirectorLayout() {
         <Tabs.Screen name="pricing"                    options={{ href: null }} />
         <Tabs.Screen name="discounts"        options={{ href: null }} />
         <Tabs.Screen name="reports"          options={{ href: null }} />
-        <Tabs.Screen name="finance"          options={{ href: null }} />
         <Tabs.Screen name="timesheets"       options={{ href: null }} />
         <Tabs.Screen name="settings"         options={{ href: null }} />
         <Tabs.Screen name="settings-banner"  options={{ href: null }} />

@@ -6,11 +6,10 @@ import {
   RefreshControl, ScrollView, Text, View,
 } from 'react-native';
 import type { ApiOrder } from '@/lib/api';
-import { deriveOrderChannel, STATUS_COLORS, STATUS_LABEL } from '@/lib/orderStatus';
+import { STATUS_COLORS, STATUS_LABEL } from '@/lib/orderStatus';
 import { normalizeOrderItems } from '@/lib/orderItems';
 import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 import { WholesaleStatementModal } from './WholesaleStatementModal';
-import { UnifiedOrderRow } from './UnifiedOrderRow';
 import { 
   BG, SURFACE, SURFACE_RAISED, BORDER, 
   TEXT, TEXT_MUTED, TEXT_FAINT, 
@@ -57,13 +56,97 @@ function getWeekGroup(order: ApiOrder): string {
 }
 
 function WholesaleOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => void }) {
+  const isOverdue = isOverdueWholesale(order);
+  const items = normalizeOrderItems(order.items);
+  const itemCount = items.reduce((s, i) => s + i.quantity, 0);
+  const subtotal = order.totalCents ?? 0;
+  const gst      = Math.round(subtotal / 11);
+  const exGst    = subtotal - gst;
+  const isPaid   = isWholesalePaid(order);
+
+  const borderColor = isOverdue ? RED : order.status === 'dispatched' || order.status === 'delivered' ? GREEN : BORDER;
+
+  const invStatus = isPaid ? 'paid' : isOverdue ? 'overdue' : 'pending';
+  const invColors: Record<string, { bg: string; text: string }> = {
+    paid:    { bg: GREEN_DIM, text: GREEN },
+    pending: { bg: AMBER_DIM, text: AMBER },
+    overdue: { bg: RED_DIM, text: RED },
+  };
+  const invCfg = invColors[invStatus];
+
+  const statusColors = STATUS_COLORS[order.status] ?? { bg: SURFACE_RAISED, text: TEXT_MUTED };
+
   return (
-    <UnifiedOrderRow
-      order={order}
+    <Pressable
       onPress={onPress}
-      variant="card"
-      showChannelBadge={false}
-    />
+      style={({ pressed }) => ({
+        backgroundColor: SURFACE,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: isOverdue ? RED : BORDER,
+        borderLeftWidth: isOverdue ? 4 : 1,
+        borderLeftColor: borderColor,
+        padding: 12,
+        marginBottom: 8,
+        opacity: pressed ? 0.92 : 1,
+      })}
+    >
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: BRAND }}>
+              #{order.orderNumber ?? (order as any).poReference ?? order.id.slice(0, 8).toUpperCase()}
+            </Text>
+            {isOverdue && (
+              <View style={{ backgroundColor: RED_DIM, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+                <Text style={{ color: RED, fontWeight: '800', fontSize: 9 }}>OVERDUE</Text>
+              </View>
+            )}
+            {isPaid && (
+              <View style={{ backgroundColor: GREEN_DIM, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+                <Text style={{ color: GREEN, fontWeight: '800', fontSize: 9 }}>PAID</Text>
+              </View>
+            )}
+          </View>
+          {order.customerName && (
+            <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }} numberOfLines={1}>{order.customerName}</Text>
+          )}
+          {(order as any).scheduledDate && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <Feather name="truck" size={11} color={isOverdue ? RED : TEXT_FAINT} />
+              <Text style={{ fontSize: 11, color: isOverdue ? RED : TEXT_MUTED, fontWeight: '500' }}>
+                {new Date((order as any).scheduledDate).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}
+              </Text>
+            </View>
+          )}
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 5 }}>
+          <Text style={{ fontSize: 15, fontWeight: '800', color: TEXT }}>{fmtCents(subtotal)}</Text>
+          <Text style={{ fontSize: 11, color: TEXT_MUTED }}>ex-GST {fmtCents(exGst)}</Text>
+        </View>
+      </View>
+
+      <View style={{ height: 1, backgroundColor: BORDER, marginVertical: 10, opacity: 0.5 }} />
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Feather name="package" size={11} color={TEXT_FAINT} />
+            <Text style={{ fontSize: 11, color: TEXT_MUTED, fontWeight: '500' }}>
+              {itemCount} item{itemCount !== 1 ? 's' : ''}
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ backgroundColor: statusColors.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1, borderColor: statusColors.text + '40' }}>
+            <Text style={{ color: statusColors.text, fontWeight: '700', fontSize: 10, textTransform: 'uppercase' }}>
+              {STATUS_LABEL[order.status] ?? order.status}
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={14} color={TEXT_FAINT} />
+        </View>
+      </View>
+    </Pressable>
   );
 }
 

@@ -17,8 +17,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
-import { DUO_SUPPORTED_ORIENTATIONS } from '@/lib/adaptiveLayout';
 
 const SPRING = { damping: 34, stiffness: 300, overshootClamping: true } as const;
 
@@ -51,8 +49,7 @@ export function SwipeDownSheet({
   showHandle = true,
   allowBackdropPress = true,
 }: SwipeDownSheetProps) {
-  const layout = useAdaptiveLayout();
-  const SCREEN_H = layout.height;
+  const { height: SCREEN_H } = useWindowDimensions();
   const [mounted, setMounted] = useState(false);
   const closingRef = useRef(false);
   const translateY = useSharedValue(SCREEN_H);
@@ -134,10 +131,7 @@ export function SwipeDownSheet({
 
   if (!mounted) return null;
 
-  const resolvedHeight = Math.min(sheetHeight ?? layout.sheetMaxHeight, layout.sheetMaxHeight);
-  const horizontalMargin = layout.isExpanded
-    ? Math.max(12, Math.round((layout.width - layout.sheetMaxWidth) / 2))
-    : Math.max(layout.safeInsets.left, layout.safeInsets.right);
+  const resolvedHeight = sheetHeight ?? Math.round(SCREEN_H * 0.82);
 
   return (
     <Modal
@@ -146,7 +140,6 @@ export function SwipeDownSheet({
       animationType="none"
       onRequestClose={() => animateOut(true)}
       statusBarTranslucent
-      supportedOrientations={DUO_SUPPORTED_ORIENTATIONS}
     >
       <View style={StyleSheet.absoluteFill}>
         <Animated.View
@@ -165,12 +158,7 @@ export function SwipeDownSheet({
           <Animated.View
             style={[
               styles.sheet,
-              {
-                height: resolvedHeight,
-                left: horizontalMargin,
-                right: horizontalMargin,
-                paddingBottom: layout.safeInsets.bottom > 0 ? Math.min(layout.safeInsets.bottom, 20) : 0,
-              },
+              { height: resolvedHeight },
               sheetAnimStyle,
               sheetStyle,
             ]}

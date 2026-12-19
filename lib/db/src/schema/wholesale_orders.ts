@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, jsonb, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -36,11 +36,7 @@ export const wholesaleOrdersTable = pgTable("wholesale_orders", {
   receiptEmailSentAt: timestamp("receipt_email_sent_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-}, (table) => [
-  index("idx_wholesale_orders_account_created_at").on(table.accountId, table.createdAt),
-  index("idx_wholesale_orders_created_at").on(table.createdAt),
-  index("idx_wholesale_orders_paid_at").on(table.isPaid, table.paidAt),
-]);
+});
 
 export const insertWholesaleOrderSchema = createInsertSchema(wholesaleOrdersTable).omit({
   createdAt: true,

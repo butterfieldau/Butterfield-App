@@ -84,7 +84,7 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.') {
   return error instanceof Error ? error.message : fallback;
 }
 
-export default function DirectorPricing({ embedded = false }: { embedded?: boolean } = {}) {
+export default function DirectorPricing() {
   const qc     = useQueryClient();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('tiers');
@@ -810,8 +810,24 @@ export default function DirectorPricing({ embedded = false }: { embedded?: boole
 
   const canGoBack = router.canGoBack();
 
-  const body = (
-    <>
+  return (
+    <DirectorTabScreen
+      title="Pricing Management"
+      subtitle="Tiers · volume rules · customer overrides"
+      backgroundColor="#EFF6FF"
+      headerBackgroundColor="#EFF6FF"
+      headerLeft={canGoBack ? (
+        <Pressable
+          accessibilityLabel="Go back"
+          onPress={() => { Haptics.selectionAsync(); router.back(); }}
+          style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}
+          hitSlop={12}
+        >
+          <Feather name="arrow-left" size={20} color="#1A2B4A" />
+        </Pressable>
+      ) : undefined}
+    >
+
       <View style={[styles.tabBar, { backgroundColor: CARD, borderBottomColor: BORDER }]}>
         {TABS.map((t) => {
           const active = tab === t.id;
@@ -1070,29 +1086,6 @@ export default function DirectorPricing({ embedded = false }: { embedded?: boole
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
-    </>
-  );
-
-  if (embedded) {
-    return <View style={{ flex: 1, backgroundColor: BG }}>{body}</View>;
-  }
-
-  return (
-    <DirectorTabScreen
-      title="Pricing Management"
-      subtitle="Tiers · volume rules · customer overrides"
-      headerLeft={canGoBack ? (
-        <Pressable
-          accessibilityLabel="Go back"
-          onPress={() => { Haptics.selectionAsync(); router.back(); }}
-          style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}
-          hitSlop={12}
-        >
-          <Feather name="arrow-left" size={20} color="#1A2B4A" />
-        </Pressable>
-      ) : undefined}
-    >
-      {body}
     </DirectorTabScreen>
   );
 }

@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, pgEnum, integer, index } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, pgEnum, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -28,9 +28,7 @@ export const usersTable = pgTable("users", {
   authVersion: integer("auth_version").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-}, (table) => [
-  index("idx_users_role_created_at").on(table.role, table.createdAt),
-]);
+});
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({
   id: true,

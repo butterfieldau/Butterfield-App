@@ -5,8 +5,6 @@ import {
   ActivityIndicator, Animated, Modal, Pressable,
   StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
-import { DUO_SUPPORTED_ORIENTATIONS } from '@/lib/adaptiveLayout';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 
@@ -29,8 +27,7 @@ export default function PosPinModal({
   title?: string;
   subtitle?: string;
 }) {
-  const layout = useAdaptiveLayout();
-  const screenH = layout.height;
+  const { height: screenH } = useWindowDimensions();
   const { user } = useAuth();
   const [digits, setDigits] = React.useState<string[]>([]);
   const [error, setError] = React.useState('');
@@ -89,9 +86,9 @@ export default function PosPinModal({
   const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'] as const;
 
   return (
-    <Modal visible animationType="fade" transparent onRequestClose={onClose} supportedOrientations={DUO_SUPPORTED_ORIENTATIONS}>
-      <Pressable style={[styles.pinOverlay, { paddingHorizontal: Math.max(20, layout.safeInsets.left + 12, layout.safeInsets.right + 12) }]} onPress={onClose}>
-        <Pressable style={[styles.pinSheet, { maxHeight: Math.min(screenH * 0.85, layout.sheetMaxHeight) }]} onPress={() => {}}>
+    <Modal visible animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.pinOverlay} onPress={onClose}>
+        <Pressable style={[styles.pinSheet, { maxHeight: screenH * 0.72 }]} onPress={() => {}}>
           <View style={styles.pinHeader}>
             <View style={styles.pinLockCircle}>
               <Feather name="lock" size={22} color={BLUE} />

@@ -4,7 +4,6 @@ import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   Platform,
@@ -17,9 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { ApiOrder, PosTransaction } from '@/lib/api';
-import { posTransactionToApiOrder } from '@/lib/orderStatus';
-import { UnifiedOrderRow, UnifiedOrderDetailModal } from '@/components/director';
+import type { PosTransaction } from '@/lib/api';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, BORD, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
@@ -187,7 +184,6 @@ export default function PosOrdersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>(sydneyDateStr());
   const [showPicker, setShowPicker] = useState(false);
-  const [selectedOrder, setSelectedOrder] = useState<ApiOrder | null>(null);
 
   const todayStr = sydneyDateStr();
   const isToday = selectedDate === todayStr;
@@ -336,15 +332,8 @@ export default function PosOrdersScreen() {
         <FlatList
           data={transactions}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <UnifiedOrderRow
-              order={posTransactionToApiOrder(item)}
-              onPress={() => setSelectedOrder(posTransactionToApiOrder(item))}
-              variant="card"
-              showChannelBadge={false}
-            />
-          )}
-          contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: insets.bottom + 32 }}
+          renderItem={({ item }) => <PosCard tx={item} />}
+          contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 32 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />
@@ -361,38 +350,6 @@ export default function PosOrdersScreen() {
           }
         />
       )}
-
-      <UnifiedOrderDetailModal
-        order={selectedOrder}
-        visible={!!selectedOrder}
-        onClose={() => setSelectedOrder(null)}
-        onPrintReceipt={async () => {
-          if (!selectedOrder) return;
-          const label = selectedOrder.orderNumber ?? selectedOrder.id.slice(0, 8).toUpperCase();
-          Alert.alert('Reprint', `Receipt for #${label} queued for printing.`);
-        }}
-        onPosVoid={async (order) => {
-          try {
-            await api.director.voidPosTransaction(order.id);
-            await qc.invalidateQueries({ queryKey: ['director-pos-orders', selectedDate] });
-            setSelectedOrder((prev) => prev ? { ...prev, status: 'voided', fulfilmentStatus: 'voided', paymentStatus: 'voided' } : null);
-          } catch (err: any) { Alert.alert('Error', err?.message ?? 'Could not void transaction.'); }
-        }}
-        onPosRestore={async (order) => {
-          try {
-            await api.director.unvoidPosTransaction(order.id);
-            await qc.invalidateQueries({ queryKey: ['director-pos-orders', selectedDate] });
-            setSelectedOrder((prev) => prev ? { ...prev, status: 'completed', fulfilmentStatus: 'completed', paymentStatus: 'paid' } : null);
-          } catch (err: any) { Alert.alert('Error', err?.message ?? 'Could not restore transaction.'); }
-        }}
-        onPosRefund={async (order, reason) => {
-          try {
-            await api.director.refundPosTransaction(order.id, reason);
-            await qc.invalidateQueries({ queryKey: ['director-pos-orders', selectedDate] });
-            setSelectedOrder((prev) => prev ? { ...prev, status: 'refunded', fulfilmentStatus: 'completed', paymentStatus: 'refunded' } : null);
-          } catch (err: any) { Alert.alert('Error', err?.message ?? 'Could not refund transaction.'); }
-        }}
-      />
     </DirectorStandaloneScreen>
   );
 }

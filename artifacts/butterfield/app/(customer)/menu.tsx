@@ -28,7 +28,6 @@ import Reanimated, {
 import { useNavScrollHandler } from '@/hooks/useNavScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
 import { useCart } from '@/context/CartContext';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type ApiProduct, type ProductCategory } from '@/lib/api';
@@ -84,8 +83,7 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 
 
 export default function MenuScreen() {
-  const layout = useAdaptiveLayout();
-  const insets = layout.safeInsets;
+  const insets = useSafeAreaInsets();
   useFocusStatusBar('dark-content');
   const { addItemToCart } = useCart();
   const params = useLocalSearchParams<{ category?: string }>();
@@ -93,12 +91,12 @@ export default function MenuScreen() {
   const [activeCategory, setActiveCategory]   = useState(params.category ?? 'all');
   const [selectedDietaryTags, setSelectedDietaryTags] = useState<string[]>([]);
 
-  const { width, height } = layout;
-  const isTablet    = layout.isExpanded;
+  const { width, height } = useWindowDimensions();
+  const isTablet    = width >= 768;
   const isLandscape = isTablet && width > height;
-  const hPad        = Math.max(isTablet ? (isLandscape ? 28 : 24) : 16, insets.left, insets.right);
+  const numColumns  = isLandscape ? 4 : isTablet ? 3 : 2;
+  const hPad        = isTablet ? (isLandscape ? 28 : 24) : 16;
   const tileGap     = isTablet ? 14 : 12;
-  const numColumns  = isLandscape ? 4 : isTablet ? 3 : layout.getGridColumns(160, 2, tileGap, hPad);
   const qc          = useQueryClient();
 
   useEffect(() => {
@@ -287,7 +285,7 @@ export default function MenuScreen() {
             data={filtered}
             keyExtractor={p => p.id}
             numColumns={numColumns}
-            columnWrapperStyle={numColumns > 1 ? { gap: tileGap } : undefined}
+            columnWrapperStyle={{ gap: tileGap }}
             contentContainerStyle={{ paddingHorizontal: hPad, paddingTop: hPad, gap: tileGap, paddingBottom: insets.bottom + 110 }}
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}

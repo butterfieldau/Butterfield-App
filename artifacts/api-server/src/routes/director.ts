@@ -45,19 +45,6 @@ import {
 } from '../lib/registers.js';
 import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
 import { wholesaleStatementsRouter } from './wholesale-statements.js';
-import { queryUnifiedOrders, type OrderChannel } from '../lib/unifiedOrders.js';
-import {
-  aggregateReconciledItemSales,
-  getRefundsSummaryForRange,
-  parseSydneyDateRange,
-  querySalesAndTendersForRange,
-} from '../lib/financialService.js';
-import {
-  getForbiddenStaffEditFields,
-  getForbiddenWholesaleEditFields,
-  sanitizeStaffProfileForViewer,
-  sanitizeWholesaleAccountForViewer,
-} from '../lib/peoplePrivacy.js';
 
 const router = Router();
 router.use(requireRole('director', 'manager', 'master'));
@@ -229,9 +216,9 @@ router.get('/stats', async (req, res) => {
     db.select({ count: count() }).from(ordersTable),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfToday)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfWeek)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfWeekMonday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfWeekMonday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     db.select({ count: count() }).from(ordersTable).where(sql`${ordersTable.status} IN ('received','being_prepared','ready_for_pickup')`),
     db.select({ count: count() }).from(wholesaleOrdersTable).where(sql`${wholesaleOrdersTable.status} IN ('pending','confirmed','processing')`),
     db.select({ count: count() }).from(usersTable),
@@ -253,29 +240,29 @@ router.get('/stats', async (req, res) => {
     db.select({ count: count() }).from(feedbackTable).where(eq(feedbackTable.isRead, false)),
     db.select({ count: count() }).from(staffTasksTable).where(eq(staffTasksTable.isCompleted, false)),
     // Same weekday last week up to the same elapsed time today (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Prior week-to-date: same days elapsed into last week (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastWeekMonday), lt(ordersTable.createdAt, endOfLastWeekAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastWeekMonday), lt(ordersTable.createdAt, endOfLastWeekAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Prior month-to-date: same days elapsed into last month (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastMonth), lt(ordersTable.createdAt, endOfLastMonthAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastMonth), lt(ordersTable.createdAt, endOfLastMonthAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Today non-cancelled order count (for AOV)
-    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Same day last week order count up to same elapsed time (for AOV delta)
-    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Last Monday revenue up to current hour (for daily pace)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayAtThisHour), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayAtThisHour), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Last Monday full-day revenue (for EOD projection)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayEnd), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayEnd), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Channel breakdown — App orders today (all non-POS sources)
-    db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`(source IS NULL OR source != 'pos')`, sql`status NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`(source IS NULL OR source != 'pos')`, sql`status NOT IN ('cancelled','refunded')`)),
     // Channel breakdown — POS transactions today
     db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`source = 'pos'`, sql`status NOT IN ('cancelled','refunded','voided')`)),
-    // Channel breakdown — Wholesale active orders + outstanding value (excludes paid so paid orders are never double-counted)
-    db.select({ count: count(), total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(sql`status IN ('pending','confirmed','processing')`, eq(wholesaleOrdersTable.isPaid, false))),
-    // Wholesale paid revenue — counted on COALESCE(paid_at, created_at) so it matches financialService
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${startOfToday}`)),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${startOfWeekMonday}`)),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${startOfMonth}`)),
+    // Channel breakdown — Wholesale active orders + outstanding value
+    db.select({ count: count(), total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(sql`status IN ('pending','confirmed','processing')`),
+    // Wholesale paid revenue — counted on paidAt so it lands in the period the cash actually arrived
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfToday))),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfWeekMonday))),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfMonth))),
   ]);
 
   const weekShifts = await db.select({
@@ -319,13 +306,13 @@ router.get('/stats', async (req, res) => {
       WITH today_customers AS (
         SELECT DISTINCT user_id FROM orders
         WHERE created_at >= ${startOfToday}
-          AND status NOT IN ('cancelled','refunded','voided')
+          AND status NOT IN ('cancelled','refunded')
           AND user_id IS NOT NULL
       ),
       prior_customers AS (
         SELECT DISTINCT user_id FROM orders
         WHERE created_at < ${startOfToday}
-          AND status NOT IN ('cancelled','refunded','voided')
+          AND status NOT IN ('cancelled','refunded')
           AND user_id IS NOT NULL
       )
       SELECT
@@ -1173,46 +1160,38 @@ router.post('/pos/transactions/:id/refund', async (req, res) => {
   });
 });
 
-// ── Unified Orders endpoint (App + POS + Wholesale) ─────────────────────────
-router.get('/orders/unified', async (req, res) => {
-  const { channel, status, paymentStatus, date, from, to, search, limit, offset } = req.query as Record<string, string | undefined>;
-  const validChannels = new Set(['all', 'app', 'pos', 'wholesale']);
-  const safeChannel = (channel && validChannels.has(channel) ? channel : 'all') as 'all' | OrderChannel;
-  const result = await queryUnifiedOrders({
-    channel: safeChannel,
-    status: status ?? null,
-    paymentStatus: paymentStatus ?? null,
-    date: date ?? null,
-    from: from ?? null,
-    to: to ?? null,
-    search: search ?? null,
-    limit: limit ? Number(limit) : 300,
-    offset: offset ? Number(offset) : 0,
-    includePos: true,
-    includeWholesale: true,
-  });
-  return res.json(result);
-});
-
 router.get('/orders', async (req, res) => {
-  const { channel, status, paymentStatus, date, from, to, search, limit, offset, unified } = req.query as Record<string, string | undefined>;
-  const includePos = unified === 'true' || channel === 'all' || channel === 'pos';
-  const validChannels = new Set(['all', 'app', 'pos', 'wholesale']);
-  const safeChannel = (channel && validChannels.has(channel) ? channel : 'all') as 'all' | OrderChannel;
-  const result = await queryUnifiedOrders({
-    channel: safeChannel,
-    status: status ?? null,
-    paymentStatus: paymentStatus ?? null,
-    date: date ?? null,
-    from: from ?? null,
-    to: to ?? null,
-    search: search ?? null,
-    limit: limit ? Number(limit) : 300,
-    offset: offset ? Number(offset) : 0,
-    includePos,
-    includeWholesale: true,
-  });
-  return res.json(result);
+  const [customerOrders, wholesaleOrders, allUsers, wsAccounts] = await Promise.all([
+    db.select().from(ordersTable).where(sql`(source IS NULL OR source != 'pos')`).orderBy(desc(ordersTable.createdAt)).limit(300),
+    db.select().from(wholesaleOrdersTable).orderBy(desc(wholesaleOrdersTable.createdAt)).limit(150),
+    db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, phone: usersTable.phone }).from(usersTable),
+    db.select({ id: wholesaleAccountsTable.id, userId: wholesaleAccountsTable.userId, companyName: wholesaleAccountsTable.companyName, abn: wholesaleAccountsTable.abn }).from(wholesaleAccountsTable),
+  ]);
+  const syncedWholesaleOrders = await syncWholesaleInvoiceStatuses(wholesaleOrders.map((order) => order.id)).catch(() => ({}));
+  const userMap = Object.fromEntries(allUsers.map(u => [u.id, u]));
+  const wsMap   = Object.fromEntries(wsAccounts.map(w => [w.userId, w]));
+  const all = [
+    ...customerOrders.map(o => ({
+      ...o,
+      orderSource:   'customer' as const,
+      customerName:  userMap[o.userId]?.name  ?? null,
+      customerEmail: userMap[o.userId]?.email ?? null,
+      customerPhone: userMap[o.userId]?.phone ?? null,
+    })),
+    ...wholesaleOrders.map(wo => {
+      const liveOrder = (syncedWholesaleOrders as Record<string, any>)[wo.id] ?? wo;
+      return ({
+      ...liveOrder,
+      type:          'wholesale',
+      orderSource:   'wholesale' as const,
+      customerName:  wsMap[liveOrder.userId]?.companyName ?? userMap[liveOrder.userId]?.name ?? null,
+      customerEmail: userMap[liveOrder.userId]?.email ?? null,
+      customerPhone: userMap[liveOrder.userId]?.phone ?? null,
+      companyAbn:    wsMap[liveOrder.userId]?.abn ?? null,
+    });
+    }),
+  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 300);
+  return res.json({ data: all });
 });
 
 router.post('/orders/:id/accept', async (req, res) => {
@@ -2003,8 +1982,8 @@ router.get('/users', async (req, res) => {
   const waMap = Object.fromEntries(wholesaleAccounts.map(w => [w.userId, w]));
   const result = users.map(({ passwordHash: _pw, ...u }) => ({
     ...u,
-    staffProfile: sanitizeStaffProfileForViewer(spMap[u.id] ?? null, req.user!.role, { isSelf: u.id === req.user!.id }),
-    wholesaleAccount: sanitizeWholesaleAccountForViewer(waMap[u.id] ?? null, req.user!.role),
+    staffProfile:     spMap[u.id] ?? null,
+    wholesaleAccount: waMap[u.id] ?? null,
   }));
   return res.json({ data: result });
 });
@@ -2416,11 +2395,14 @@ router.get('/staff/:userId', async (req, res) => {
       parsedEmergencyContact = null;
     }
   }
-  const staffProfile = sanitizeStaffProfileForViewer(
-    profile ? { ...profile, emergencyContact: parsedEmergencyContact } : null,
-    req.user!.role,
-    { isSelf: userId === req.user!.id },
-  );
+  const staffProfile = profile
+    ? { ...profile, emergencyContact: parsedEmergencyContact }
+    : null;
+
+  // Strip tax file number from manager responses — TFNs are director/payroll-only
+  if (staffProfile && req.user!.role === 'manager') {
+    (staffProfile as any).taxFileNumber = undefined;
+  }
 
   return res.json({
     data: {
@@ -2433,12 +2415,6 @@ router.get('/staff/:userId', async (req, res) => {
 
 router.patch('/staff/:userId', async (req, res) => {
   const { userId } = req.params;
-  const forbidden = getForbiddenStaffEditFields(req.body, req.user!.role);
-  if (forbidden.length > 0) {
-    return res.status(403).json({
-      error: 'Forbidden: only directors can modify tax file numbers, dates of birth, or pay rates.',
-    });
-  }
   const { name, email, phone, address, taxFileNumber, position, department, hourlyRateCents, employmentStatus, dateOfBirth, emergencyContact } = req.body;
 
   const userUpdates: Record<string, any> = { updatedAt: new Date() };
@@ -2476,16 +2452,12 @@ router.patch('/staff/:userId', async (req, res) => {
   return res.json({
     data: {
       ...safeUser,
-      staffProfile: sanitizeStaffProfileForViewer(
-        updatedProfile
-          ? {
-              ...updatedProfile,
-              emergencyContact: parsedEmergencyContact,
-            }
-          : null,
-        req.user!.role,
-        { isSelf: userId === req.user!.id },
-      ),
+      staffProfile: updatedProfile
+        ? {
+            ...updatedProfile,
+            emergencyContact: parsedEmergencyContact,
+          }
+        : null,
     },
   });
 });
@@ -2725,11 +2697,14 @@ router.patch('/wholesale/:accountId/status', async (req, res) => {
 router.patch('/wholesale/:accountId', async (req, res) => {
   const { accountId } = req.params;
 
-  // Credit limits, pricing tier, payment terms, and internal notes are director/master-only fields.
+  // Credit limits, pricing tier, and payment terms are director/master-only fields.
   // Managers with the 'users' permission can edit business details but not financial controls.
-  const forbiddenWholesaleFields = getForbiddenWholesaleEditFields(req.body, req.user!.role);
-  if (forbiddenWholesaleFields.length > 0) {
-    return res.status(403).json({ error: 'Forbidden: only directors can modify credit, pricing tier, payment term, and internal note settings.' });
+  const DIRECTOR_ONLY_FIELDS = ['creditEnabled', 'creditLimitCents', 'creditNotes', 'pricingTier', 'paymentTerms'] as const;
+  if (req.user!.role === 'manager') {
+    const attempted = DIRECTOR_ONLY_FIELDS.filter(f => req.body[f] !== undefined);
+    if (attempted.length > 0) {
+      return res.status(403).json({ error: 'Forbidden: only directors can modify credit, pricing tier, and payment term settings.' });
+    }
   }
 
   const updates: Record<string, any> = {};
@@ -2759,13 +2734,11 @@ router.patch('/wholesale/:accountId', async (req, res) => {
   if (req.body.accountManagerEmail !== undefined) updates.accountManagerEmail = req.body.accountManagerEmail ? String(req.body.accountManagerEmail) : null;
   // Accounts team email (for invoice delivery)
   if (req.body.accountsEmail       !== undefined) updates.accountsEmail       = req.body.accountsEmail ? String(req.body.accountsEmail) : null;
-  if (req.body.notes               !== undefined) updates.notes               = req.body.notes ? String(req.body.notes) : null;
-  if (req.body.internalNotes       !== undefined) updates.internalNotes       = req.body.internalNotes ? String(req.body.internalNotes) : null;
   if (!Object.keys(updates).length) return res.status(400).json({ error: 'No updatable fields provided.' });
   updates.updatedAt = new Date();
   const [updated] = await db.update(wholesaleAccountsTable).set(updates).where(eq(wholesaleAccountsTable.id, accountId)).returning();
   if (!updated) return res.status(404).json({ error: 'Wholesale account not found.' });
-  return res.json({ data: sanitizeWholesaleAccountForViewer(updated, req.user!.role) });
+  return res.json({ data: updated });
 });
 
 // ── Director: wholesale invoice management ────────────────────────────────────
@@ -3327,17 +3300,11 @@ router.post('/printer/bytes', async (req, res) => {
 // ── Wholesale accounts list ──────────────────────────────────────────────────
 router.get('/wholesale', async (req, res) => {
   const accounts = await db.select().from(wholesaleAccountsTable).orderBy(desc(wholesaleAccountsTable.createdAt));
-  return res.json({ data: accounts.map((a) => sanitizeWholesaleAccountForViewer(a, req.user!.role)) });
+  return res.json({ data: accounts });
 });
 
 // ── Create staff account ─────────────────────────────────────────────────────
 router.post('/create-staff', async (req, res) => {
-  const forbidden = getForbiddenStaffEditFields(req.body, req.user!.role);
-  if (forbidden.length > 0) {
-    return res.status(403).json({
-      error: 'Forbidden: only directors can set tax file numbers, dates of birth, or pay rates.',
-    });
-  }
   const { name, email, password, position, department, isManager, hourlyRateCents, phone, address, taxFileNumber, employmentStatus } = req.body;
   if (!name?.trim() || !email?.trim() || !password?.trim()) {
     return res.status(400).json({ error: 'Name, email and password are required.' });
@@ -3360,16 +3327,7 @@ router.post('/create-staff', async (req, res) => {
     taxFileNumber:    taxFileNumber?.trim()    ?? null,
     employmentStatus: employmentStatus?.trim() ?? 'casual',
   }).returning();
-  return res.status(201).json({
-    data: {
-      userId,
-      email,
-      name,
-      role: 'staff',
-      employeeId: empId,
-      profile: sanitizeStaffProfileForViewer(profile, req.user!.role),
-    },
-  });
+  return res.status(201).json({ data: { userId, email, name, role: 'staff', employeeId: empId, profile } });
 });
 
 // ── Create wholesale account ──────────────────────────────────────────────────
@@ -3598,16 +3556,16 @@ router.get('/reports', async (req, res) => {
     [totalCustomers], [newCustomersWeek],
   ] = await Promise.all([
     db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+      .where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+      .where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfToday)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfWeek)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfMonth)),
     db.select({ avg: sql<string>`AVG(${ordersTable.totalCents})` }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     db.select({ type: ordersTable.type, count: count() }).from(ordersTable)
       .where(gte(ordersTable.createdAt, startOfMonth)).groupBy(ordersTable.type),
     db.select({ status: ordersTable.status, count: count() }).from(ordersTable)
@@ -3626,14 +3584,14 @@ router.get('/reports', async (req, res) => {
     total: sum(ordersTable.totalCents),
     count: count(),
   }).from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`))
+    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`))
     .groupBy(sql`DATE_TRUNC('day', ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')`)
     .orderBy(sql`DATE_TRUNC('day', ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')`);
 
   const topSellingSourceOrders = await db.select({
     items: ordersTable.items,
   }).from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`));
+    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`));
 
   const topSellingMap = new Map<string, { name: string; quantity: number }>();
   for (const row of topSellingSourceOrders) {
@@ -3755,56 +3713,111 @@ function parseDateRange(query: Record<string, any>): { fromDate: Date; toDate: D
 
 // ── Analytics: Sales Summary ──────────────────────────────────────────────────
 router.get('/reports/summary', async (req, res) => {
-  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
+  const { fromDate, toDate } = parseDateRange(req.query as any);
 
-  const [{ sales }, refunds] = await Promise.all([
-    querySalesAndTendersForRange({ startUtc, endUtc }),
-    getRefundsSummaryForRange({ startUtc, endUtc }),
+  const [
+    [revenue],
+    [orderCount],
+    [refundCount],
+    [cancelCount],
+    [discountTotal],
+  ] = await Promise.all([
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+      )),
+    db.select({ count: count() }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+      )),
+    db.select({ count: count() }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        eq(ordersTable.status, 'refunded' as any),
+      )),
+    db.select({ count: count() }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        eq(ordersTable.status, 'cancelled' as any),
+      )),
+    db.select({ total: sum(ordersTable.discountCents) }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+        isNotNull(ordersTable.discountCents),
+        sql`${ordersTable.discountCents} > 0`,
+      )),
   ]);
+
+  const totalRevenueCents = Number(revenue.total ?? 0);
+  const totalOrders = orderCount.count;
+  const avgOrderValueCents = totalOrders > 0 ? Math.round(totalRevenueCents / totalOrders) : 0;
+  // Australian GST is 10% included in price; net = gross / 1.1
+  const gstCents = Math.round(totalRevenueCents - totalRevenueCents / 1.1);
+  const netRevenueCents = totalRevenueCents - gstCents;
 
   return res.json({
     data: {
-      totalRevenueCents:       sales.totalRevenueCents,
-      retailAndPosRevenueCents: sales.retailAndPosRevenueCents,
-      retailAppCents:          sales.retailAppCents,
-      posCents:                sales.posCents,
-      wholesalePaidCents:      sales.wholesalePaidCents,
-      wholesaleInvoicedCents:  sales.wholesaleInvoicedCents,
-      orderCount:              sales.orderCount,
-      avgOrderValueCents:      sales.avgOrderValueCents,
-      gstCents:                sales.gstCents,
-      netRevenueCents:         sales.netRevenueCents,
-      refundCount:             refunds.refundCount,
-      cancelCount:             refunds.cancelCount,
-      voidCount:               refunds.voidCount,
-      totalDiscountCents:      sales.totalDiscountCents,
+      totalRevenueCents,
+      orderCount: totalOrders,
+      avgOrderValueCents,
+      gstCents,
+      netRevenueCents,
+      refundCount: refundCount.count,
+      cancelCount: cancelCount.count,
+      totalDiscountCents: Number(discountTotal.total ?? 0),
     },
   });
 });
 
 // ── Analytics: Product Sales ──────────────────────────────────────────────────
 router.get('/reports/products', async (req, res) => {
-  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
+  const { fromDate, toDate } = parseDateRange(req.query as any);
 
-  const orders = await db.select({
-    status:         ordersTable.status,
-    totalCents:     ordersTable.totalCents,
-    discountCents:  ordersTable.discountCents,
-    surchargeCents: ordersTable.surchargeCents,
-    tipCents:       ordersTable.tipCents,
-    items:          ordersTable.items,
-  }).from(ordersTable)
+  const orders = await db.select({ items: ordersTable.items }).from(ordersTable)
     .where(and(
-      gte(ordersTable.createdAt, startUtc),
-      lte(ordersTable.createdAt, endUtc),
-      sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
+      gte(ordersTable.createdAt, fromDate),
+      lte(ordersTable.createdAt, toDate),
+      sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
     ));
 
-  const reconciled = aggregateReconciledItemSales(orders);
-  const products = reconciled.items
+  const productMap = new Map<string, { name: string; units: number; revenueCents: number }>();
+  for (const row of orders) {
+    const items = Array.isArray(row.items) ? row.items as any[] : [];
+    for (const item of items) {
+      const name = (
+        (typeof item?.name === 'string' && item.name.trim()) ||
+        (typeof item?.productName === 'string' && item.productName.trim()) ||
+        (typeof item?.title === 'string' && item.title.trim()) ||
+        'Unknown Item'
+      ).replace(/\s+/g, ' ').trim();
+      const qty = Math.max(1, Math.floor(Number(item?.quantity ?? 1) || 1));
+      // Prefer server-enriched line totals (lineCents / totalPriceCents) which are
+      // already quantity-multiplied. Fall back to per-unit fields for older orders.
+      const lineTotal = Number(item?.lineCents ?? item?.totalCents ?? item?.totalPriceCents ?? 0);
+      const revenueCents = lineTotal > 0
+        ? lineTotal
+        : Math.max(0, Number(item?.unitPriceCents ?? item?.priceCents ?? item?.price ?? 0)) * qty;
+      const existing = productMap.get(name);
+      if (existing) {
+        existing.units += qty;
+        existing.revenueCents += revenueCents;
+      } else {
+        productMap.set(name, { name, units: qty, revenueCents });
+      }
+    }
+  }
+
+  const products = Array.from(productMap.values())
     .sort((a, b) => b.units - a.units || b.revenueCents - a.revenueCents)
-    .slice(0, 30)
-    .map(p => ({ name: p.name, units: p.units, revenueCents: p.revenueCents }));
+    .slice(0, 30);
 
   return res.json({ data: products });
 });
@@ -3813,7 +3826,7 @@ router.get('/reports/products', async (req, res) => {
 router.get('/reports/busy-times', async (req, res) => {
   // Honour the same from/to range as other report endpoints so the whole dashboard
   // is consistent. avgPerDay = rawCount / rangeDays gives the daily average per hour.
-  const { startUtc: fromDate, endUtc: toDate, dayCount: rangeDays } = parseSydneyDateRange(req.query as any);
+  const { fromDate, toDate } = parseDateRange(req.query as any);
 
   const rows = await db.select({
     hour: sql<number>`EXTRACT(HOUR FROM ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')::int`,
@@ -3822,10 +3835,13 @@ router.get('/reports/busy-times', async (req, res) => {
     .where(and(
       gte(ordersTable.createdAt, fromDate),
       lte(ordersTable.createdAt, toDate),
-      sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
+      sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
     ))
     .groupBy(sql`EXTRACT(HOUR FROM ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')::int`)
     .orderBy(sql`EXTRACT(HOUR FROM ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')::int`);
+
+  // Number of Sydney calendar days in the selected range (minimum 1)
+  const rangeDays = Math.max(1, Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000));
 
   const buckets = Array.from({ length: 24 }, (_, h) => ({ hour: h, orderCount: 0, avgPerDay: 0 }));
   for (const row of rows) {
@@ -3871,7 +3887,7 @@ router.get('/reports/staff', async (req, res) => {
         gte(ordersTable.createdAt, fromDate),
         lte(ordersTable.createdAt, toDate),
         isNotNull((ordersTable as any).processedByUserId),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
       )),
   ]);
 
@@ -3930,45 +3946,164 @@ router.get('/reports/staff', async (req, res) => {
 
 // ── Analytics: Payment Breakdown ──────────────────────────────────────────────
 router.get('/reports/payments', async (req, res) => {
-  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
-  const { tenders } = await querySalesAndTendersForRange({ startUtc, endUtc });
+  const { fromDate, toDate } = parseDateRange(req.query as any);
 
-  return res.json({
-    data: tenders.breakdown.map(b => ({
-      method:       b.method,
-      label:        b.label,
-      orderCount:   b.orderCount,
-      revenueCents: b.revenueCents,
-      sharePct:     b.sharePct,
-    })),
-    meta: {
-      totalCents:            tenders.totalCents,
-      splitTransactionCount: tenders.splitTransactionCount,
-      splitTotalCents:       tenders.splitTotalCents,
-    },
-  });
+  const rows = await db.execute(sql`
+    SELECT
+      COALESCE(payment_method_type, payment_method, 'unknown') AS method,
+      split_payments,
+      total_cents
+    FROM orders
+    WHERE created_at >= ${fromDate}
+      AND created_at <= ${toDate}
+      AND status NOT IN ('cancelled','refunded','voided')
+  `);
+
+  const rawRows = ((rows as any).rows ?? (rows as unknown as any[])) as Array<{
+    method: string | null;
+    split_payments: unknown;
+    total_cents: string | number;
+  }>;
+
+  const totals = new Map<string, { orderCount: number; revenueCents: number }>();
+  const add = (method: string, revenueCents: number, countInc = 1) => {
+    const prev = totals.get(method) ?? { orderCount: 0, revenueCents: 0 };
+    prev.orderCount += countInc;
+    prev.revenueCents += revenueCents;
+    totals.set(method, prev);
+  };
+
+  for (const r of rawRows) {
+    const splits = normalizeSplitPayments(r.split_payments);
+    if (splits.length > 0) {
+      const seenMethods = new Set<string>();
+      for (const sp of splits) {
+        add(sp.method, sp.amountCents, seenMethods.has(sp.method) ? 0 : 1);
+        seenMethods.add(sp.method);
+      }
+    } else {
+      add(String(r.method ?? 'unknown').toLowerCase(), Number(r.total_cents ?? 0), 1);
+    }
+  }
+
+  const breakdown = Array.from(totals.entries())
+    .map(([method, stats]) => ({
+      method,
+      orderCount: stats.orderCount,
+      revenueCents: stats.revenueCents,
+    }))
+    .sort((a, b) => b.revenueCents - a.revenueCents);
+
+  return res.json({ data: breakdown });
 });
 
 // ── Analytics: Refunds & Discounts ────────────────────────────────────────────
 router.get('/reports/refunds', async (req, res) => {
-  const { startUtc, endUtc } = parseSydneyDateRange(req.query as any);
-  const summary = await getRefundsSummaryForRange({ startUtc, endUtc });
+  const { fromDate, toDate } = parseDateRange(req.query as any);
+
+  const [refundedOrders, cancelledOrders, discountedOrders] = await Promise.all([
+    db.select({
+      totalCents:   ordersTable.totalCents,
+      cancelReason: (ordersTable as any).cancelReason,
+    }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        eq(ordersTable.status, 'refunded' as any),
+      )),
+    // Cancelled orders also have cancelReason and represent lost revenue
+    db.select({
+      totalCents:   ordersTable.totalCents,
+      cancelReason: (ordersTable as any).cancelReason,
+    }).from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        eq(ordersTable.status, 'cancelled' as any),
+      )),
+    // Discounted orders — LEFT JOIN discount_codes to get type
+    db.select({
+      discountCode:   ordersTable.discountCode,
+      discountCodeId: ordersTable.discountCodeId,
+      discountCents:  ordersTable.discountCents,
+      loyaltyPointsUsed: ordersTable.loyaltyPointsUsed,
+      discountType:   discountCodesTable.discountType,
+    }).from(ordersTable)
+      .leftJoin(discountCodesTable, eq(ordersTable.discountCodeId, discountCodesTable.id))
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+        sql`(${ordersTable.discountCents} > 0 OR ${ordersTable.loyaltyPointsUsed} > 0)`,
+      )),
+  ]);
+
+  const totalRefundCents = refundedOrders.reduce((s, o) => s + (o.totalCents ?? 0), 0);
+
+  // Aggregate top cancel/refund reasons across both refunded and cancelled orders
+  const reasonMap = new Map<string, { reason: string; count: number; totalCents: number }>();
+  for (const o of [...refundedOrders, ...cancelledOrders]) {
+    const reason = ((o as any).cancelReason as string | null | undefined)?.trim() || 'No reason given';
+    const ex = reasonMap.get(reason);
+    if (ex) {
+      ex.count++;
+      ex.totalCents += Number(o.totalCents ?? 0);
+    } else {
+      reasonMap.set(reason, { reason, count: 1, totalCents: Number(o.totalCents ?? 0) });
+    }
+  }
+  const topReasons = Array.from(reasonMap.values())
+    .sort((a, b) => b.count - a.count || b.totalCents - a.totalCents)
+    .slice(0, 10);
+
+  // Group discounts by type:
+  //   loyalty_redemption — loyalty points used (even if also has code)
+  //   percentage         — % off promo code (from discountType)
+  //   fixed_amount       — flat $ off promo code
+  //   free_delivery      — delivery waiver promo code
+  //   promo_code         — promo code but type unknown (no matching code row)
+  const typeMap = new Map<string, { type: string; count: number; totalDiscountCents: number }>();
+  for (const o of discountedOrders) {
+    let type: string;
+    if ((o.loyaltyPointsUsed ?? 0) > 0 && !o.discountCodeId) {
+      type = 'loyalty_redemption';
+    } else if (o.discountType) {
+      type = o.discountType;
+    } else if (o.discountCode || o.discountCodeId) {
+      type = 'promo_code';
+    } else {
+      type = 'other';
+    }
+    const cents = Number(o.discountCents ?? 0);
+    const ex = typeMap.get(type);
+    if (ex) { ex.count++; ex.totalDiscountCents += cents; }
+    else typeMap.set(type, { type, count: 1, totalDiscountCents: cents });
+  }
+  const totalDiscountCents = discountedOrders.reduce((s, o) => s + Number(o.discountCents ?? 0), 0);
+  const byType = Array.from(typeMap.values()).sort((a, b) => b.totalDiscountCents - a.totalDiscountCents);
+
+  // Also keep byCode for drill-down
+  const codeMap = new Map<string, { code: string; count: number; totalDiscountCents: number }>();
+  for (const o of discountedOrders) {
+    const code = o.discountCode ?? 'no_code';
+    const ex = codeMap.get(code);
+    if (ex) { ex.count++; ex.totalDiscountCents += Number(o.discountCents ?? 0); }
+    else codeMap.set(code, { code, count: 1, totalDiscountCents: Number(o.discountCents ?? 0) });
+  }
 
   return res.json({
     data: {
       refunds: {
-        count:                summary.refundCount,
-        totalCents:           summary.totalRefundCents,
-        posRefundCents:       summary.posRefundCents,
-        appRefundCents:       summary.appRefundCents,
-        wholesaleRefundCents: summary.wholesaleRefundCents,
-        voidCount:            summary.voidCount,
-        voidCents:            summary.voidCents,
-        cancelCount:          summary.cancelCount,
-        cancelCents:          summary.cancelCents,
-        topReasons:           summary.topReasons,
+        count:      refundedOrders.length,
+        totalCents: totalRefundCents,
+        topReasons,
       },
-      discounts: summary.discounts,
+      discounts: {
+        count:         discountedOrders.length,
+        totalCents:    totalDiscountCents,
+        byType,
+        byCode:        Array.from(codeMap.values()).sort((a, b) => b.totalDiscountCents - a.totalDiscountCents),
+      },
     },
   });
 });
@@ -4065,7 +4200,7 @@ router.post('/timesheets/approve', async (req, res) => {
   }
   try {
     const result = await approveTimesheetBatch(
-      parsed.data.ids, req.user!.id, (req as any).managerViewScope === 'self', req.user,
+      parsed.data.ids, req.user!.id, (req as any).managerViewScope === 'self',
     );
     res.json(result);
   } catch (error) {
@@ -4079,9 +4214,8 @@ router.post('/timesheets/approve', async (req, res) => {
 
 router.post('/timesheets', async (req, res) => {
   const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
-  const { userId, clockIn, clockOut, unpaidBreakMins, rosterId, storeId, reason } = req.body as {
+  const { userId, clockIn, clockOut, unpaidBreakMins } = req.body as {
     userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number;
-    rosterId?: string | null; storeId?: string | null; reason?: string;
   };
   if (!userId || !clockIn) return res.status(400).json({ error: 'userId and clockIn are required.' });
 
@@ -4107,28 +4241,6 @@ router.post('/timesheets', async (req, res) => {
   if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
   if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
 
-  const { findMatchingRosterForClockIn, hasOverlappingShift } = await import('../lib/workforceReconciliation.js');
-  const overlapping = await hasOverlappingShift({ userId, clockIn: resolvedIn, clockOut: resolvedOut });
-  if (overlapping) {
-    return res.status(409).json({ error: 'A timesheet already exists for this staff member during that time window.' });
-  }
-
-  let resolvedRosterId: string | null = rosterId ?? null;
-  let resolvedStoreId: string | null = storeId ?? null;
-  if (resolvedRosterId) {
-    const [existingLink] = await db.select({ id: staffShiftsTable.id })
-      .from(staffShiftsTable).where(eq(staffShiftsTable.rosterId, resolvedRosterId));
-    if (existingLink) {
-      return res.status(409).json({ error: 'That rostered shift already has a linked timesheet.' });
-    }
-  } else {
-    const matched = await findMatchingRosterForClockIn(userId, resolvedIn, resolvedStoreId).catch(() => null);
-    if (matched) {
-      resolvedRosterId = matched.id;
-      resolvedStoreId = resolvedStoreId ?? matched.storeId;
-    }
-  }
-
   let hoursWorked: string | null = null;
   if (resolvedOut) {
     const diffMs  = resolvedOut.getTime() - resolvedIn.getTime();
@@ -4139,32 +4251,13 @@ router.post('/timesheets', async (req, res) => {
   const [shift] = await db.insert(staffShiftsTable).values({
     id:              randomUUID(),
     userId,
-    rosterId:        resolvedRosterId,
-    storeId:         resolvedStoreId,
     clockIn:         resolvedIn,
     clockOut:        resolvedOut,
     unpaidBreakMins: resolvedBreak,
     hoursWorked,
     createdAt:       new Date(),
     updatedAt:       new Date(),
-  }).returning();
-
-  await recordAuditLog({
-    actor: req.user,
-    entityType: 'timesheet',
-    entityId: shift!.id,
-    action: 'timesheet_created',
-    reason: reason ?? null,
-    after: {
-      userId: shift!.userId,
-      rosterId: shift!.rosterId,
-      storeId: shift!.storeId,
-      clockIn: shift!.clockIn,
-      clockOut: shift!.clockOut,
-      unpaidBreakMins: shift!.unpaidBreakMins,
-      hoursWorked: shift!.hoursWorked,
-    },
-  }).catch(() => {});
+  } as any).returning();
 
   return res.json({ data: shift });
 });
@@ -4196,10 +4289,8 @@ router.post('/timesheets/bulk', async (req, res) => {
     }
   }
 
-  const { findMatchingRosterForClockIn, hasOverlappingShift } = await import('../lib/workforceReconciliation.js');
   const now = new Date();
   const rows: any[] = [];
-  const claimedRosterIds = new Set<string>();
   for (const entry of entries) {
     if (!entry.clockIn) return res.status(400).json({ error: 'clockIn is required on every entry.' });
     const resolvedIn    = new Date(entry.clockIn);
@@ -4209,15 +4300,6 @@ router.post('/timesheets/bulk', async (req, res) => {
     if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
     if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
     if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
-
-    const overlapping = await hasOverlappingShift({ userId: entry.userId, clockIn: resolvedIn, clockOut: resolvedOut });
-    if (overlapping) {
-      return res.status(409).json({ error: 'One or more entries overlap with an existing timesheet for that staff member.' });
-    }
-
-    const matched = await findMatchingRosterForClockIn(entry.userId, resolvedIn).catch(() => null);
-    const rosterId = matched && !claimedRosterIds.has(matched.id) ? matched.id : null;
-    if (rosterId) claimedRosterIds.add(rosterId);
 
     let hoursWorked: string | null = null;
     if (resolvedOut) {
@@ -4229,8 +4311,6 @@ router.post('/timesheets/bulk', async (req, res) => {
     rows.push({
       id:              randomUUID(),
       userId:          entry.userId,
-      rosterId,
-      storeId:         matched?.storeId ?? null,
       clockIn:         resolvedIn,
       clockOut:        resolvedOut,
       unpaidBreakMins: resolvedBreak,
@@ -4241,16 +4321,6 @@ router.post('/timesheets/bulk', async (req, res) => {
   }
 
   const inserted = await db.insert(staffShiftsTable).values(rows).returning();
-  for (const s of inserted) {
-    await recordAuditLog({
-      actor: req.user,
-      entityType: 'timesheet',
-      entityId: s.id,
-      action: 'timesheet_created',
-      after: { userId: s.userId, rosterId: s.rosterId, clockIn: s.clockIn, clockOut: s.clockOut, hoursWorked: s.hoursWorked },
-      metadata: { bulkCount: inserted.length },
-    }).catch(() => {});
-  }
   return res.status(201).json({ data: inserted, count: inserted.length });
 });
 
@@ -4259,23 +4329,11 @@ router.delete('/timesheets/:id', async (req, res) => {
   // Managers with self-scope cannot delete timesheets (director/master only).
   if (viewScope) return res.status(403).json({ error: 'Forbidden: only directors can delete timesheet entries.' });
 
-  const [existing] = await db.select().from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
+  const [existing] = await db.select({ id: staffShiftsTable.id })
+    .from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
   if (!existing) return res.status(404).json({ error: 'Shift not found.' });
 
-  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
-  const payrollMap = await getActivePayrollItemsByShiftIds([existing.id]);
-  if (payrollMap.has(existing.id)) {
-    return res.status(409).json({ error: 'Cannot delete a timesheet that is included in an active or finalised payroll run.' });
-  }
-
   await db.delete(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
-  await recordAuditLog({
-    actor: req.user,
-    entityType: 'timesheet',
-    entityId: existing.id,
-    action: 'timesheet_deleted',
-    before: { userId: existing.userId, clockIn: existing.clockIn, clockOut: existing.clockOut, hoursWorked: existing.hoursWorked },
-  }).catch(() => {});
   return res.json({ success: true });
 });
 
@@ -4295,30 +4353,13 @@ router.post('/timesheets/bulk-delete', async (req, res) => {
     return res.status(400).json({ error: 'A maximum of 200 timesheets can be deleted at once.' });
   }
 
-  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
-  const payrollMap = await getActivePayrollItemsByShiftIds(uniqueIds);
-  if (payrollMap.size > 0) {
-    return res.status(409).json({ error: `${payrollMap.size} selected timesheet(s) are part of an active or finalised payroll run and cannot be deleted.` });
-  }
-
   const deleted = await db
     .delete(staffShiftsTable)
     .where(inArray(staffShiftsTable.id, uniqueIds))
-    .returning();
+    .returning({ id: staffShiftsTable.id });
 
   if (deleted.length === 0) {
     return res.status(404).json({ error: 'None of the selected timesheets were found.' });
-  }
-
-  for (const s of deleted) {
-    await recordAuditLog({
-      actor: req.user,
-      entityType: 'timesheet',
-      entityId: s.id,
-      action: 'timesheet_deleted',
-      before: { userId: s.userId, clockIn: s.clockIn, clockOut: s.clockOut, hoursWorked: s.hoursWorked },
-      metadata: { bulkDeleteCount: deleted.length },
-    }).catch(() => {});
   }
 
   return res.json({
@@ -4333,25 +4374,20 @@ router.get('/timesheets', async (req, res) => {
 
   const rows = await db
     .select({
-      id:                      staffShiftsTable.id,
-      userId:                  staffShiftsTable.userId,
-      rosterId:                staffShiftsTable.rosterId,
-      storeId:                 staffShiftsTable.storeId,
-      clockIn:                 staffShiftsTable.clockIn,
-      clockOut:                staffShiftsTable.clockOut,
-      hoursWorked:             staffShiftsTable.hoursWorked,
-      unpaidBreakMins:         staffShiftsTable.unpaidBreakMins,
-      approvedAt:              staffShiftsTable.approvedAt,
-      approvedById:            staffShiftsTable.approvedById,
-      approvedHourlyRateCents: staffShiftsTable.approvedHourlyRateCents,
-      wasOverride:             staffShiftsTable.wasOverride,
-      overrideReason:          staffShiftsTable.overrideReason,
-      createdAt:               staffShiftsTable.createdAt,
-      name:                    usersTable.name,
-      email:                   usersTable.email,
-      position:                staffProfilesTable.position,
-      isManager:               staffProfilesTable.isManager,
-      hourlyRateCents:         staffProfilesTable.hourlyRateCents,
+      id:              staffShiftsTable.id,
+      userId:          staffShiftsTable.userId,
+      clockIn:         staffShiftsTable.clockIn,
+      clockOut:        staffShiftsTable.clockOut,
+      hoursWorked:     staffShiftsTable.hoursWorked,
+      unpaidBreakMins: staffShiftsTable.unpaidBreakMins,
+      approvedAt:      staffShiftsTable.approvedAt,
+      approvedById:    staffShiftsTable.approvedById,
+      createdAt:       staffShiftsTable.createdAt,
+      name:            usersTable.name,
+      email:           usersTable.email,
+      position:        staffProfilesTable.position,
+      isManager:       staffProfilesTable.isManager,
+      hourlyRateCents: staffProfilesTable.hourlyRateCents,
     })
     .from(staffShiftsTable)
     .leftJoin(usersTable,         eq(usersTable.id,     staffShiftsTable.userId))
@@ -4373,14 +4409,14 @@ router.get('/timesheets', async (req, res) => {
   // Manager WITH timesheets permission: all shifts but never expose other
   // staff members' pay rates — that information stays private regardless.
   const sanitised = rows.map(r =>
-    r.userId === callerId ? r : { ...r, hourlyRateCents: null, approvedHourlyRateCents: null },
+    r.userId === callerId ? r : { ...r, hourlyRateCents: null },
   );
   return res.json({ data: sanitised });
 });
 
 router.patch('/timesheets/:id', async (req, res) => {
-  const { approve, clockIn, clockOut, unpaidBreakMins, reason } = req.body as {
-    approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number; reason?: string;
+  const { approve, clockIn, clockOut, unpaidBreakMins } = req.body as {
+    approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number;
   };
 
   const [existing] = await db.select().from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
@@ -4392,19 +4428,12 @@ router.patch('/timesheets/:id', async (req, res) => {
     return res.status(403).json({ error: 'Forbidden: you can only edit your own shifts' });
   }
 
-  // Prevent mutating shifts that belong to a finalised (or active) payroll run
-  const { getActivePayrollItemsByShiftIds } = await import('../lib/workforceReconciliation.js');
-  const payrollMap = await getActivePayrollItemsByShiftIds([existing.id]);
-  const activePayroll = payrollMap.get(existing.id);
-  if (activePayroll) {
-    return res.status(409).json({
-      error: activePayroll.status === 'finalised'
-        ? 'This timesheet belongs to a finalised payroll run and cannot be modified.'
-        : 'This timesheet is included in an active draft/reviewed payroll run. Void that draft run first to edit this shift.',
-    });
-  }
+  const updates: Partial<typeof staffShiftsTable.$inferSelect> = {};
 
-  const updates: Partial<typeof staffShiftsTable.$inferSelect> = { updatedAt: new Date() };
+  if (typeof approve === 'boolean') {
+    updates.approvedAt   = approve ? new Date() : null;
+    updates.approvedById = approve ? req.user!.id : null;
+  }
 
   if (clockIn !== undefined)  updates.clockIn  = new Date(clockIn);
   if (clockOut !== undefined) updates.clockOut = clockOut ? new Date(clockOut) : null;
@@ -4413,63 +4442,13 @@ router.patch('/timesheets/:id', async (req, res) => {
   const resolvedIn    = (updates.clockIn  ?? existing.clockIn) as Date;
   const resolvedOut   = (updates.clockOut !== undefined ? updates.clockOut : existing.clockOut) as Date | null;
   const resolvedBreak = updates.unpaidBreakMins ?? existing.unpaidBreakMins ?? 0;
-
-  if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
-  if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
-  if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
-
   if (resolvedOut) {
     const diffMs  = resolvedOut.getTime() - resolvedIn.getTime();
     const breakMs = resolvedBreak * 60_000;
     updates.hoursWorked = Math.max(0, (diffMs - breakMs) / 3_600_000).toFixed(2);
   }
 
-  if (typeof approve === 'boolean') {
-    if (approve && !resolvedOut) {
-      return res.status(400).json({ error: 'Cannot approve an active shift without a clock-out time.' });
-    }
-    updates.approvedAt   = approve ? new Date() : null;
-    updates.approvedById = approve ? req.user!.id : null;
-    if (approve) {
-      const [prof] = await db.select({ hourlyRateCents: staffProfilesTable.hourlyRateCents })
-        .from(staffProfilesTable).where(eq(staffProfilesTable.userId, existing.userId));
-      updates.approvedHourlyRateCents = existing.approvedHourlyRateCents ?? prof?.hourlyRateCents ?? null;
-    } else {
-      updates.approvedHourlyRateCents = null;
-    }
-  }
-
   const [updated] = await db.update(staffShiftsTable).set(updates).where(eq(staffShiftsTable.id, req.params.id)).returning();
-
-  const action = typeof approve === 'boolean' && clockIn === undefined && clockOut === undefined && unpaidBreakMins === undefined
-    ? (approve ? 'timesheet_approved' : 'timesheet_unapproved')
-    : 'timesheet_updated';
-
-  await recordAuditLog({
-    actor: req.user,
-    entityType: 'timesheet',
-    entityId: existing.id,
-    action,
-    reason: reason ?? null,
-    before: {
-      clockIn: existing.clockIn,
-      clockOut: existing.clockOut,
-      unpaidBreakMins: existing.unpaidBreakMins,
-      hoursWorked: existing.hoursWorked,
-      approvedAt: existing.approvedAt,
-      approvedById: existing.approvedById,
-    },
-    after: {
-      clockIn: updated!.clockIn,
-      clockOut: updated!.clockOut,
-      unpaidBreakMins: updated!.unpaidBreakMins,
-      hoursWorked: updated!.hoursWorked,
-      approvedAt: updated!.approvedAt,
-      approvedById: updated!.approvedById,
-      approvedHourlyRateCents: updated!.approvedHourlyRateCents,
-    },
-  }).catch(() => {});
-
   return res.json({ data: updated });
 });
 
@@ -5066,16 +5045,15 @@ router.get('/stats/revenue', async (req, res) => {
           .where(and(
             gte(ordersTable.createdAt, fromDate),
             lte(ordersTable.createdAt, toDate),
-            sql`(source IS NULL OR source != 'pos')`,
-            sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
+            sql`source != 'pos'`,
+            sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
           )),
         db.select({ total: sum(wholesaleOrdersTable.totalCents) })
           .from(wholesaleOrdersTable)
           .where(and(
-            eq(wholesaleOrdersTable.isPaid, true),
-            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) >= ${fromDate}`,
-            sql`COALESCE(${wholesaleOrdersTable.paidAt}, ${wholesaleOrdersTable.createdAt}) <= ${toDate}`,
-            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
+            gte(wholesaleOrdersTable.createdAt, fromDate),
+            lte(wholesaleOrdersTable.createdAt, toDate),
+            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
           )),
       ]);
       const summaryRow = ((summaryRaw as any).rows ?? (summaryRaw as any))[0];
@@ -5091,9 +5069,26 @@ router.get('/stats/revenue', async (req, res) => {
     }
   }
 
-  // Live fallback — uses the same authoritative collected-revenue rule as /stats and /finance/overview
-  const { sales } = await querySalesAndTendersForRange({ startUtc: fromDate, endUtc: toDate });
-  return res.json({ data: { total: sales.totalRevenueCents, from: fromDate.toISOString(), to: toDate.toISOString() } });
+  // Live fallback — includes both app/POS orders and wholesale orders so the
+  // channel composition matches the fast-path calculation above exactly.
+  const [[appResult], [wholesaleResult]] = await Promise.all([
+    db.select({ total: sum(ordersTable.totalCents) })
+      .from(ordersTable)
+      .where(and(
+        gte(ordersTable.createdAt, fromDate),
+        lte(ordersTable.createdAt, toDate),
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+      )),
+    db.select({ total: sum(wholesaleOrdersTable.totalCents) })
+      .from(wholesaleOrdersTable)
+      .where(and(
+        gte(wholesaleOrdersTable.createdAt, fromDate),
+        lte(wholesaleOrdersTable.createdAt, toDate),
+        sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
+      )),
+  ]);
+  const total = Number(appResult?.total ?? 0) + Number(wholesaleResult?.total ?? 0);
+  return res.json({ data: { total, from: fromDate.toISOString(), to: toDate.toISOString() } });
 });
 
 // ── Deleted accounts (30-day soft-delete recovery) ─────────────────────────

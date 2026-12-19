@@ -7,8 +7,6 @@ import React from 'react';
 import { Modal } from 'react-native';
 import BuildABoxFlow, { type BuildABoxResult } from './BuildABoxFlow';
 import { uuid, type TicketItem } from '@/components/pos/types';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
-import { DUO_SUPPORTED_ORIENTATIONS } from '@/lib/adaptiveLayout';
 
 interface Props {
   visible:          boolean;
@@ -17,8 +15,6 @@ interface Props {
 }
 
 export default function BuildABoxPosModal({ visible, onClose, onAdd }: Props) {
-  const layout = useAdaptiveLayout();
-  const numColumns = layout.getGridColumns(118, 5, 10, layout.contentPaddingHorizontal);
   const handleConfirm = ({ selectedBox, selections, surchargeTotal }: BuildABoxResult) => {
     // Bake surcharges into unitPriceCents so ticketSubtotal is correct.
     // selectedOptions are for display on the ticket / receipt only.
@@ -57,9 +53,8 @@ export default function BuildABoxPosModal({ visible, onClose, onAdd }: Props) {
       animationType="slide"
       presentationStyle="pageSheet"
       onRequestClose={onClose}
-      supportedOrientations={DUO_SUPPORTED_ORIENTATIONS}
     >
-      <BuildABoxFlow onClose={onClose} onConfirm={handleConfirm} numColumns={numColumns} />
+      <BuildABoxFlow onClose={onClose} onConfirm={handleConfirm} numColumns={5} />
     </Modal>
   );
 }

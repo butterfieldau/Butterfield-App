@@ -951,29 +951,7 @@ export const api = {
     revenue:             (from: string, to: string) => request<{ data: { total: number; from: string; to: string } }>(`/director/stats/revenue?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     deletedAccounts:     () => request<{ data: DeletedAccount[] }>('/director/deleted-accounts'),
     restoreAccount:      (id: string) => request<{ success: boolean; data: DeletedAccount }>(`/director/deleted-accounts/${id}/restore`, { method: 'POST' }),
-    orders:              () => request<{ data: ApiOrder[]; summary?: UnifiedOrdersSummary }>('/director/orders'),
-    unifiedOrders: (opts?: {
-      channel?: 'all' | 'app' | 'pos' | 'wholesale';
-      status?: string;
-      paymentStatus?: string;
-      date?: string;
-      from?: string;
-      to?: string;
-      search?: string;
-      limit?: number;
-    }) => {
-      const params = new URLSearchParams();
-      if (opts?.channel)       params.set('channel',       opts.channel);
-      if (opts?.status)        params.set('status',        opts.status);
-      if (opts?.paymentStatus) params.set('paymentStatus', opts.paymentStatus);
-      if (opts?.date)          params.set('date',          opts.date);
-      if (opts?.from)          params.set('from',          opts.from);
-      if (opts?.to)            params.set('to',            opts.to);
-      if (opts?.search)        params.set('search',        opts.search);
-      if (opts?.limit)         params.set('limit',         String(opts.limit));
-      const qs = params.toString();
-      return request<{ data: ApiOrder[]; summary: UnifiedOrdersSummary }>(`/director/orders/unified${qs ? `?${qs}` : ''}`);
-    },
+    orders:              () => request<{ data: ApiOrder[] }>('/director/orders'),
     posOrders: (opts?: { date?: string; status?: string; paymentMethod?: string }) => {
       const params = new URLSearchParams();
       if (opts?.date)          params.set('date',          opts.date);
@@ -1249,34 +1227,11 @@ export const api = {
     reportsStaff: (from: string, to: string) =>
       request<{ data: ReportsStaffMember[] }>(`/director/reports/staff?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     reportsPayments: (from: string, to: string) =>
-      request<{ data: ReportsPaymentBreakdown[]; meta?: { totalCents: number; splitTransactionCount: number; splitTotalCents: number } }>(`/director/reports/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+      request<{ data: ReportsPaymentBreakdown[] }>(`/director/reports/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     reportsRefunds: (from: string, to: string) =>
       request<{ data: ReportsRefundsData }>(`/director/reports/refunds?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     reportsCustomers: (from: string, to: string) =>
       request<{ data: ReportsCustomerGrowth }>(`/director/reports/customers?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
-
-    // Unified Finance Workspace
-    financeOverview: (params: { from: string; to: string; channel?: 'all' | 'app' | 'pos' | 'wholesale'; storeId?: string }) => {
-      const qs = new URLSearchParams({ from: params.from, to: params.to });
-      if (params.channel && params.channel !== 'all') qs.set('channel', params.channel);
-      if (params.storeId && params.storeId !== 'all') qs.set('storeId', params.storeId);
-      return request<{ data: FinanceOverviewResponse }>(`/director/finance/overview?${qs.toString()}`);
-    },
-    financeTransactions: (params: {
-      from: string;
-      to: string;
-      channel?: 'all' | 'app' | 'pos' | 'wholesale';
-      tender?: 'all' | 'eftpos' | 'cash' | 'split' | 'other' | 'wholesale';
-      status?: 'all' | 'active' | 'refunded' | 'voided' | 'cancelled';
-      limit?: number;
-    }) => {
-      const qs = new URLSearchParams({ from: params.from, to: params.to });
-      if (params.channel && params.channel !== 'all') qs.set('channel', params.channel);
-      if (params.tender && params.tender !== 'all') qs.set('tender', params.tender);
-      if (params.status && params.status !== 'all') qs.set('status', params.status);
-      if (params.limit) qs.set('limit', String(params.limit));
-      return request<{ data: FinanceTransactionsResponse }>(`/director/finance/transactions?${qs.toString()}`);
-    },
     registerReports: (params?: { from?: string; to?: string; register?: string; staffUserId?: string; closeMethod?: 'manual' | 'auto'; variance?: 'all' | 'with_variance' | 'without_variance'; activity?: 'all' | 'meaningful' | 'empty' }) => {
       const qs = new URLSearchParams();
       if (params?.from) qs.set('from', params.from);
@@ -1293,9 +1248,9 @@ export const api = {
     updateRegisterReportNotes: (id: string, data: { closeNote?: string; varianceNote?: string }) =>
       request<{ data: RegisterSessionReport }>(`/director/reports/register-sessions/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
-    // Timesheets & Workforce
+    // Timesheets
     timesheets:          () => request<{ data: DirectorShift[] }>('/director/timesheets'),
-    createTimesheet:     (data: { userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number; rosterId?: string | null; storeId?: string | null; reason?: string }) =>
+    createTimesheet:     (data: { userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }) =>
       request('/director/timesheets', { method: 'POST', body: JSON.stringify(data) }),
     createTimesheetsBulk:(entries: Array<{ userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }>) =>
       request<{ data: DirectorShift[]; count: number }>('/director/timesheets/bulk', { method: 'POST', body: JSON.stringify({ entries }) }),
@@ -1303,40 +1258,8 @@ export const api = {
       request(`/director/timesheets/${id}`, { method: 'DELETE' }),
     deleteTimesheetsBulk: (ids: string[]) =>
       request<{ success: boolean; deletedCount: number; deletedIds: string[] }>('/director/timesheets/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
-    updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number; reason?: string }) =>
+    updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number }) =>
       request<{ data: DirectorShift }>(`/director/timesheets/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-
-    // Workforce Reconciliation & Payroll Runs
-    workforceReconciliation: (params: { from: string; to: string; storeId?: string; userId?: string }) => {
-      const qs = new URLSearchParams({ from: params.from, to: params.to });
-      if (params.storeId && params.storeId !== 'all') qs.set('storeId', params.storeId);
-      if (params.userId && params.userId !== 'all') qs.set('userId', params.userId);
-      return request<{ data: WorkforceReconciliationResponse }>(`/director/workforce/reconciliation?${qs.toString()}`);
-    },
-    workforceAuditLogs: (params?: { entityId?: string; entityType?: string; limit?: number }) => {
-      const qs = new URLSearchParams();
-      if (params?.entityId) qs.set('entityId', params.entityId);
-      if (params?.entityType) qs.set('entityType', params.entityType);
-      if (params?.limit) qs.set('limit', String(params.limit));
-      const suffix = qs.toString() ? `?${qs.toString()}` : '';
-      return request<{ data: WorkforceAuditLog[] }>(`/director/workforce/audit-logs${suffix}`);
-    },
-    workforceLinkShift: (data: { shiftId: string; rosterId: string | null; reason?: string }) =>
-      request<{ data: DirectorShift }>('/director/workforce/link-shift', { method: 'POST', body: JSON.stringify(data) }),
-    payrollRuns: () =>
-      request<{ data: PayrollRunRecord[] }>('/director/payroll-runs'),
-    payrollRunPreview: (data: { periodStart: string; periodEnd: string; storeId?: string | null }) =>
-      request<{ data: PayrollPreviewResponse }>('/director/payroll-runs/preview', { method: 'POST', body: JSON.stringify(data) }),
-    payrollRunCreate: (data: { periodStart: string; periodEnd: string; storeId?: string | null; notes?: string }) =>
-      request<{ data: { run: PayrollRunRecord; items: PayrollRunItemRecord[]; staffBreakdown: PayrollStaffSummary[] } }>('/director/payroll-runs', { method: 'POST', body: JSON.stringify(data) }),
-    payrollRunDetail: (id: string) =>
-      request<{ data: PayrollRunDetailResponse }>(`/director/payroll-runs/${id}`),
-    payrollRunReview: (id: string, reviewNote?: string) =>
-      request<{ data: PayrollRunRecord }>(`/director/payroll-runs/${id}/review`, { method: 'POST', body: JSON.stringify({ reviewNote }) }),
-    payrollRunFinalise: (id: string) =>
-      request<{ data: PayrollRunRecord }>(`/director/payroll-runs/${id}/finalise`, { method: 'POST', body: JSON.stringify({}) }),
-    payrollRunVoid: (id: string, reason: string) =>
-      request<{ data: PayrollRunRecord }>(`/director/payroll-runs/${id}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
     // Feedback
     allFeedback:         () => request<{ data: DirectorFeedback[] }>('/director/feedback'),
@@ -1418,14 +1341,6 @@ export const api = {
       insights:     () => request<{ data: CrmInsights }>('/director/customers/insights'),
       segments:     () => request<{ data: CrmSegment[] }>('/director/customers/segments'),
       get:          (id: string) => request<{ data: CrmCustomerDetail }>(`/director/customers/${id}`),
-      orders:       (id: string, params?: { limit?: number; offset?: number }) => {
-        const qs = new URLSearchParams();
-        if (params?.limit  != null) qs.set('limit',  String(params.limit));
-        if (params?.offset != null) qs.set('offset', String(params.offset));
-        return request<{ data: ApiOrder[]; total: number; offset: number; limit: number }>(
-          `/director/customers/${id}/orders${qs.toString() ? `?${qs}` : ''}`
-        );
-      },
       timeline:     (id: string, params?: { limit?: number; offset?: number }) => {
         const qs = new URLSearchParams();
         if (params?.limit  != null) qs.set('limit',  String(params.limit));
@@ -1456,28 +1371,6 @@ export const api = {
         request<{ ok: boolean }>(`/director/customers/${id}/badges/${badgeId}`, { method: 'DELETE' }),
       segmentNotify: (segment: string, title: string, body: string) =>
         request<{ ok: boolean; sent: number }>(`/director/customers/segments/${segment}/notify`, { method: 'POST', body: JSON.stringify({ title, body }) }),
-    },
-
-    // Unified People workspace
-    people: {
-      summary: () => request<{ data: PeopleSummary }>('/director/people/summary'),
-      wholesaleList: (params?: { search?: string; status?: string }) => {
-        const qs = new URLSearchParams();
-        if (params?.search) qs.set('search', params.search);
-        if (params?.status) qs.set('status', params.status);
-        return request<{ data: PeopleWholesaleRow[] }>(`/director/people/wholesale${qs.toString() ? `?${qs}` : ''}`);
-      },
-      wholesaleDetail: (accountId: string) =>
-        request<{ data: PeopleWholesaleProfile }>(`/director/people/wholesale/${accountId}`),
-      staffList: (params?: { search?: string; status?: string; role?: string }) => {
-        const qs = new URLSearchParams();
-        if (params?.search) qs.set('search', params.search);
-        if (params?.status) qs.set('status', params.status);
-        if (params?.role)   qs.set('role', params.role);
-        return request<{ data: PeopleStaffRow[] }>(`/director/people/staff${qs.toString() ? `?${qs}` : ''}`);
-      },
-      staffDetail: (userId: string) =>
-        request<{ data: PeopleStaffProfile }>(`/director/people/staff/${userId}`),
     },
 
     // Audit Logs
@@ -2059,25 +1952,6 @@ export interface ProductListResponse {
   nextOffset?: number | null;
 }
 
-export interface OrderTransactionEntry {
-  id: string;
-  kind: 'payment' | 'split_tender' | 'refund' | 'void' | 'credit_memo' | 'invoice';
-  method: string;
-  amountCents: number;
-  status: string;
-  reference: string | null;
-  timestamp: string | null;
-  note: string | null;
-}
-
-export interface UnifiedOrdersSummary {
-  totalCount: number;
-  revenueOrderCount: number;
-  excludedOrderCount: number;
-  totalRevenueCents: number;
-  byChannel: Record<'app' | 'pos' | 'wholesale', { count: number; revenueOrderCount: number; revenueCents: number }>;
-}
-
 export interface ApiOrder {
   id: string;
   orderNumber?: string | null;
@@ -2085,30 +1959,18 @@ export interface ApiOrder {
   storeId?: string | null;
   status: string;
   type: string;
-  channel?: 'app' | 'pos' | 'wholesale';
-  fulfilmentStatus?: string | null;
-  fulfilmentLabel?: string | null;
-  paymentStatus?: string | null;
-  paymentLabel?: string | null;
-  paymentMethod?: string | null;
-  countsTowardRevenue?: boolean;
-  scheduledFor?: string | null;
-  notes?: string | null;
+  scheduledFor?: string;
+  notes?: string;
   totalCents: number;
   items: ApiOrderItem[];
   createdAt: string;
   updatedAt: string;
-  stripePaymentIntentId?: string | null;
-  stripePaymentStatus?: string | null;
-  paymentMethodType?: string | null;
+  stripePaymentIntentId?: string;
+  stripePaymentStatus?: string;
   loyaltyPointsEarned?: number;
   loyaltyPointsUsed?: number;
   discountCents?: number;
-  tipCents?: number;
-  surchargeCents?: number;
-  refundedCents?: number;
-  splitPayments?: Array<{ method: string; amountCents: number }> | null;
-  deliveryAddress?: string | null;
+  deliveryAddress?: string;
   invoiceUrl?: string | null;
   invoicePdfUrl?: string | null;
   invoiceNumber?: string | null;
@@ -2129,17 +1991,11 @@ export interface ApiOrder {
   companyAbn?: string | null;
   contactName?: string | null;
   contactPhone?: string | null;
-  operatorName?: string | null;
   isPaid?: boolean | null;
-  paidAt?: string | null;
-  paymentReference?: string | null;
   deliveryFeeCents?: number | null;
   receiptEmailSentAt?: string | null;
   source?: string | null;
   tableNumber?: string | null;
-  editHistory?: any[];
-  creditMemos?: any[];
-  transactions?: OrderTransactionEntry[];
   // Order modification fields
   originalItems?: any[] | null;
   modifiedItems?: any[] | null;
@@ -2708,190 +2564,13 @@ export interface DirectorReports {
 // ── Analytics / Reports types ─────────────────────────────────────────────────
 export interface ReportsSummary {
   totalRevenueCents: number;
-  retailAndPosRevenueCents?: number;
-  retailAppCents?: number;
-  posCents?: number;
-  wholesalePaidCents?: number;
-  wholesaleInvoicedCents?: number;
   orderCount: number;
   avgOrderValueCents: number;
   gstCents: number;
   netRevenueCents: number;
   refundCount: number;
   cancelCount: number;
-  voidCount?: number;
   totalDiscountCents: number;
-}
-
-export interface FinanceOverviewResponse {
-  period: { from: string; to: string; startUtc: string; endUtc: string; dayCount: number };
-  previousPeriod: { from: string; to: string; totalRevenueCents: number; orderCount: number; avgOrderValueCents: number };
-  sales: {
-    totalRevenueCents: number;
-    retailAndPosRevenueCents: number;
-    retailAppCents: number;
-    posCents: number;
-    wholesalePaidCents: number;
-    wholesaleInvoicedCents: number;
-    orderCount: number;
-    retailAppCount: number;
-    posCount: number;
-    wholesalePaidCount: number;
-    wholesaleInvoicedCount: number;
-    avgOrderValueCents: number;
-    gstCents: number;
-    netRevenueCents: number;
-    totalDiscountCents: number;
-    totalSurchargeCents: number;
-    totalTipCents: number;
-  };
-  tenders: {
-    eftposCents: number;
-    cashCents: number;
-    otherCents: number;
-    wholesaleCents: number;
-    totalCents: number;
-    eftposOrderCount: number;
-    cashOrderCount: number;
-    otherOrderCount: number;
-    wholesaleOrderCount: number;
-    splitTransactionCount: number;
-    splitTotalCents: number;
-    breakdown: Array<{ method: string; label: string; orderCount: number; revenueCents: number; sharePct: number }>;
-  };
-  refunds: {
-    totalRefundCents: number;
-    refundCount: number;
-    posRefundCents: number;
-    appRefundCents: number;
-    wholesaleRefundCents: number;
-    voidCount: number;
-    voidCents: number;
-    cancelCount: number;
-    cancelCents: number;
-    topReasons: Array<{ reason: string; count: number; totalCents: number }>;
-    recentRefunds: Array<{
-      id: string;
-      channel: 'pos' | 'app' | 'wholesale';
-      reference: string;
-      amountCents: number;
-      method: string;
-      reason: string | null;
-      operatorName: string;
-      createdAt: string;
-    }>;
-    discounts: {
-      count: number;
-      totalCents: number;
-      byType: Array<{ type: string; count: number; totalDiscountCents: number }>;
-      byCode: Array<{ code: string; count: number; totalDiscountCents: number }>;
-    };
-  };
-  receivables: {
-    totalOutstandingCents: number;
-    currentCents: number;
-    overdueCents: number;
-    days1To30Cents: number;
-    days31To60Cents: number;
-    days61To90Cents: number;
-    daysOver90Cents: number;
-    undatedCents: number;
-    unpaidInvoiceCount: number;
-    overdueInvoiceCount: number;
-    accountsWithBalanceCount: number;
-    topAccounts: Array<{
-      accountId: string;
-      companyName: string;
-      paymentTerms: string | null;
-      outstandingCents: number;
-      overdueCents: number;
-      unpaidInvoiceCount: number;
-      overdueInvoiceCount: number;
-    }>;
-  };
-  payroll: {
-    finalisedGrossCents: number;
-    finalisedSuperCents: number;
-    finalisedTaxEstCents: number;
-    finalisedNetEstCents: number;
-    finalisedTotalCostCents: number;
-    finalisedHours: number;
-    finalisedShiftCount: number;
-    finalisedRunCount: number;
-    pendingRunCostCents: number;
-    pendingHours: number;
-    pendingShiftCount: number;
-    pendingRunCount: number;
-    approvedUnbatchedCostCents: number;
-    approvedUnbatchedHours: number;
-    approvedUnbatchedShiftCount: number;
-    totalRecordedLabourCents: number;
-    runs: Array<{
-      id: string;
-      periodStart: string;
-      periodEnd: string;
-      status: string;
-      actualHours: number;
-      totalGrossCents: number;
-      totalSuperCents: number;
-      totalLabourCostCents: number;
-      staffCount: number;
-      shiftCount: number;
-      finalisedAt: string | null;
-    }>;
-  };
-  expenses: {
-    wastageTotalCents: number;
-    wastageCount: number;
-    byReason: Array<{ reason: string; count: number; totalCostCents: number }>;
-    recentEntries: Array<{
-      id: string;
-      productName: string;
-      quantity: string;
-      unit: string;
-      reason: string;
-      estimatedCostCents: number;
-      staffName: string;
-      createdAt: string;
-    }>;
-  };
-  operatingSummary: {
-    grossRevenueCents: number;
-    gstCents: number;
-    netRevenueExGstCents: number;
-    totalRefundsCents: number;
-    finalisedPayrollCostCents: number;
-    approvedUnbatchedPayrollCents: number;
-    wastageCostCents: number;
-    totalTrackedCostsCents: number;
-    estimatedOperatingSurplusCents: number;
-  };
-  calculationRules: string[];
-}
-
-export interface FinanceTransactionItem {
-  id: string;
-  reference: string;
-  channel: 'pos' | 'app' | 'wholesale';
-  customerName: string;
-  operatorName: string | null;
-  status: string;
-  isActiveRevenue: boolean;
-  totalCents: number;
-  discountCents: number;
-  refundedCents: number;
-  tenderLabel: string;
-  isSplit: boolean;
-  tenders: { eftposCents: number; cashCents: number; otherCents: number; wholesaleCents: number };
-  createdAt: string;
-  paidAt: string | null;
-}
-
-export interface FinanceTransactionsResponse {
-  period: { from: string; to: string };
-  totalCount: number;
-  activeRevenueCents: number;
-  transactions: FinanceTransactionItem[];
 }
 
 export interface ReportsProduct {
@@ -3032,17 +2711,6 @@ export interface CrmBadge {
   createdAt: string;
 }
 
-export interface LinkedAccountsInfo {
-  userId: string;
-  role: string;
-  hasCustomerProfile: boolean;
-  hasWholesaleAccount: boolean;
-  wholesaleAccountId?: string | null;
-  wholesaleCompanyName?: string | null;
-  hasStaffProfile: boolean;
-  staffEmployeeId?: string | null;
-}
-
 export interface CrmCustomerDetail extends CrmCustomer {
   paymentMethods?: {
     id: string;
@@ -3052,8 +2720,6 @@ export interface CrmCustomerDetail extends CrmCustomer {
     expYear: number | null;
     isDefault: boolean;
   }[];
-  paymentMethodsRedacted?: boolean;
-  linkedAccounts?: LinkedAccountsInfo;
   addresses: {
     id: string; label: string; street: string; apt?: string | null;
     suburb: string; postcode: string; state: string; isDefault: boolean;
@@ -3061,432 +2727,33 @@ export interface CrmCustomerDetail extends CrmCustomer {
   orders: ApiOrder[];
   orderStats: {
     orderCount: number;
-    totalOrderRecords?: number;
     totalSpentCents: number;
     avgOrderCents: number;
     cancelledCount: number;
     refundedCount: number;
     lastOrderAt?: string | null;
     daysSinceLastOrder?: number | null;
-    pickupCount?: number;
-    deliveryCount?: number;
     topProducts: { name: string; qty: number }[];
   };
   notes: CrmNote[];
   wholesaleAccount: WholesaleAccount | null;
-  loyaltyStats?: { totalEarnedPoints: number; totalRedeemedPoints: number };
-  loyaltyTransactions?: LoyaltyTransaction[];
-}
-
-export interface PeopleSummary {
-  customers: { total: number };
-  wholesale: { total: number; pending: number; suspended: number };
-  staff: { active: number; pending: number; terminated: number };
-}
-
-export interface PeopleWholesaleRow extends WholesaleAccount {
-  financialTermsRedacted?: boolean;
-  user?: {
-    id: string;
-    name: string;
-    email: string;
-    phone?: string | null;
-    role: string;
-    status: string;
-    profileImage?: string | null;
-    createdAt: string;
-    lastLogin?: string | null;
-  } | null;
-  tier?: { id: string; name: string; defaultDiscountPct: number } | null;
-  orderStats: {
-    orderCount: number;
-    totalValueCents: number;
-    outstandingCents: number;
-    lastOrderAt: string | null;
-  };
-}
-
-export interface PeopleWholesaleProfile {
-  account: WholesaleAccount & {
-    financialTermsRedacted?: boolean;
-    notes?: string | null;
-    internalNotes?: string | null;
-  };
-  user: PeopleWholesaleRow['user'];
-  contacts: Array<{ role: string; name: string; email: string | null; phone: string | null }>;
-  financialSummary: {
-    outstandingBalanceCents: number;
-    overdueCents: number;
-    currentCents: number;
-    undatedCents: number;
-    unpaidInvoiceCount: number;
-    totalOrderedCents: number;
-    totalPaidCents: number;
-    orderCount: number;
-    creditLimitCents: number | null;
-    availableCreditCents: number | null;
-    reconciled: boolean;
-    reconcileWarning: string | null;
-    financialTermsRedacted: boolean;
-  };
-  orders: WholesaleOrderRecord[];
-  invoices: Array<{
-    id: string;
-    orderNumber: string | null;
-    invoiceNumber: string;
-    status: string;
-    invoiceStatus: string | null;
-    isPaid: boolean;
-    paidAt: string | null;
-    invoiceDueDate: string | null;
-    totalCents: number;
-    refundedCents: number;
-    paymentMethodType: string | null;
-    poReference: string | null;
-    createdAt: string;
-  }>;
-  payments: Array<{
-    id: string;
-    orderNumber: string | null;
-    invoiceNumber: string;
-    amountCents: number;
-    refundedCents: number;
-    paidAt: string;
-    paymentMethodType: string;
-    stripePaymentStatus: string;
-  }>;
-  savedCards: WholesaleCard[];
-  pricing: {
-    tier: PricingTier | null;
-    pricingTierLabel: string | null;
-    customPricingEnabled: boolean;
-    customOverrides: Array<{
-      id: string;
-      productId: string | null;
-      productName: string | null;
-      category: string | null;
-      unitPriceCents: number | null;
-      discountPct: number | null;
-      startsAt: string | null;
-      endsAt: string | null;
-      isActive: boolean;
-      notes: string | null;
-    }>;
-    redacted: boolean;
-  };
-  notes: {
-    customerNotes: string | null;
-    internalNotes: string | null;
-    creditNotes: string | null;
-    redacted: boolean;
-  };
-  linkedAccounts: LinkedAccountsInfo;
-}
-
-export interface PeopleStaffRow {
-  id: string;
-  name: string;
-  email: string;
-  phone?: string | null;
-  role: string;
-  status: string;
-  profileImage?: string | null;
-  createdAt: string;
-  lastLogin?: string | null;
-  staffProfile: (StaffProfile & {
-    hasClockPin?: boolean;
-    sensitiveFieldsRedacted?: boolean;
-    emergencyContact?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
-  }) | null;
-  managerPermissions: string[];
-  stores: Array<{ storeId: string; storeName: string | null; isPrimary: boolean }>;
-  isClockedIn: boolean;
-  clockedInAt: string | null;
-}
-
-export interface PeopleStaffProfile {
-  id: string;
-  name: string;
-  email: string;
-  phone?: string | null;
-  role: string;
-  status: string;
-  profileImage?: string | null;
-  createdAt: string;
-  lastLogin?: string | null;
-  staffProfile: (StaffProfile & {
-    hasClockPin?: boolean;
-    sensitiveFieldsRedacted?: boolean;
-    dateOfBirth?: string | null;
-    startDate?: string | null;
-    emergencyContact?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
-    permissionsList?: string[];
-    trainingCompletedList?: string[];
-  }) | null;
-  permissions: {
-    role: string;
-    isManager: boolean;
-    canViewOrders: boolean;
-    taskPermissions: string[];
-    managerPermissions: string[];
-  };
-  storeAssignments: Array<{
-    id: string;
-    storeId: string;
-    isPrimary: boolean;
-    isActive: boolean;
-    storeName: string | null;
-    suburb: string | null;
-  }>;
-  availability: {
-    leaveRequests: StaffLeaveRequest[];
-    pendingLeaveCount: number;
-    approvedLeaveCount: number;
-  };
-  rosteredShifts: Array<{
-    id: string;
-    userId: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-    role: string;
-    notes: string | null;
-    isConfirmed: boolean;
-    confirmedAt: string | null;
-  }>;
-  timesheets: Array<{
-    id: string;
-    userId: string;
-    clockIn: string;
-    clockOut: string | null;
-    hoursWorked: string | null;
-    unpaidBreakMins: number;
-    approvedAt: string | null;
-    approvedBy: string | null;
-    storeId: string | null;
-    storeName: string | null;
-    notes: string | null;
-    wasOverride: boolean;
-    paidMins: number | null;
-    estimatedPayCents: number | null;
-  }>;
-  recentShifts: StaffShift[];
-  payrollHistory: Array<{
-    weekStart: string;
-    shiftCount: number;
-    approvedShiftCount: number;
-    totalHours: number;
-    approvedHours: number;
-    grossPayCents: number | null;
-    approvedPayCents: number | null;
-    payRedacted: boolean;
-  }>;
-  sensitiveFieldsRedacted: boolean;
-  linkedAccounts: LinkedAccountsInfo;
 }
 
 export interface DirectorShift {
   id: string;
   userId: string;
-  rosterId?: string | null;
-  storeId?: string | null;
   clockIn: string;
   clockOut?: string | null;
   hoursWorked?: string | null;
   unpaidBreakMins?: number | null;
   hourlyRateCents?: number | null;
-  approvedHourlyRateCents?: number | null;
   approvedAt?: string | null;
   approvedById?: string | null;
-  wasOverride?: boolean;
-  overrideReason?: string | null;
   name?: string | null;
   email?: string | null;
   position?: string | null;
   isManager?: boolean | null;
   createdAt?: string;
-}
-
-export type DiscrepancyFlag =
-  | 'late_arrival'
-  | 'early_departure'
-  | 'missed_clock_out'
-  | 'unscheduled_shift'
-  | 'no_show'
-  | 'hours_variance'
-  | 'override_applied';
-
-export interface ReconciledWorkforceEntry {
-  id: string;
-  entryType: 'linked' | 'rostered_only' | 'unscheduled';
-  date: string;
-  userId: string;
-  staffName: string;
-  staffEmail: string | null;
-  position: string;
-  storeId: string | null;
-  storeName: string | null;
-  rosterId: string | null;
-  rosterStartTime: string | null;
-  rosterEndTime: string | null;
-  rosterRole: string | null;
-  rosterConfirmed: boolean | null;
-  rosterNotes: string | null;
-  shiftId: string | null;
-  clockIn: string | null;
-  clockOut: string | null;
-  unpaidBreakMins: number;
-  wasOverride: boolean;
-  overrideReason: string | null;
-  approvedAt: string | null;
-  approvedById: string | null;
-  scheduledMinutes: number;
-  workedMinutes: number;
-  paidMinutes: number;
-  varianceMinutes: number | null;
-  arrivalDeltaMinutes: number | null;
-  departureDeltaMinutes: number | null;
-  flags: DiscrepancyFlag[];
-  severity: 'none' | 'warning' | 'error';
-  status: 'rostered_upcoming' | 'no_show' | 'clocked_in' | 'pending_approval' | 'approved' | 'in_payroll';
-  hourlyRateCents: number | null;
-  estimatedRosterCostCents: number | null;
-  actualPayCents: number | null;
-  payrollRunId: string | null;
-  payrollRunStatus: string | null;
-}
-
-export interface WorkforceReconciliationResponse {
-  period: { from: string; to: string };
-  summary: {
-    estimatedRosterHours: number;
-    estimatedRosterCostCents: number | null;
-    actualHours: number;
-    actualLabourCostCents: number | null;
-    approvedHours: number;
-    approvedLabourCostCents: number | null;
-    pendingApprovalCount: number;
-    approvedCount: number;
-    activeShiftCount: number;
-    discrepancyCount: number;
-    missedClockOutCount: number;
-    lateArrivalCount: number;
-    unscheduledCount: number;
-    noShowCount: number;
-    totalEntries: number;
-  };
-  entries: ReconciledWorkforceEntry[];
-}
-
-export interface WorkforceAuditLog {
-  id: string;
-  actorUserId: string | null;
-  actorName: string | null;
-  actorRole: string | null;
-  entityType: string;
-  entityId: string;
-  action: string;
-  reason: string | null;
-  beforeJson: string | null;
-  afterJson: string | null;
-  createdAt: string;
-}
-
-export interface PayrollRunRecord {
-  id: string;
-  periodStart: string;
-  periodEnd: string;
-  storeId: string | null;
-  storeName?: string | null;
-  status: 'draft' | 'reviewed' | 'finalised' | 'voided';
-  estimatedRosterHours: number;
-  estimatedRosterCostCents: number;
-  actualHours: number;
-  actualLabourCostCents: number;
-  totalGrossCents: number;
-  totalTaxEstCents: number;
-  totalSuperCents: number;
-  totalNetEstCents: number;
-  staffCount: number;
-  shiftCount: number;
-  notes: string | null;
-  createdById: string;
-  createdByName?: string | null;
-  reviewedById: string | null;
-  reviewedByName?: string | null;
-  reviewedAt: string | null;
-  reviewNote: string | null;
-  finalisedById: string | null;
-  finalisedByName?: string | null;
-  finalisedAt: string | null;
-  voidedById: string | null;
-  voidedByName?: string | null;
-  voidedAt: string | null;
-  voidReason: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface PayrollRunItemRecord {
-  id: string;
-  payrollRunId: string;
-  shiftId: string;
-  rosterId: string | null;
-  userId: string;
-  staffName: string;
-  staffPosition: string;
-  storeId: string | null;
-  shiftDate: string;
-  scheduledMinutes: number;
-  workedMinutes: number;
-  unpaidBreakMins: number;
-  paidMinutes: number;
-  hourlyRateCents: number;
-  grossPayCents: number;
-  taxEstCents: number;
-  superCents: number;
-  netEstCents: number;
-  isActive: boolean;
-  createdAt: string;
-}
-
-export interface PayrollStaffSummary {
-  userId: string;
-  staffName: string;
-  staffPosition: string;
-  hourlyRateCents: number;
-  shiftCount: number;
-  scheduledMinutes: number;
-  paidMinutes: number;
-  grossPayCents: number;
-  taxEstCents: number;
-  superCents: number;
-  netEstCents: number;
-}
-
-export interface PayrollPreviewResponse {
-  estimatedRosterHours: number;
-  estimatedRosterCostCents: number;
-  actualHours: number;
-  actualLabourCostCents: number;
-  totalGrossCents: number;
-  totalTaxEstCents: number;
-  totalSuperCents: number;
-  totalNetEstCents: number;
-  staffCount: number;
-  shiftCount: number;
-  openShiftsCount: number;
-  unapprovedCompletedCount: number;
-  alreadyInPayrollCount: number;
-  existingRun: { id: string; status: string } | null;
-  staffBreakdown: PayrollStaffSummary[];
-}
-
-export interface PayrollRunDetailResponse {
-  run: PayrollRunRecord;
-  items: PayrollRunItemRecord[];
-  staffBreakdown: PayrollStaffSummary[];
-  auditLogs: WorkforceAuditLog[];
 }
 
 export interface DirectorFeedback {
@@ -4447,10 +3714,6 @@ export interface RosterShift {
   id: string;
   userId: string;
   userName?: string | null;
-  storeId?: string | null;
-  storeName?: string | null;
-  linkedShiftId?: string | null;
-  linkedShiftActive?: boolean;
   date: string;
   startTime: string;
   endTime: string;

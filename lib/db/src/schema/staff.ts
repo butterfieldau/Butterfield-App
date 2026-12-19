@@ -23,8 +23,6 @@ export const staffShiftsTable = pgTable("staff_shifts", {
   unpaidBreakMins: integer("unpaid_break_mins").notNull().default(0),
   approvedAt: timestamp("approved_at"),
   approvedById: text("approved_by_id"),
-  approvedHourlyRateCents: integer("approved_hourly_rate_cents"),
-  rosterId:                text("roster_id"),
   storeId:                 text("store_id"),
   clockInLat:              real("clock_in_lat"),
   clockInLng:              real("clock_in_lng"),
@@ -36,7 +34,6 @@ export const staffShiftsTable = pgTable("staff_shifts", {
   overrideReason:          text("override_reason"),
   approvedBy:              text("approved_by"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 export const staffTasksTable = pgTable("staff_tasks", {

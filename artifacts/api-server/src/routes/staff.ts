@@ -4,7 +4,6 @@ import { db, staffShiftsTable, staffTasksTable, staffTaskHistoryTable, staffWast
 import { eq, desc, isNull, and, gte, lte, sql, inArray } from 'drizzle-orm';
 import { normalizeTaskListCompletion } from '../lib/taskReset.js';
 import { sydneyStartOfDay, sydneyDateParts } from '../lib/sydneyTime.js';
-import { findMatchingRosterForClockIn } from '../lib/workforceReconciliation.js';
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371000;
@@ -14,9 +13,6 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 import { requireRole } from '../middlewares/auth.js';
-import { isDirectorOrMaster } from '../lib/peoplePrivacy.js';
-
-import { queryUnifiedOrders } from '../lib/unifiedOrders.js';
 
 const router = Router();
 router.use(requireRole('staff', 'manager', 'director', 'master'));
@@ -183,23 +179,18 @@ router.post('/shifts/clock-in', async (req, res) => {
     }
   }
 
-  const clockInTime = new Date();
-  const matchedRoster = await findMatchingRosterForClockIn(req.user!.id, clockInTime, finalStoreId).catch(() => null);
-  const resolvedStoreId = finalStoreId ?? matchedRoster?.storeId ?? null;
-
   const [shift] = await db.insert(staffShiftsTable).values({
     id: randomUUID(),
     userId: req.user!.id,
-    clockIn: clockInTime,
-    rosterId: matchedRoster?.id ?? null,
-    storeId: resolvedStoreId,
+    clockIn: new Date(),
+    storeId: finalStoreId,
     clockInLat: latitude ?? null,
     clockInLng: longitude ?? null,
     clockInDistanceMeters: distanceMeters,
     unpaidBreakMins: 0,
   }).returning();
 
-  const storeName = assignments.find(a => a.storeId === resolvedStoreId)?.storeName ?? null;
+  const storeName = assignments.find(a => a.storeId === finalStoreId)?.storeName ?? null;
   return res.status(201).json({ data: { ...shift, storeName } });
 });
 
@@ -336,17 +327,7 @@ router.get('/timesheet', async (req, res) => {
       .where(and(...shiftConditions))
       .orderBy(desc(staffShiftsTable.clockIn));
 
-    const canViewAllPayRates = isDirectorOrMaster(req.user!.role);
-    const safeStaffList = staffList.map((s) => ({
-      ...s,
-      hourlyRateCents: canViewAllPayRates || s.userId === req.user!.id ? s.hourlyRateCents : null,
-    }));
-    const safeShifts = shifts.map((s) => ({
-      ...s,
-      hourlyRateCents: canViewAllPayRates || s.userId === req.user!.id ? s.hourlyRateCents : null,
-    }));
-
-    return res.json({ data: safeShifts, staff: safeStaffList, isManager: true, profile: myProfile });
+    return res.json({ data: shifts, staff: staffList, isManager: true, profile: myProfile });
   } else {
     const shifts = await db.select().from(staffShiftsTable)
       .where(and(
@@ -501,20 +482,18 @@ router.get('/orders', async (req, res) => {
     return res.status(403).json({ error: 'You do not have permission to view orders.' });
   }
   // Staff see only app orders (non-POS). Wholesale orders are managed separately.
-  const { status, paymentStatus, date, from, to, search, limit } = req.query as Record<string, string | undefined>;
-  const result = await queryUnifiedOrders({
-    channel: 'app',
-    includePos: false,
-    includeWholesale: false,
-    status: status ?? null,
-    paymentStatus: paymentStatus ?? null,
-    date: date ?? null,
-    from: from ?? null,
-    to: to ?? null,
-    search: search ?? null,
-    limit: limit ? Number(limit) : 150,
+  const [customerOrders, allUsers] = await Promise.all([
+    db.select().from(ordersTable).where(sql`(source IS NULL OR source != 'pos')`).orderBy(desc(ordersTable.createdAt)).limit(150),
+    db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email }).from(usersTable),
+  ]);
+  const userMap = Object.fromEntries(allUsers.map(u => [u.id, u]));
+  return res.json({
+    data: customerOrders.map(o => ({
+      ...o,
+      orderSource:  'customer' as const,
+      customerName: userMap[o.userId]?.name ?? null,
+    })),
   });
-  return res.json(result);
 });
 
 router.get('/profile', async (req, res) => {

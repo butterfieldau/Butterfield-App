@@ -19,8 +19,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-import { useAdaptiveLayout } from '@/hooks/useAdaptiveLayout';
-import { DUO_SUPPORTED_ORIENTATIONS } from '@/lib/adaptiveLayout';
 import { api, type ApiProduct } from '@/lib/api';
 import { useCart } from '@/context/CartContext';
 import { getPalette } from '@/constants/categoryColors';
@@ -58,11 +56,8 @@ function parseArr(val: any): string[] {
 }
 
 export default function ProductCustomizerSheet({ product, visible, onClose }: Props) {
-  const layout                            = useAdaptiveLayout();
-  const insets                            = layout.safeInsets;
-  const SCREEN_H                          = layout.height;
-  const sheetWidth                        = layout.isExpanded ? layout.sheetMaxWidth : layout.width;
-  const sheetSideMargin                   = layout.isExpanded ? Math.max(12, Math.round((layout.width - sheetWidth) / 2)) : 0;
+  const insets                             = useSafeAreaInsets();
+  const { height: SCREEN_H, width: SCREEN_W } = useWindowDimensions();
   const { addItemToCart }                 = useCart();
   const [selectedVariantId, setVariantId] = useState<string | null>(null);
   const [selections, setSelections]       = useState<SelectionMap>({});
@@ -274,7 +269,6 @@ export default function ProductCustomizerSheet({ product, visible, onClose }: Pr
       transparent
       onRequestClose={internalClose}
       statusBarTranslucent
-      supportedOrientations={DUO_SUPPORTED_ORIENTATIONS}
     >
       <View style={s.root}>
 
@@ -285,17 +279,7 @@ export default function ProductCustomizerSheet({ product, visible, onClose }: Pr
 
         {/* Sheet — fixed height so content loading never causes a layout shift mid-animation */}
         <GestureDetector gesture={panGesture}>
-          <Animated.View
-            style={[
-              s.sheet,
-              {
-                height: Math.min(Math.round(SCREEN_H * 0.82), layout.sheetMaxHeight),
-                left: sheetSideMargin,
-                right: sheetSideMargin,
-              },
-              sheetStyle,
-            ]}
-          >
+          <Animated.View style={[s.sheet, { height: Math.round(SCREEN_H * 0.82) }, sheetStyle]}>
 
             {/* Image header — swipeable gallery when multiple images */}
             <View style={[s.imageArea, { backgroundColor: galleryUrls.length === 0 ? palette.bg : 'transparent' }]}>
@@ -307,17 +291,17 @@ export default function ProductCustomizerSheet({ product, visible, onClose }: Pr
                   scrollEventThrottle={16}
                   decelerationRate="fast"
                   onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                    const idx = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, sheetWidth));
+                    const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
                     setCurrentImageIndex(idx);
                   }}
-                  style={{ width: sheetWidth, height: IMAGE_H }}
+                  style={{ width: SCREEN_W, height: IMAGE_H }}
                   bounces={false}
                 >
                   {galleryUrls.map((url, idx) => (
                     <Image
                       key={`${url}-${idx}`}
                       source={{ uri: url }}
-                      style={{ width: sheetWidth, height: IMAGE_H }}
+                      style={{ width: SCREEN_W, height: IMAGE_H }}
                       contentFit="cover"
                     />
                   ))}

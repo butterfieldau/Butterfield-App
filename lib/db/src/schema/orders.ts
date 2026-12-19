@@ -85,9 +85,6 @@ export const ordersTable = pgTable("orders", {
   index("idx_orders_status_source_created_at").on(table.status, table.source, table.createdAt),
   index("idx_orders_store_source_created_at").on(table.storeId, table.source, table.createdAt),
   index("idx_orders_register_session_created_at").on(table.registerSessionId, table.createdAt),
-  index("idx_orders_user_created_at").on(table.userId, table.createdAt),
-  index("idx_orders_created_at").on(table.createdAt),
-  index("idx_orders_status_created_at").on(table.status, table.createdAt),
 ]);
 
 export const insertOrderSchema = createInsertSchema(ordersTable).omit({
