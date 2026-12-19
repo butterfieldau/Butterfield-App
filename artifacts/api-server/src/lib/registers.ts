@@ -117,7 +117,22 @@ export function normalizeSplitPayments(raw: unknown): Array<{ method: SplitTende
 export function allocatePaymentBreakdown(totalCents: number, paymentMethod: string | null, splitPayments: unknown) {
   const normalizedSplits = normalizeSplitPayments(splitPayments);
   if (normalizedSplits.length > 0) {
-    return normalizedSplits.reduce(
+    const rawTotal = normalizedSplits.reduce((sum, item) => sum + item.amountCents, 0);
+    const safeTotal = Math.max(0, Math.round(totalCents));
+    // Guard against legacy over-allocated splits inflating tender rollups above totalCents.
+    let effectiveSplits = normalizedSplits;
+    if (safeTotal > 0 && rawTotal > safeTotal) {
+      let remaining = safeTotal;
+      effectiveSplits = normalizedSplits.map((item, idx) => {
+        if (idx === normalizedSplits.length - 1) {
+          return { ...item, amountCents: Math.max(0, remaining) };
+        }
+        const scaled = Math.min(remaining, Math.round(safeTotal * (item.amountCents / rawTotal)));
+        remaining -= scaled;
+        return { ...item, amountCents: scaled };
+      });
+    }
+    return effectiveSplits.reduce(
       (acc, item) => {
         if (item.method === 'cash') acc.cash += item.amountCents;
         else if (item.method === 'other') acc.other += item.amountCents;

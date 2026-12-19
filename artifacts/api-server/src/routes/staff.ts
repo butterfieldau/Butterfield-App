@@ -14,6 +14,8 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
 }
 import { requireRole } from '../middlewares/auth.js';
 
+import { queryUnifiedOrders } from '../lib/unifiedOrders.js';
+
 const router = Router();
 router.use(requireRole('staff', 'manager', 'director', 'master'));
 
@@ -482,18 +484,20 @@ router.get('/orders', async (req, res) => {
     return res.status(403).json({ error: 'You do not have permission to view orders.' });
   }
   // Staff see only app orders (non-POS). Wholesale orders are managed separately.
-  const [customerOrders, allUsers] = await Promise.all([
-    db.select().from(ordersTable).where(sql`(source IS NULL OR source != 'pos')`).orderBy(desc(ordersTable.createdAt)).limit(150),
-    db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email }).from(usersTable),
-  ]);
-  const userMap = Object.fromEntries(allUsers.map(u => [u.id, u]));
-  return res.json({
-    data: customerOrders.map(o => ({
-      ...o,
-      orderSource:  'customer' as const,
-      customerName: userMap[o.userId]?.name ?? null,
-    })),
+  const { status, paymentStatus, date, from, to, search, limit } = req.query as Record<string, string | undefined>;
+  const result = await queryUnifiedOrders({
+    channel: 'app',
+    includePos: false,
+    includeWholesale: false,
+    status: status ?? null,
+    paymentStatus: paymentStatus ?? null,
+    date: date ?? null,
+    from: from ?? null,
+    to: to ?? null,
+    search: search ?? null,
+    limit: limit ? Number(limit) : 150,
   });
+  return res.json(result);
 });
 
 router.get('/profile', async (req, res) => {

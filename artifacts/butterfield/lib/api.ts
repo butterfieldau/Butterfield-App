@@ -951,7 +951,29 @@ export const api = {
     revenue:             (from: string, to: string) => request<{ data: { total: number; from: string; to: string } }>(`/director/stats/revenue?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
     deletedAccounts:     () => request<{ data: DeletedAccount[] }>('/director/deleted-accounts'),
     restoreAccount:      (id: string) => request<{ success: boolean; data: DeletedAccount }>(`/director/deleted-accounts/${id}/restore`, { method: 'POST' }),
-    orders:              () => request<{ data: ApiOrder[] }>('/director/orders'),
+    orders:              () => request<{ data: ApiOrder[]; summary?: UnifiedOrdersSummary }>('/director/orders'),
+    unifiedOrders: (opts?: {
+      channel?: 'all' | 'app' | 'pos' | 'wholesale';
+      status?: string;
+      paymentStatus?: string;
+      date?: string;
+      from?: string;
+      to?: string;
+      search?: string;
+      limit?: number;
+    }) => {
+      const params = new URLSearchParams();
+      if (opts?.channel)       params.set('channel',       opts.channel);
+      if (opts?.status)        params.set('status',        opts.status);
+      if (opts?.paymentStatus) params.set('paymentStatus', opts.paymentStatus);
+      if (opts?.date)          params.set('date',          opts.date);
+      if (opts?.from)          params.set('from',          opts.from);
+      if (opts?.to)            params.set('to',            opts.to);
+      if (opts?.search)        params.set('search',        opts.search);
+      if (opts?.limit)         params.set('limit',         String(opts.limit));
+      const qs = params.toString();
+      return request<{ data: ApiOrder[]; summary: UnifiedOrdersSummary }>(`/director/orders/unified${qs ? `?${qs}` : ''}`);
+    },
     posOrders: (opts?: { date?: string; status?: string; paymentMethod?: string }) => {
       const params = new URLSearchParams();
       if (opts?.date)          params.set('date',          opts.date);
@@ -1952,6 +1974,25 @@ export interface ProductListResponse {
   nextOffset?: number | null;
 }
 
+export interface OrderTransactionEntry {
+  id: string;
+  kind: 'payment' | 'split_tender' | 'refund' | 'void' | 'credit_memo' | 'invoice';
+  method: string;
+  amountCents: number;
+  status: string;
+  reference: string | null;
+  timestamp: string | null;
+  note: string | null;
+}
+
+export interface UnifiedOrdersSummary {
+  totalCount: number;
+  revenueOrderCount: number;
+  excludedOrderCount: number;
+  totalRevenueCents: number;
+  byChannel: Record<'app' | 'pos' | 'wholesale', { count: number; revenueOrderCount: number; revenueCents: number }>;
+}
+
 export interface ApiOrder {
   id: string;
   orderNumber?: string | null;
@@ -1959,18 +2000,30 @@ export interface ApiOrder {
   storeId?: string | null;
   status: string;
   type: string;
-  scheduledFor?: string;
-  notes?: string;
+  channel?: 'app' | 'pos' | 'wholesale';
+  fulfilmentStatus?: string | null;
+  fulfilmentLabel?: string | null;
+  paymentStatus?: string | null;
+  paymentLabel?: string | null;
+  paymentMethod?: string | null;
+  countsTowardRevenue?: boolean;
+  scheduledFor?: string | null;
+  notes?: string | null;
   totalCents: number;
   items: ApiOrderItem[];
   createdAt: string;
   updatedAt: string;
-  stripePaymentIntentId?: string;
-  stripePaymentStatus?: string;
+  stripePaymentIntentId?: string | null;
+  stripePaymentStatus?: string | null;
+  paymentMethodType?: string | null;
   loyaltyPointsEarned?: number;
   loyaltyPointsUsed?: number;
   discountCents?: number;
-  deliveryAddress?: string;
+  tipCents?: number;
+  surchargeCents?: number;
+  refundedCents?: number;
+  splitPayments?: Array<{ method: string; amountCents: number }> | null;
+  deliveryAddress?: string | null;
   invoiceUrl?: string | null;
   invoicePdfUrl?: string | null;
   invoiceNumber?: string | null;
@@ -1991,11 +2044,17 @@ export interface ApiOrder {
   companyAbn?: string | null;
   contactName?: string | null;
   contactPhone?: string | null;
+  operatorName?: string | null;
   isPaid?: boolean | null;
+  paidAt?: string | null;
+  paymentReference?: string | null;
   deliveryFeeCents?: number | null;
   receiptEmailSentAt?: string | null;
   source?: string | null;
   tableNumber?: string | null;
+  editHistory?: any[];
+  creditMemos?: any[];
+  transactions?: OrderTransactionEntry[];
   // Order modification fields
   originalItems?: any[] | null;
   modifiedItems?: any[] | null;

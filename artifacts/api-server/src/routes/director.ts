@@ -45,6 +45,7 @@ import {
 } from '../lib/registers.js';
 import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
 import { wholesaleStatementsRouter } from './wholesale-statements.js';
+import { queryUnifiedOrders, type OrderChannel } from '../lib/unifiedOrders.js';
 
 const router = Router();
 router.use(requireRole('director', 'manager', 'master'));
@@ -216,9 +217,9 @@ router.get('/stats', async (req, res) => {
     db.select({ count: count() }).from(ordersTable),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfToday)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfWeek)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfWeekMonday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfWeekMonday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     db.select({ count: count() }).from(ordersTable).where(sql`${ordersTable.status} IN ('received','being_prepared','ready_for_pickup')`),
     db.select({ count: count() }).from(wholesaleOrdersTable).where(sql`${wholesaleOrdersTable.status} IN ('pending','confirmed','processing')`),
     db.select({ count: count() }).from(usersTable),
@@ -240,29 +241,29 @@ router.get('/stats', async (req, res) => {
     db.select({ count: count() }).from(feedbackTable).where(eq(feedbackTable.isRead, false)),
     db.select({ count: count() }).from(staffTasksTable).where(eq(staffTasksTable.isCompleted, false)),
     // Same weekday last week up to the same elapsed time today (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Prior week-to-date: same days elapsed into last week (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastWeekMonday), lt(ordersTable.createdAt, endOfLastWeekAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastWeekMonday), lt(ordersTable.createdAt, endOfLastWeekAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Prior month-to-date: same days elapsed into last month (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastMonth), lt(ordersTable.createdAt, endOfLastMonthAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastMonth), lt(ordersTable.createdAt, endOfLastMonthAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Today non-cancelled order count (for AOV)
-    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Same day last week order count up to same elapsed time (for AOV delta)
-    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Last Monday revenue up to current hour (for daily pace)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayAtThisHour), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayAtThisHour), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Last Monday full-day revenue (for EOD projection)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayEnd), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayEnd), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     // Channel breakdown — App orders today (all non-POS sources)
-    db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`(source IS NULL OR source != 'pos')`, sql`status NOT IN ('cancelled','refunded')`)),
+    db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`(source IS NULL OR source != 'pos')`, sql`status NOT IN ('cancelled','refunded','voided')`)),
     // Channel breakdown — POS transactions today
     db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`source = 'pos'`, sql`status NOT IN ('cancelled','refunded','voided')`)),
-    // Channel breakdown — Wholesale active orders + outstanding value
-    db.select({ count: count(), total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(sql`status IN ('pending','confirmed','processing')`),
+    // Channel breakdown — Wholesale active orders + outstanding value (excludes paid so paid orders are never double-counted)
+    db.select({ count: count(), total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(sql`status IN ('pending','confirmed','processing')`, eq(wholesaleOrdersTable.isPaid, false))),
     // Wholesale paid revenue — counted on paidAt so it lands in the period the cash actually arrived
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfToday))),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfWeekMonday))),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfMonth))),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, gte(wholesaleOrdersTable.paidAt, startOfToday))),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, gte(wholesaleOrdersTable.paidAt, startOfWeekMonday))),
+    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`, gte(wholesaleOrdersTable.paidAt, startOfMonth))),
   ]);
 
   const weekShifts = await db.select({
@@ -306,13 +307,13 @@ router.get('/stats', async (req, res) => {
       WITH today_customers AS (
         SELECT DISTINCT user_id FROM orders
         WHERE created_at >= ${startOfToday}
-          AND status NOT IN ('cancelled','refunded')
+          AND status NOT IN ('cancelled','refunded','voided')
           AND user_id IS NOT NULL
       ),
       prior_customers AS (
         SELECT DISTINCT user_id FROM orders
         WHERE created_at < ${startOfToday}
-          AND status NOT IN ('cancelled','refunded')
+          AND status NOT IN ('cancelled','refunded','voided')
           AND user_id IS NOT NULL
       )
       SELECT
@@ -1160,38 +1161,44 @@ router.post('/pos/transactions/:id/refund', async (req, res) => {
   });
 });
 
+// ── Unified Orders endpoint (App + POS + Wholesale) ─────────────────────────
+router.get('/orders/unified', async (req, res) => {
+  const { channel, status, paymentStatus, date, from, to, search, limit } = req.query as Record<string, string | undefined>;
+  const validChannels = new Set(['all', 'app', 'pos', 'wholesale']);
+  const safeChannel = (channel && validChannels.has(channel) ? channel : 'all') as 'all' | OrderChannel;
+  const result = await queryUnifiedOrders({
+    channel: safeChannel,
+    status: status ?? null,
+    paymentStatus: paymentStatus ?? null,
+    date: date ?? null,
+    from: from ?? null,
+    to: to ?? null,
+    search: search ?? null,
+    limit: limit ? Number(limit) : 300,
+    includePos: true,
+    includeWholesale: true,
+  });
+  return res.json(result);
+});
+
 router.get('/orders', async (req, res) => {
-  const [customerOrders, wholesaleOrders, allUsers, wsAccounts] = await Promise.all([
-    db.select().from(ordersTable).where(sql`(source IS NULL OR source != 'pos')`).orderBy(desc(ordersTable.createdAt)).limit(300),
-    db.select().from(wholesaleOrdersTable).orderBy(desc(wholesaleOrdersTable.createdAt)).limit(150),
-    db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, phone: usersTable.phone }).from(usersTable),
-    db.select({ id: wholesaleAccountsTable.id, userId: wholesaleAccountsTable.userId, companyName: wholesaleAccountsTable.companyName, abn: wholesaleAccountsTable.abn }).from(wholesaleAccountsTable),
-  ]);
-  const syncedWholesaleOrders = await syncWholesaleInvoiceStatuses(wholesaleOrders.map((order) => order.id)).catch(() => ({}));
-  const userMap = Object.fromEntries(allUsers.map(u => [u.id, u]));
-  const wsMap   = Object.fromEntries(wsAccounts.map(w => [w.userId, w]));
-  const all = [
-    ...customerOrders.map(o => ({
-      ...o,
-      orderSource:   'customer' as const,
-      customerName:  userMap[o.userId]?.name  ?? null,
-      customerEmail: userMap[o.userId]?.email ?? null,
-      customerPhone: userMap[o.userId]?.phone ?? null,
-    })),
-    ...wholesaleOrders.map(wo => {
-      const liveOrder = (syncedWholesaleOrders as Record<string, any>)[wo.id] ?? wo;
-      return ({
-      ...liveOrder,
-      type:          'wholesale',
-      orderSource:   'wholesale' as const,
-      customerName:  wsMap[liveOrder.userId]?.companyName ?? userMap[liveOrder.userId]?.name ?? null,
-      customerEmail: userMap[liveOrder.userId]?.email ?? null,
-      customerPhone: userMap[liveOrder.userId]?.phone ?? null,
-      companyAbn:    wsMap[liveOrder.userId]?.abn ?? null,
-    });
-    }),
-  ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 300);
-  return res.json({ data: all });
+  const { channel, status, paymentStatus, date, from, to, search, limit, unified } = req.query as Record<string, string | undefined>;
+  const includePos = unified === 'true' || channel === 'all' || channel === 'pos';
+  const validChannels = new Set(['all', 'app', 'pos', 'wholesale']);
+  const safeChannel = (channel && validChannels.has(channel) ? channel : 'all') as 'all' | OrderChannel;
+  const result = await queryUnifiedOrders({
+    channel: safeChannel,
+    status: status ?? null,
+    paymentStatus: paymentStatus ?? null,
+    date: date ?? null,
+    from: from ?? null,
+    to: to ?? null,
+    search: search ?? null,
+    limit: limit ? Number(limit) : 300,
+    includePos,
+    includeWholesale: true,
+  });
+  return res.json(result);
 });
 
 router.post('/orders/:id/accept', async (req, res) => {
@@ -3556,16 +3563,16 @@ router.get('/reports', async (req, res) => {
     [totalCustomers], [newCustomersWeek],
   ] = await Promise.all([
     db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+      .where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+      .where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfToday)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfWeek)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfMonth)),
     db.select({ avg: sql<string>`AVG(${ordersTable.totalCents})` }).from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
+      .where(and(gte(ordersTable.createdAt, startOfWeek), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`)),
     db.select({ type: ordersTable.type, count: count() }).from(ordersTable)
       .where(gte(ordersTable.createdAt, startOfMonth)).groupBy(ordersTable.type),
     db.select({ status: ordersTable.status, count: count() }).from(ordersTable)
@@ -3584,14 +3591,14 @@ router.get('/reports', async (req, res) => {
     total: sum(ordersTable.totalCents),
     count: count(),
   }).from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`))
+    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`))
     .groupBy(sql`DATE_TRUNC('day', ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')`)
     .orderBy(sql`DATE_TRUNC('day', ${ordersTable.createdAt} AT TIME ZONE 'Australia/Sydney')`);
 
   const topSellingSourceOrders = await db.select({
     items: ordersTable.items,
   }).from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`));
+    .where(and(gte(ordersTable.createdAt, start30), sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`));
 
   const topSellingMap = new Map<string, { name: string; quantity: number }>();
   for (const row of topSellingSourceOrders) {
@@ -5045,15 +5052,15 @@ router.get('/stats/revenue', async (req, res) => {
           .where(and(
             gte(ordersTable.createdAt, fromDate),
             lte(ordersTable.createdAt, toDate),
-            sql`source != 'pos'`,
-            sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+            sql`(source IS NULL OR source != 'pos')`,
+            sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
           )),
         db.select({ total: sum(wholesaleOrdersTable.totalCents) })
           .from(wholesaleOrdersTable)
           .where(and(
             gte(wholesaleOrdersTable.createdAt, fromDate),
             lte(wholesaleOrdersTable.createdAt, toDate),
-            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
+            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
           )),
       ]);
       const summaryRow = ((summaryRaw as any).rows ?? (summaryRaw as any))[0];
@@ -5077,14 +5084,14 @@ router.get('/stats/revenue', async (req, res) => {
       .where(and(
         gte(ordersTable.createdAt, fromDate),
         lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+        sql`${ordersTable.status} NOT IN ('cancelled','refunded','voided')`,
       )),
     db.select({ total: sum(wholesaleOrdersTable.totalCents) })
       .from(wholesaleOrdersTable)
       .where(and(
         gte(wholesaleOrdersTable.createdAt, fromDate),
         lte(wholesaleOrdersTable.createdAt, toDate),
-        sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
+        sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded','voided')`,
       )),
   ]);
   const total = Number(appResult?.total ?? 0) + Number(wholesaleResult?.total ?? 0);

@@ -7,7 +7,9 @@ import {
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { PosTransaction, PosSummary } from '@/lib/api';
+import type { ApiOrder, PosTransaction, PosSummary } from '@/lib/api';
+import { posTransactionToApiOrder } from '@/lib/orderStatus';
+import { UnifiedOrderRow } from './UnifiedOrderRow';
 import { styles } from './directorOrdersStyles';
 import { fmtTime } from './ordersHelpers';
 import {
@@ -234,10 +236,11 @@ function applyPosChipFilter(tx: PosTransaction, chip: PosChipKey): boolean {
 }
 
 export function PosTabContent({
-  dayStr, onSetDay,
+  dayStr, onSetDay, onSelectOrder,
 }: {
   dayStr: string;
   onSetDay: (d: string) => void;
+  onSelectOrder?: (order: ApiOrder) => void;
 }) {
   const todayStr = sydneyDateStr();
   const isToday  = dayStr === todayStr;
@@ -709,14 +712,24 @@ export function PosTabContent({
                   </Text>
                 </View>
                 {section.items.map(tx => (
-                  <PosTransactionCard
-                    key={tx.id}
-                    tx={tx}
-                    onVoid={() => handleVoid(tx)}
-                    onRefund={() => handleRefund(tx)}
-                    onReprint={() => handleReprint(tx)}
-                    onRestore={() => handleRestore(tx)}
-                  />
+                  onSelectOrder ? (
+                    <UnifiedOrderRow
+                      key={tx.id}
+                      order={posTransactionToApiOrder(tx)}
+                      onPress={() => onSelectOrder(posTransactionToApiOrder(tx))}
+                      variant="card"
+                      showChannelBadge={false}
+                    />
+                  ) : (
+                    <PosTransactionCard
+                      key={tx.id}
+                      tx={tx}
+                      onVoid={() => handleVoid(tx)}
+                      onRefund={() => handleRefund(tx)}
+                      onReprint={() => handleReprint(tx)}
+                      onRestore={() => handleRestore(tx)}
+                    />
+                  )
                 ))}
               </View>
             ))
