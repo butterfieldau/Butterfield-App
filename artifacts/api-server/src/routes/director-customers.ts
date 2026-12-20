@@ -15,6 +15,7 @@ const router = Router();
 
 const allowedRoles = requireRole('director', 'manager', 'master');
 const requireUsers = requireManagerPermission('users');
+const CUSTOMER_ORDER_COUNTS_AS_VALID = sql`${ordersTable.status} NOT IN ('cancelled','refunded')`;
 
 function getRouteParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? '' : value ?? '';
@@ -64,7 +65,7 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
       lastOrderAt: sql<string>`MAX(${ordersTable.createdAt})::text`,
       totalCents: sum(ordersTable.totalCents),
     }).from(ordersTable)
-      .where(sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)
+      .where(CUSTOMER_ORDER_COUNTS_AS_VALID)
       .groupBy(ordersTable.userId),
     db.select({
       userId: customerProfilesTable.userId,
@@ -150,7 +151,7 @@ router.get('/customers/segments', allowedRoles, requireUsers, async (req, res) =
       pickupCount: sql<number>`SUM(CASE WHEN ${ordersTable.type} = 'pickup' THEN 1 ELSE 0 END)`,
       deliveryCount: sql<number>`SUM(CASE WHEN ${ordersTable.type} = 'delivery' THEN 1 ELSE 0 END)`,
     }).from(ordersTable)
-      .where(sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)
+      .where(CUSTOMER_ORDER_COUNTS_AS_VALID)
       .groupBy(ordersTable.userId),
     db.select({ userId: wholesaleAccountsTable.userId })
       .from(wholesaleAccountsTable)
@@ -235,7 +236,7 @@ router.post('/customers/segments/:segment/notify', allowedRoles, requireUsers, a
       lastOrderAt: sql<string>`MAX(${ordersTable.createdAt})::text`,
       pickupCount: sql<number>`SUM(CASE WHEN ${ordersTable.type} = 'pickup' THEN 1 ELSE 0 END)`,
       deliveryCount: sql<number>`SUM(CASE WHEN ${ordersTable.type} = 'delivery' THEN 1 ELSE 0 END)`,
-    }).from(ordersTable).where(sql`${ordersTable.status} NOT IN ('cancelled','refunded')`).groupBy(ordersTable.userId),
+    }).from(ordersTable).where(CUSTOMER_ORDER_COUNTS_AS_VALID).groupBy(ordersTable.userId),
     db.select({ userId: wholesaleAccountsTable.userId }).from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.status, 'approved')),
     db.select().from(customerBadgesTable),
   ]);
@@ -363,7 +364,7 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
     }).from(ordersTable)
       .where(and(
         inArray(ordersTable.userId, userIds),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
+        CUSTOMER_ORDER_COUNTS_AS_VALID,
       ))
       .groupBy(ordersTable.userId),
     db.select().from(wholesaleAccountsTable).where(inArray(wholesaleAccountsTable.userId, userIds)),
@@ -510,10 +511,19 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
 router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
   const id = getRouteParam(req.params.id);
 
-  const [[user], profile, orders, waList, addresses, notes, badges, loyaltyTxns, loyaltyAgg] = await Promise.all([
+  const [[user], profile, orders, [orderAggregate], waList, addresses, notes, badges, loyaltyTxns, loyaltyAgg] = await Promise.all([
     db.select().from(usersTable).where(eq(usersTable.id, id)),
     db.select().from(customerProfilesTable).where(eq(customerProfilesTable.userId, id)),
     db.select().from(ordersTable).where(eq(ordersTable.userId, id)).orderBy(desc(ordersTable.createdAt)).limit(50),
+    db.select({
+      orderCount: sql<number>`COUNT(*) FILTER (WHERE ${CUSTOMER_ORDER_COUNTS_AS_VALID})::int`,
+      totalCents: sql<number>`COALESCE(SUM(${ordersTable.totalCents}) FILTER (WHERE ${CUSTOMER_ORDER_COUNTS_AS_VALID}), 0)::int`,
+      lastOrderAt: sql<string>`MAX(${ordersTable.createdAt}) FILTER (WHERE ${CUSTOMER_ORDER_COUNTS_AS_VALID})::text`,
+      pickupCount: sql<number>`COUNT(*) FILTER (WHERE ${CUSTOMER_ORDER_COUNTS_AS_VALID} AND ${ordersTable.type} = 'pickup')::int`,
+      deliveryCount: sql<number>`COUNT(*) FILTER (WHERE ${CUSTOMER_ORDER_COUNTS_AS_VALID} AND ${ordersTable.type} = 'delivery')::int`,
+      cancelledCount: sql<number>`COUNT(*) FILTER (WHERE ${ordersTable.status} = 'cancelled')::int`,
+      refundedCount: sql<number>`COUNT(*) FILTER (WHERE ${ordersTable.status} = 'refunded')::int`,
+    }).from(ordersTable).where(eq(ordersTable.userId, id)),
     db.select().from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.userId, id)),
     db.select().from(userAddressesTable).where(eq(userAddressesTable.userId, id)),
     db.select().from(customerNotesTable).where(eq(customerNotesTable.userId, id)).orderBy(desc(customerNotesTable.createdAt)),
@@ -560,15 +570,15 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
     };
   }
 
-  const validOrders = orders.filter(o => !['cancelled', 'refunded'].includes(o.status));
-  const totalSpentCents = validOrders.reduce((s, o) => s + o.totalCents, 0);
-  const avgOrderCents   = validOrders.length > 0 ? Math.round(totalSpentCents / validOrders.length) : 0;
-  const cancelledCount  = orders.filter(o => o.status === 'cancelled').length;
-  const refundedCount   = orders.filter(o => o.status === 'refunded').length;
-  const lastOrderAt     = orders[0]?.createdAt ?? null;
+  const orderCount      = Number(orderAggregate?.orderCount ?? 0);
+  const totalSpentCents = Number(orderAggregate?.totalCents ?? 0);
+  const avgOrderCents   = orderCount > 0 ? Math.round(totalSpentCents / orderCount) : 0;
+  const cancelledCount  = Number(orderAggregate?.cancelledCount ?? 0);
+  const refundedCount   = Number(orderAggregate?.refundedCount ?? 0);
+  const lastOrderAt     = orderAggregate?.lastOrderAt ?? null;
   const daysSince       = lastOrderAt ? Math.floor((Date.now() - new Date(lastOrderAt).getTime()) / 86400000) : null;
-  const pickupCount     = orders.filter(o => o.type === 'pickup').length;
-  const deliveryCount   = orders.filter(o => o.type === 'delivery').length;
+  const pickupCount     = Number(orderAggregate?.pickupCount ?? 0);
+  const deliveryCount   = Number(orderAggregate?.deliveryCount ?? 0);
 
   const freq: Record<string, number> = {};
   for (const order of orders) {
@@ -580,7 +590,7 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
   const topProducts = Object.entries(freq)
     .sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, qty]) => ({ name, qty }));
 
-  const autoBadges  = computeAutoBadges(orders.length, totalSpentCents, daysSince, !!wa);
+  const autoBadges  = computeAutoBadges(orderCount, totalSpentCents, daysSince, !!wa);
   const manualList  = badges.map(b => b.badge);
   const allBadges   = [...new Set([...autoBadges, ...manualList])];
 
@@ -626,7 +636,7 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
         orderStats: wholesaleOrderStats,
       } : null,
       addresses, orders,
-      orderStats: { orderCount: orders.length, totalSpentCents, avgOrderCents, cancelledCount, refundedCount, lastOrderAt, daysSinceLastOrder: daysSince, topProducts, pickupCount, deliveryCount },
+      orderStats: { orderCount, totalSpentCents, avgOrderCents, cancelledCount, refundedCount, lastOrderAt, daysSinceLastOrder: daysSince, topProducts, pickupCount, deliveryCount },
       notes, badges: allBadges, manualBadges: badges,
       loyaltyStats: { totalEarnedPoints, totalRedeemedPoints },
       loyaltyTransactions: loyaltyTxns,

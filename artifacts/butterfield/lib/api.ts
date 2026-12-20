@@ -2733,6 +2733,8 @@ export interface CrmCustomerDetail extends CrmCustomer {
     refundedCount: number;
     lastOrderAt?: string | null;
     daysSinceLastOrder?: number | null;
+    pickupCount: number;
+    deliveryCount: number;
     topProducts: { name: string; qty: number }[];
   };
   notes: CrmNote[];
