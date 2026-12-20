@@ -6,8 +6,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useStores } from '@/hooks/useStores';
 import { useFavouriteCategory } from '@/hooks/useFavouriteCategory';
 import { getTierConfig } from '@/constants/tierConfig';
-import { buildGreeting } from '@/lib/greetings';
-import { api, type ApiOrder, type ApiProduct, type AuthProfile, type HomeBannerSlide, type LiveContext, type LoyaltyProfile, type LoyaltyReward } from '@/lib/api';
+import { buildGreeting, hasAvailableFreeCoffee } from '@/lib/greetings';
+import { api, type ApiOrder, type ApiProduct, type AuthProfile, type HomeBannerSlide, type LiveContext, type LoyaltyProfile } from '@/lib/api';
 import type { SelectedCartOption } from '@/types';
 
 const HOME_PRODUCTS_LIMIT = 40;
@@ -49,12 +49,6 @@ export function useHomeScreenData() {
   useFocusEffect(useCallback(() => {
     if (user) void refetchLoyalty();
   }, [user?.id, refetchLoyalty]));
-  const { data: rewardsData } = useQuery({
-    queryKey: ['loyalty-rewards'],
-    queryFn: () => api.loyalty.rewards(),
-    enabled: !!user,
-    retry: 1,
-  });
   const { data: meData } = useQuery({
     queryKey: ['me'],
     queryFn: () => api.auth.me(),
@@ -120,8 +114,8 @@ export function useHomeScreenData() {
   const loyaltyProfile: LoyaltyProfile | null = loyaltyData?.data ?? null;
   const meProfile: AuthProfile | null = meData?.profile ?? null;
   const stores = storesData?.data ?? [];
-  const rewards: LoyaltyReward[] = rewardsData?.data ?? [];
   const loyaltyPoints = loyaltyProfile?.loyaltyPoints ?? 0;
+  const hasFreeCoffeeReward = hasAvailableFreeCoffee(loyaltyProfile?.freeCoffeeRewards);
   const loyaltyTier   = loyaltyProfile?.loyaltyTier ?? 'blue';
   const stampCount    = loyaltyProfile?.stampCount ?? 0;
   const stampGoal     = loyaltyProfile?.stampGoal ?? 6;
@@ -175,11 +169,6 @@ export function useHomeScreenData() {
 
   const favouriteCategory = useFavouriteCategory(products);
 
-  const hasClaimableReward = useMemo(
-    () => rewards.some((r) => r.type !== 'tier' && loyaltyPoints >= r.pointsCost),
-    [rewards, loyaltyPoints],
-  );
-
   const popular = useMemo(
     () => products.filter((p) => p.metadata?.popular === 'true'),
     [products],
@@ -225,7 +214,7 @@ export function useHomeScreenData() {
       return buildGreeting({
         firstName,
         loyaltyPoints,
-        hasClaimableReward,
+        hasFreeCoffeeReward,
         birthday,
         loyaltyTier: tierCfg.key,
         stampCount,
@@ -239,7 +228,7 @@ export function useHomeScreenData() {
     } catch {
       return { line1: 'Good day!', line2: 'Fresh cookies and great coffee are waiting.' };
     }
-  }, [firstName, loyaltyPoints, hasClaimableReward, birthday, tierCfg.key, stampCount, liveContext, favouriteCategory, storeStatus?.isOpen, storeStatus?.opensAt, storeStatus?.closesAt, nextOpensAt, greetingTick]);
+  }, [firstName, loyaltyPoints, hasFreeCoffeeReward, birthday, tierCfg.key, stampCount, liveContext, favouriteCategory, storeStatus?.isOpen, storeStatus?.opensAt, storeStatus?.closesAt, nextOpensAt, greetingTick]);
 
   const serverQrToken    = loyaltyData?.data?.loyaltyQrToken ?? null;
   const [healedQrToken, setHealedQrToken] = useState<string | null>(null);
@@ -275,7 +264,7 @@ export function useHomeScreenData() {
     stampCount,
     stampGoal,
     tierCfg,
-    hasClaimableReward,
+    hasFreeCoffeeReward,
     loyaltyCustomerName,
     refetchLoyalty,
     loyaltyRefreshing,

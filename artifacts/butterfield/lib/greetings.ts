@@ -27,7 +27,7 @@ import type { LiveContext } from './api';
 export interface GreetingContext {
   firstName: string;
   loyaltyPoints: number;
-  hasClaimableReward: boolean;
+  hasFreeCoffeeReward: boolean;
   birthday?: string | null;
   lastOrderDate?: string | null;
   loyaltyTier?: string;
@@ -43,6 +43,10 @@ export interface GreetingContext {
 export interface Greeting {
   line1: string;
   line2: string;
+}
+
+export function hasAvailableFreeCoffee(rewardCount: number | null | undefined): boolean {
+  return typeof rewardCount === 'number' && Number.isFinite(rewardCount) && rewardCount > 0;
 }
 
 // ── Session seed ──────────────────────────────────────────────────────────────
@@ -653,7 +657,7 @@ const CLOSED_GOODNIGHT_MESSAGES: Array<[string, string]> = [
 
 export function buildGreeting(ctx: GreetingContext): Greeting {
   const {
-    firstName, loyaltyPoints, hasClaimableReward, birthday, lastOrderDate,
+    firstName, loyaltyPoints, hasFreeCoffeeReward, birthday, lastOrderDate,
     liveContext, favouriteCategory, isOpen, opensAt, closesAt, nextOpensAt,
   } = ctx;
 
@@ -731,7 +735,7 @@ export function buildGreeting(ctx: GreetingContext): Greeting {
 
   // 2. Reward ready — shown ~30 % of sessions so it feels like a nudge,
   // not a constant nag. The other 70 % fall through to the normal greeting.
-  if (hasClaimableReward && name && (seed % 10) < 3) {
+  if (hasFreeCoffeeReward && name && (seed % 10) < 3) {
     const [, l2] = stablePick(LOYALTY_MESSAGES.reward_ready, seed);
     return { line1: `${name}, your reward is ready.`, line2: l2 };
   }
