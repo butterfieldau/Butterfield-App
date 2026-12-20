@@ -11,10 +11,12 @@ import {
 } from '../lib/loyaltyTierSettings.js';
 
 describe('annual loyalty rules', () => {
-  it('awards the same fixed $4 reward value for each eligible $100', () => {
-    expect(calculateLoyaltyPointsForEligibleSpend(9_999)).toBe(0);
+  it('awards points proportionally for purchases below and above $100', () => {
+    expect(calculateLoyaltyPointsForEligibleSpend(1_327)).toBe(10);
+    expect(calculateLoyaltyPointsForEligibleSpend(9_999)).toBe(79);
     expect(calculateLoyaltyPointsForEligibleSpend(10_000)).toBe(80);
-    expect(calculateLoyaltyPointsForEligibleSpend(25_000)).toBe(160);
+    expect(calculateLoyaltyPointsForEligibleSpend(25_000)).toBe(200);
+    expect(calculateLoyaltyPointsForEligibleSpend(-1)).toBe(0);
     expect(80 * LOYALTY_POINT_VALUE_CENTS).toBe(400);
   });
 

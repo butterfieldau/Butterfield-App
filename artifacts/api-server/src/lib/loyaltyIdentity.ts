@@ -12,12 +12,13 @@ export const LOYALTY_POINT_VALUE_CENTS = 5;
 export const LOYALTY_POINTS_PER_100_DOLLARS = 80;
 export const LOYALTY_ELIGIBLE_SPEND_BLOCK_CENTS = 10_000;
 
-/** Every eligible $100 earns 80 points, worth $4 at five cents per point. */
+/** Every eligible dollar earns 0.8 points: $100 earns 80 points ($4 value). */
 export function calculateLoyaltyPointsForEligibleSpend(spendCents: number): number {
   return Math.floor(
-    Math.max(0, Math.floor(Number(spendCents) || 0)) /
+    Math.max(0, Math.floor(Number(spendCents) || 0)) *
+    LOYALTY_POINTS_PER_100_DOLLARS /
     LOYALTY_ELIGIBLE_SPEND_BLOCK_CENTS,
-  ) * LOYALTY_POINTS_PER_100_DOLLARS;
+  );
 }
 
 export type LoyaltyTierKey = 'blue' | 'silver' | 'gold' | 'black';
