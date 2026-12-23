@@ -9,7 +9,7 @@ import { ZReportContent } from '@/components/ZReportModal';
 import ZReportModal from '@/components/ZReportModal';
 import { saveSurchargesCache } from '@/lib/posCache';
 import styles from './posStyles';
-import { BLUE, CHERRY, DARK, MID, MUTED, WHITE, BORDER, fmtCents, fmtTradingDate } from './types';
+import { BLUE, CHERRY, DARK, MID, MUTED, WHITE, BORDER, fmtCents, fmtTradingDate, roundCashCents } from './types';
 
 const AUD_DENOMS = [
   { label: '$100', cents: 10000, note: true },
@@ -329,10 +329,16 @@ export default function RegisterModal({
                 </Pressable>
                 {openSection === 'float' && (
                   <View style={styles.regAccordionBody}>
-                    <TextInput style={styles.registerInput} placeholder="0.00" placeholderTextColor={MUTED} keyboardType="decimal-pad" value={floatInput} onChangeText={setFloatInput} />
-                    <TouchableOpacity onPress={() => { onSaveFloat(Math.round(parseFloat(floatInput || '0') * 100)); toggleSection('float'); }} style={[styles.addToOrderBtn, busy && { opacity: 0.6 }]} disabled={busy} activeOpacity={0.85}>
-                      <Text style={styles.addToOrderBtnText}>{data?.cashEnabled ? 'Update Float' : 'Start Cash Float'}</Text>
-                    </TouchableOpacity>
+                    {data?.cashEnabled ? (
+                      <Text style={styles.regAccordionSub}>The opening float is locked for this session. To correct it, use Add or Remove Cash with a reason.</Text>
+                    ) : (
+                      <>
+                        <TextInput style={styles.registerInput} placeholder="0.00" placeholderTextColor={MUTED} keyboardType="decimal-pad" value={floatInput} onChangeText={setFloatInput} />
+                        <TouchableOpacity onPress={() => { onSaveFloat(roundCashCents(Math.round(parseFloat(floatInput || '0') * 100))); toggleSection('float'); }} style={[styles.addToOrderBtn, busy && { opacity: 0.6 }]} disabled={busy} activeOpacity={0.85}>
+                          <Text style={styles.addToOrderBtnText}>Start Cash Float</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
                   </View>
                 )}
 
@@ -359,9 +365,13 @@ export default function RegisterModal({
                       </Pressable>
                     </View>
                     <TextInput style={styles.registerInput} placeholder="Amount" placeholderTextColor={MUTED} keyboardType="decimal-pad" value={movementAmount} onChangeText={setMovementAmount} />
-                    <TextInput style={[styles.registerInput, styles.registerTextarea]} placeholder="Reason / note" placeholderTextColor={MUTED} multiline value={movementReason} onChangeText={setMovementReason} />
+                    <TextInput style={[styles.registerInput, styles.registerTextarea]} placeholder="Reason (required)" placeholderTextColor={MUTED} multiline value={movementReason} onChangeText={setMovementReason} />
                     <TouchableOpacity
-                      onPress={() => { onCashMovement({ movementType, amountCents: Math.round(parseFloat(movementAmount || '0') * 100), reason: movementReason }); setMovementAmount(''); setMovementReason(''); }}
+                      onPress={() => {
+                        const amountCents = roundCashCents(Math.round(parseFloat(movementAmount || '0') * 100));
+                        if (!(amountCents > 0) || !movementReason.trim()) { Alert.alert('Cash Movement', 'Enter an amount of at least 5c and a reason.'); return; }
+                        onCashMovement({ movementType, amountCents, reason: movementReason.trim() }); setMovementAmount(''); setMovementReason('');
+                      }}
                       style={[styles.addToOrderBtn, busy && { opacity: 0.6 }]} disabled={busy} activeOpacity={0.85}
                     >
                       <Text style={styles.addToOrderBtnText}>{movementType === 'add' ? 'Add Cash to Drawer' : 'Remove Cash from Drawer'}</Text>

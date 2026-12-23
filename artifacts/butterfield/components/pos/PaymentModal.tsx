@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import type { PosSurcharge } from '@/lib/api';
 import { saveSurchargesCache } from '@/lib/posCache';
 import styles from './posStyles';
-import { BLUE, CHERRY, DARK, MID, MUTED, WHITE, BORDER, fmtCents } from './types';
+import { BLUE, CHERRY, DARK, MID, MUTED, WHITE, BORDER, fmtCents, roundCashCents } from './types';
 import type { AppliedDiscount, PosPaymentMethod, PosSplitPaymentItem } from './types';
 import { LINKLY_ACTIVE_SESSION_KEY, LINKLY_POLL_CONFIG, startLinklyStream } from './linklyStream';
 import type { LinklyStreamControl } from './linklyStream';
@@ -125,7 +125,8 @@ export default function PaymentModal({
   const surcharges: PosSurcharge[] = (surchargesData as any)?.data ?? [];
 
   const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
-  const dayOfWeek = DAY_NAMES[new Date().getDay()]!;
+  const dayOfWeek = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'Australia/Sydney' })
+    .format(new Date()).toLowerCase();
   const applicableSurcharges = useMemo(() => surcharges.filter(s => {
     if (!s.isActive) return false;
     const effectiveMethod = method === 'split' ? 'cash' : method;
@@ -141,7 +142,17 @@ export default function PaymentModal({
     }, 0),
   [applicableSurcharges, totalCents]);
 
-  const chargeTotalCents = totalCents + computedSurchargeCents;
+  const exactTotalCents = totalCents + computedSurchargeCents;
+  // Only the cash-paid part is rounded; card and Other stay exact.
+  // In a split, rounding applies once the cash actually settles the balance.
+  const splitNonCashCents = splitParts.reduce((s, p) => s + (p.method === 'cash' ? 0 : p.amountCents), 0);
+  const splitCashCents = splitParts.reduce((s, p) => s + (p.method === 'cash' ? p.amountCents : 0), 0);
+  const cashSettlesSplit = splitCashCents > 0 && splitCashCents >= roundCashCents(exactTotalCents - splitNonCashCents);
+  const chargeTotalCents = method === 'cash'
+    ? roundCashCents(exactTotalCents)
+    : method === 'split' && cashSettlesSplit
+    ? splitNonCashCents + splitCashCents
+    : exactTotalCents;
   const splitCommittedCents = splitParts.reduce((s, p) => s + p.amountCents, 0);
   const splitCurrentCents = Math.round(parseFloat(splitInput || '0') * 100);
   const splitRemainingCents = Math.max(0, chargeTotalCents - splitCommittedCents);
@@ -856,7 +867,11 @@ export default function PaymentModal({
                       <Pressable
                         onPress={() => {
                           if (!cashEnabled) return;
-                          const adding = Math.min(splitCurrentCents, splitRemainingCents);
+                          // Paying off the balance in cash rounds it; part payments are 5c steps too.
+                          const adding = splitCurrentCents >= splitRemainingCents
+                            ? roundCashCents(splitRemainingCents)
+                            : roundCashCents(splitCurrentCents);
+                          if (adding <= 0) return;
                           setSplitParts(ps => [...ps, { amountCents: adding, method: 'cash' }]);
                           setSplitInput('');
                         }}

@@ -78,6 +78,7 @@ import { recordAuditLog } from '../lib/auditLog.js';
 import {
   addRegisterCashMovement,
   closeRegisterSession,
+  dbUtcToIso,
   ensureRegisterSchemaReady,
   getOrCreateCurrentRegisterSession,
   getPendingAutoPrintReport,
@@ -316,10 +317,7 @@ async function fetchRegisterCashMovements(sessionId: string) {
       m.movement_type,
       m.amount_cents,
       m.reason,
-      TO_CHAR(
-        m.created_at AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC',
-        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
-      ) AS created_at_iso,
+      TO_CHAR(m.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at_iso,
       m.created_by_user_id,
       creator.name AS created_by_name,
       m.approved_by_user_id,
@@ -651,6 +649,9 @@ router.post('/register/cash-movements', async (req, res) => {
     if (error?.message === 'REGISTER_SESSION_CLOSED') {
       return res.status(409).json({ error: 'This register session is already closed.' });
     }
+    if (error?.message === 'REGISTER_FLOAT_REQUIRED') {
+      return res.status(409).json({ error: 'Enter the opening cash float before moving cash.' });
+    }
     if (error?.message === 'REGISTER_CASH_MOVEMENT_INVALID') {
       return res.status(400).json({ error: 'Cash movements must be a positive amount in 5-cent increments.' });
     }
@@ -683,6 +684,7 @@ router.post('/register/close', async (req, res) => {
       closeNote: typeof req.body?.closeNote === 'string' ? req.body.closeNote : null,
       varianceNote: typeof req.body?.varianceNote === 'string' ? req.body.varianceNote : null,
       supervisorPin: typeof req.body?.supervisorPin === 'string' ? req.body.supervisorPin : null,
+      enforceVarianceApproval: req.body?.approvalSupported === true,
     });
     const report = await getRegisterSessionReport(session.id);
     return res.json({ data: report });
@@ -1326,15 +1328,23 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   const tipCents = 0;
   const surchargeCents = Math.max(0, Math.floor(Number(rawSurchargeCents) || 0));
   const unroundedTotalCents = baseTotalCents + surchargeCents;
-  const cashRoundingCents = paymentMethod === 'cash'
-    ? roundCashToNearestFiveCents(unroundedTotalCents) - unroundedTotalCents
+  // Australian 5-cent rounding applies only to the part actually paid in cash.
+  // Card and Other amounts stay exact.
+  const nonCashSplitCents = (splitPayments ?? []).reduce((sum, p) => sum + (p.method === 'cash' ? 0 : p.amountCents), 0);
+  const cashDueCents = paymentMethod === 'cash'
+    ? unroundedTotalCents
+    : splitPayments?.some((p) => p.method === 'cash')
+    ? Math.max(0, unroundedTotalCents - nonCashSplitCents)
     : 0;
+  const cashRoundingCents = roundCashToNearestFiveCents(cashDueCents) - cashDueCents;
   const totalCents = unroundedTotalCents + cashRoundingCents;
+  // Installed app versions still send exact-cent cash amounts, so accept either.
+  const minimumCoverCents = Math.min(unroundedTotalCents, totalCents);
 
   // Enforce full balance coverage before finalizing an order
-  if (paymentMethod === 'cash') {
-    const tendered = Number(amountTenderedCents);
-    if (!Number.isInteger(tendered) || tendered < totalCents) {
+  if (paymentMethod === 'cash' && amountTenderedCents !== undefined && amountTenderedCents !== null) {
+    const tendered = Math.round(Number(amountTenderedCents));
+    if (!Number.isFinite(tendered) || tendered < minimumCoverCents) {
       return res.status(400).json({
         error: 'Cash received must cover the full order total.',
         code: 'INSUFFICIENT_PAYMENT',
@@ -1343,14 +1353,17 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   }
   if (paymentMethod === 'split') {
     const splitCoveredCents = (splitPayments ?? []).reduce((sum, p) => sum + p.amountCents, 0);
-    if ((splitPayments ?? []).some((payment) => payment.method === 'cash' && payment.amountCents % 5 !== 0)) {
-      return res.status(400).json({ error: 'Cash portions of split payments must use 5-cent increments.' });
-    }
-    if (splitCoveredCents !== unroundedTotalCents) {
+    if (splitCoveredCents < minimumCoverCents) {
       return res.status(400).json({
-        error: 'Split payments must add up to the exact order total before completing the order.',
+        error: 'Split payments must cover the full order total before completing the order.',
         code: 'INSUFFICIENT_PAYMENT',
       });
+    }
+    const cashParts = (splitPayments ?? []).filter((p) => p.method === 'cash');
+    if (cashParts.length > 0) {
+      const excess = cashParts.reduce((sum, p) => sum + p.amountCents, 0) - (totalCents - nonCashSplitCents);
+      const last = cashParts[cashParts.length - 1]!;
+      last.amountCents = Math.max(0, last.amountCents - excess);
     }
   }
 
@@ -1377,9 +1390,10 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
         FOR SHARE
       `);
       const lockedRegister = ((registerResult as any).rows ?? [])[0];
-      if (!lockedRegister || lockedRegister.closed_at) {
-        throw new Error('REGISTER_SESSION_CLOSED');
-      }
+      // Payment may already have been taken, so roll into a fresh session rather than reject.
+      const registerSessionId = !lockedRegister || lockedRegister.closed_at
+        ? (await getOrCreateCurrentRegisterSession(req.user!.id)).id
+        : registerSession.id;
       // Use raw SQL so we can write the POS-specific columns (source, staff_user_id, payment_method, tip_cents, surcharge_cents, split_payments)
       await tx.execute(sql`
         INSERT INTO orders (
@@ -1411,7 +1425,7 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
           ${tipCents},
           ${surchargeCents},
           ${splitPayments ? JSON.stringify(splitPayments) : null}::jsonb,
-          ${registerSession.id},
+          ${registerSessionId},
           ${idempotencyKey && typeof idempotencyKey === 'string' ? idempotencyKey : null},
           ${invoiceNumber},
           ${contact.contactName || null},
@@ -1445,9 +1459,6 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   } catch (err: any) {
     if (err?.message === 'FREE_COFFEE_ALREADY_USED') {
       return res.status(409).json({ error: 'Free coffee reward has already been redeemed. Please remove it and try again.' });
-    }
-    if (err?.message === 'REGISTER_SESSION_CLOSED') {
-      return res.status(409).json({ error: 'This register session closed before the sale was recorded. Reopen Register and retry the payment.' });
     }
     throw err;
   }
@@ -1519,7 +1530,7 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
       );
       if (linklySurchargeCents > surchargeCents) {
         effectiveSurchargeCents = linklySurchargeCents;
-        effectiveTotalCents = baseTotalCents + linklySurchargeCents;
+        effectiveTotalCents = baseTotalCents + linklySurchargeCents + cashRoundingCents;
         await db.execute(sql`
           UPDATE orders
           SET surcharge_cents = ${effectiveSurchargeCents},
@@ -2527,7 +2538,7 @@ router.patch('/orders/:id/void', async (req, res) => {
   if (row.source !== 'pos') return res.status(400).json({ error: 'Only POS orders can be voided this way' });
   if (row.status === 'cancelled') return res.status(400).json({ error: 'Order is already cancelled' });
 
-  const ageMs = Date.now() - new Date(row.created_at as string | number | Date).getTime();
+  const ageMs = Date.now() - Date.parse(dbUtcToIso(row.created_at as string | Date));
   if (ageMs > FIVE_MINS_MS) {
     return res.status(400).json({ error: 'Orders can only be voided within 5 minutes of completion' });
   }

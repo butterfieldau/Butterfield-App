@@ -55,7 +55,8 @@ export function fmtDateTime(iso: string | null | undefined) {
   if (!iso) return 'Not recorded';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return 'Not recorded';
-  return d.toLocaleString([], {
+  return d.toLocaleString('en-AU', {
+      timeZone: 'Australia/Sydney',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -83,6 +84,7 @@ export function buildRegisterSummaryPrintLines(report: RegisterSessionReport): s
     `Refunds\t${fmtAUD(s.totalRefundsCents)}`,
     `Discounts\t${fmtAUD(s.discountsCents)}`,
     `Surcharges\t${fmtAUD(s.surchargesCents)}`,
+    `Cash Rounding (in Cash Sales)\t${fmtAUD(s.cashRoundingCents ?? 0)}`,
     `Cash Added\t${fmtAUD(s.cashAddedCents)}`,
     `Cash Removed\t${fmtAUD(s.cashRemovedCents)}`,
     `Expected Cash\t${fmtAUD(s.expectedCashCents)}`,
@@ -120,7 +122,8 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
     if (!iso) return 'Not recorded';
     const d = new Date(iso);
     if (isNaN(d.getTime())) return 'Not recorded';
-    return d.toLocaleString([], {
+    return d.toLocaleString('en-AU', {
+      timeZone: 'Australia/Sydney',
       day: 'numeric', month: 'short', year: 'numeric',
       hour: '2-digit', minute: '2-digit',
     });
@@ -278,6 +281,7 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
         <table>
           ${row('Opening Float', fmtAudHtml(s.startingFloatCents ?? 0))}
           ${row('+ Cash Sales', fmtAudHtml(s.cashSalesCents), false, '#0F172A', true)}
+          ${s.cashRoundingCents ? row('incl. 5c rounding', (s.cashRoundingCents < 0 ? '−' : '+') + fmtAudHtml(s.cashRoundingCents), false, '#64748B', true) : ''}
           ${row('− Cash Refunds', fmtAudHtml(s.cashRefundsCents), false, '#0F172A', true)}
           ${row('+ Cash Added', fmtAudHtml(s.cashAddedCents), false, '#0F172A', true)}
           ${row('− Cash Removed', fmtAudHtml(s.cashRemovedCents), false, '#0F172A', true)}

@@ -217,6 +217,9 @@ export function ticketSubtotal(t: Ticket): number {
   return t.items.reduce((s, i) => s + (i.priceOverrideCents ?? i.unitPriceCents) * i.quantity, 0);
 }
 
+/** Australian cash rounding: cash amounts settle to the nearest 5 cents. */
+export const roundCashCents = (cents: number) => Math.round(cents / 5) * 5;
+
 export function ticketTotal(t: Ticket): number {
   const sub = ticketSubtotal(t);
   const disc = t.appliedDiscount?.amountCents ?? 0;
@@ -249,6 +252,7 @@ export function buildRegisterSummaryPrintLines(report: RegisterSessionReport, ch
     '===',
     'Opening Float\t' + fmtCents(s.startingFloatCents ?? 0),
     'Cash Sales\t' + fmtCents(s.cashSalesCents),
+    'incl. 5c Rounding\t' + fmtCents(s.cashRoundingCents ?? 0),
     'Card Sales\t' + fmtCents(s.cardSalesCents),
     'Other Sales\t' + fmtCents(s.otherSalesCents ?? 0),
     'Refunds\t' + fmtCents(s.totalRefundsCents),

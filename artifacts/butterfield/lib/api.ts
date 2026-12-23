@@ -1583,7 +1583,7 @@ export const api = {
         '/pos/register/cash-movements',
         { method: 'POST', body: JSON.stringify(data) },
       ),
-    closeRegister: (data: { actualCountedCashCents: number; closeNote?: string; varianceNote?: string }) =>
+    closeRegister: (data: { actualCountedCashCents: number; closeNote?: string; varianceNote?: string; supervisorPin?: string; approvalSupported?: boolean }) =>
       request<{ data: RegisterSessionReport | null }>('/pos/register/close', { method: 'POST', body: JSON.stringify(data) }),
     updateRegisterSettings: (data: { autoCloseEnabled: boolean }) =>
       request<{ data: { autoCloseEnabled: boolean } }>('/pos/register/settings', { method: 'PATCH', body: JSON.stringify(data) }),
@@ -1802,6 +1802,7 @@ export interface RegisterSessionSummary {
   totalRefundsCents: number;
   discountsCents: number;
   surchargesCents: number;
+  cashRoundingCents?: number;
   cashAddedCents: number;
   cashRemovedCents: number;
   expectedCashCents: number;

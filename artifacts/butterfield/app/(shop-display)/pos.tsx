@@ -34,7 +34,7 @@ import {
   type PosCompletedOrder, type PosDiscountPinGate, type PosRegisterApprovalPrompt, type PosOrderVars,
   type AttachedCustomerClaimedReward,
   fmtCents, uuid, blankTicket, normalizeHeldTicket, ticketCustomerName, validateTicketCustomerDetails,
-  ticketSubtotal, ticketTotal,
+  ticketSubtotal, ticketTotal, roundCashCents,
   buildPosOrderPayload,
 } from '@/components/pos/types';
 import {
@@ -579,9 +579,12 @@ function PosScreenInner() {
   });
 
   const closeRegisterMutation = useMutation({
-    mutationFn: (vars: { actualCountedCashCents: number; closeNote?: string; varianceNote?: string }) => api.pos.closeRegister(vars),
+    mutationFn: (vars: { actualCountedCashCents: number; closeNote?: string; varianceNote?: string; supervisorPin?: string }) => api.pos.closeRegister({ ...vars, approvalSupported: true }),
     onSuccess: async (res) => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); if (res.data) { setZReportData(res.data); setShowZReport(true); } refetchRegister(); },
-    onError: (err: any) => Alert.alert('Close Register', err?.message ?? 'Could not close the register.'),
+    onError: (err: any, vars) => {
+      if (err?.body?.code === 'SUPERVISOR_PIN_REQUIRED') { setRegisterApprovalPrompt({ mode: 'close', payload: vars, title: 'Manager Approval', subtitle: 'Enter your POS PIN to approve this cash variance' }); return; }
+      Alert.alert('Close Register', err?.message ?? 'Could not close the register.');
+    },
   });
 
   const updateRegisterSettingsMutation = useMutation({
@@ -595,7 +598,7 @@ function PosScreenInner() {
     const mutateVars: PosOrderVars = { paymentMethod: params.method, otherPaymentConfirmed: params.otherPaymentConfirmed, amountTenderedCents: params.amountTenderedCents, surchargeCents: params.surchargeCents, splitPayments: params.splitPayments, linklySessionId: params.linklySessionId };
     if (!isOnline) {
       const payload = buildOrderPayload(mutateVars);
-      const totalCents = ticketTotal(activeTicket);
+      const totalCents = params.method === 'cash' ? roundCashCents(ticketTotal(activeTicket) + params.surchargeCents) : ticketTotal(activeTicket);
       const customerName = ticketCustomerName(activeTicket);
       const entry: OfflineQueueEntry = { idempotencyKey: activeIdempotencyKey, queuedAt: new Date().toISOString(), syncStatus: 'pending', payload: payload as any, totalCents, customerName: customerName === 'Walk-in' ? undefined : customerName, itemSummary: activeTicket.items.map(i => `${i.quantity}× ${i.productName}`).join(', ').slice(0, 80) };
       enqueueOrder(entry).then(() => {
@@ -891,7 +894,7 @@ function PosScreenInner() {
 
       {registerApprovalPrompt && (
         <SupervisorPinCapture title={registerApprovalPrompt.title} subtitle={registerApprovalPrompt.subtitle} onClose={() => setRegisterApprovalPrompt(null)}
-          onSuccess={(pin) => { const prompt = registerApprovalPrompt; setRegisterApprovalPrompt(null); if (prompt.mode === 'movement') { cashMovementMutation.mutate({ ...prompt.payload, supervisorPin: pin }); } else { closeRegisterMutation.mutate({ ...prompt.payload }); } }}
+          onSuccess={(pin) => { const prompt = registerApprovalPrompt; setRegisterApprovalPrompt(null); if (prompt.mode === 'movement') { cashMovementMutation.mutate({ ...prompt.payload, supervisorPin: pin }); } else { closeRegisterMutation.mutate({ ...prompt.payload, supervisorPin: pin }); } }}
         />
       )}
 

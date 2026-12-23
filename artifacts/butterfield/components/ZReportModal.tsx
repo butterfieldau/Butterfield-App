@@ -178,6 +178,7 @@ export function ZReportContent({
           {([
             { label: 'Opening Float', value: fmtAUD(s.startingFloatCents ?? 0), indent: false },
             { label: '+ Cash Sales', value: fmtAUD(s.cashSalesCents), indent: true },
+            ...(s.cashRoundingCents ? [{ label: 'incl. 5c rounding', value: `${s.cashRoundingCents < 0 ? '−' : '+'}${fmtAUD(s.cashRoundingCents)}`, indent: true }] : []),
             { label: '− Cash Refunds', value: fmtAUD(s.cashRefundsCents), indent: true },
             { label: '+ Cash Added', value: fmtAUD(s.cashAddedCents), indent: true },
             { label: '− Cash Removed', value: fmtAUD(s.cashRemovedCents), indent: true },

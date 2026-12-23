@@ -76,6 +76,13 @@ type SupervisorIdentity = { userId: string; name: string | null; role: string | 
 let registerSchemaReady: Promise<void> | null = null;
 let autoCloseLoopStarted = false;
 
+/** db.execute returns `timestamp` columns as zone-less UTC strings; never parse them as local time. */
+export function dbUtcToIso(value: string | Date): string {
+  if (value instanceof Date) return value.toISOString();
+  const text = value.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00');
+  return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(text) ? text : `${text}Z`).toISOString();
+}
+
 function toTradingDate(ref: Date = new Date()): string {
   const p = sydneyDateParts(ref);
   return `${p.year}-${String(p.month + 1).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
@@ -461,16 +468,15 @@ export async function addRegisterCashMovement(params: {
       FOR UPDATE
     `);
     const session = ((sessionResult as any).rows ?? [])[0];
-    if (!session || session.closed_at || session.starting_float_cents === null) {
-      throw new Error('REGISTER_SESSION_CLOSED');
-    }
+    if (!session || session.closed_at) throw new Error('REGISTER_SESSION_CLOSED');
+    if (session.starting_float_cents === null) throw new Error('REGISTER_FLOAT_REQUIRED');
 
     await tx.insert(registerCashMovementsTable).values({
       id: randomUUID(),
       sessionId: params.sessionId,
       movementType: params.movementType,
       amountCents: params.amountCents,
-      reason: params.reason.trim(),
+      reason: params.reason!.trim(),
       createdByUserId: params.actorUserId,
       approvedByUserId,
       createdAt: new Date(),
@@ -554,17 +560,25 @@ export async function computeRegisterSessionSummary(
   const [ordersResult, refundsResult, movementsResult] = await Promise.all([
     executor.execute(sql`
       SELECT total_cents, payment_method, split_payments, discount_cents, surcharge_cents, items
-      FROM orders
+      FROM orders o
       WHERE register_session_id = ${sessionId}
         AND source = 'pos'
-        AND status != 'cancelled'
+        -- A refunded sale stays in sales and its refund is subtracted once.
+        -- A sale voided within this same session drops out of both.
+        AND (status != 'cancelled' OR EXISTS (
+          SELECT 1 FROM pos_order_refunds r
+          WHERE r.order_id = o.id AND (r.is_void = false OR r.register_session_id <> ${sessionId})
+        ))
         AND created_at >= ${session.tradingDate}::date::timestamp AT TIME ZONE 'Australia/Sydney'
         AND created_at <  (${session.tradingDate}::date + INTERVAL '1 day') AT TIME ZONE 'Australia/Sydney'
     `),
     executor.execute(sql`
       SELECT refund_amount_cents, refund_method, split_payments
-      FROM pos_order_refunds
+      FROM pos_order_refunds r
       WHERE register_session_id = ${sessionId}
+        AND (is_void = false OR NOT EXISTS (
+          SELECT 1 FROM orders o WHERE o.id = r.order_id AND o.register_session_id = ${sessionId}
+        ))
         AND created_at >= ${session.tradingDate}::date::timestamp AT TIME ZONE 'Australia/Sydney'
         AND created_at <  (${session.tradingDate}::date + INTERVAL '1 day') AT TIME ZONE 'Australia/Sydney'
     `),
@@ -603,19 +617,19 @@ export async function computeRegisterSessionSummary(
   for (const order of orders) {
     const totalCents = Number(order.total_cents ?? 0);
     const breakdown = allocatePaymentBreakdown(totalCents, order.payment_method, order.split_payments);
-    cashSalesCents += breakdown.cash;
+    const roundedCash = roundCashToNearestFiveCents(breakdown.cash);
+    cashSalesCents += roundedCash;
     cardSalesCents += breakdown.card;
     otherSalesCents += breakdown.other;
     discountsCents += Number(order.discount_cents ?? 0);
     surchargesCents += Number(order.surcharge_cents ?? 0);
-    if (order.payment_method === 'cash') {
-      const items = Array.isArray(order.items) ? order.items as Array<Record<string, unknown>> : [];
-      const itemSubtotal = items.reduce((sum, item) => {
-        const lineTotal = Number(item.totalPriceCents ?? item.lineCents ?? 0);
-        return sum + (Number.isFinite(lineTotal) ? lineTotal : 0);
-      }, 0);
-      const originalTotal = itemSubtotal - Number(order.discount_cents ?? 0) + Number(order.surcharge_cents ?? 0);
-      cashRoundingCents += totalCents - originalTotal;
+    // Older sales stored exact cents; only 5-cent coins could have changed hands.
+    cashRoundingCents += roundedCash - breakdown.cash;
+    const items = Array.isArray(order.items) ? order.items as Array<Record<string, unknown>> : [];
+    const itemSubtotal = items.reduce((sum, item) => sum + (Number(item.totalPriceCents ?? item.lineCents) || 0), 0);
+    if (breakdown.cash > 0 && itemSubtotal > 0) {
+      // Newer sales already include rounding in the stored total.
+      cashRoundingCents += totalCents - (itemSubtotal - Number(order.discount_cents ?? 0) + Number(order.surcharge_cents ?? 0));
     }
   }
 
@@ -626,11 +640,11 @@ export async function computeRegisterSessionSummary(
     const amountCents = Number(refund.refund_amount_cents ?? 0);
     if (refund.refund_method === 'split') {
       const breakdown = allocatePaymentBreakdown(amountCents, 'eftpos', refund.split_payments);
-      cashRefundsCents += breakdown.cash;
+      cashRefundsCents += roundCashToNearestFiveCents(breakdown.cash);
       cardRefundsCents += breakdown.card;
       otherRefundsCents += breakdown.other;
     } else if (refund.refund_method === 'cash') {
-      cashRefundsCents += amountCents;
+      cashRefundsCents += roundCashToNearestFiveCents(amountCents);
     } else if (refund.refund_method === 'other') {
       otherRefundsCents += amountCents;
     } else {
@@ -680,6 +694,8 @@ export async function closeRegisterSession(params: {
   closeNote?: string | null;
   varianceNote?: string | null;
   supervisorPin?: string | null;
+  /** Installed app versions that cannot prompt for a PIN must still be able to close. */
+  enforceVarianceApproval?: boolean;
 }) {
   await ensureRegisterSchemaReady();
   if (!Number.isInteger(params.actualCountedCashCents) || params.actualCountedCashCents < 0 || params.actualCountedCashCents % 5 !== 0) {
@@ -703,7 +719,7 @@ export async function closeRegisterSession(params: {
     }
 
     let varianceApprovedByUserId: string | null = null;
-    if (shouldRequireVarianceApproval(params.actorRole, varianceCents)) {
+    if (params.enforceVarianceApproval && shouldRequireVarianceApproval(params.actorRole, varianceCents)) {
       if (!params.supervisorPin || !/^\d{4}$/.test(String(params.supervisorPin))) {
         throw new Error('SUPERVISOR_PIN_REQUIRED');
       }
@@ -831,13 +847,13 @@ export async function getRegisterSessionReport(sessionId: string): Promise<Regis
     registerName: row.register_name,
     registerLocation: row.register_location ?? null,
     tradingDate: row.trading_date,
-    openedAt: new Date(row.opened_at).toISOString(),
+    openedAt: dbUtcToIso(row.opened_at),
     openedByUserId: row.opened_by_user_id,
     openedByName: row.opened_by_name ?? null,
-    startingFloatEnteredAt: row.starting_float_entered_at ? new Date(row.starting_float_entered_at).toISOString() : null,
+    startingFloatEnteredAt: row.starting_float_entered_at ? dbUtcToIso(row.starting_float_entered_at) : null,
     startingFloatEnteredByUserId: row.starting_float_entered_by_user_id ?? null,
     startingFloatEnteredByName: row.starting_float_entered_by_name ?? null,
-    closedAt: row.closed_at ? new Date(row.closed_at).toISOString() : null,
+    closedAt: row.closed_at ? dbUtcToIso(row.closed_at) : null,
     closedByUserId: row.closed_by_user_id ?? null,
     closedByName: row.closed_by_name ?? null,
     closeMethod: row.close_method ?? null,
@@ -845,7 +861,7 @@ export async function getRegisterSessionReport(sessionId: string): Promise<Regis
     varianceNote: row.variance_note ?? null,
     varianceApprovedByUserId: row.variance_approved_by_user_id ?? null,
     varianceApprovedByName: row.variance_approved_by_name ?? null,
-    printedAt: row.printed_at ? new Date(row.printed_at).toISOString() : null,
+    printedAt: row.printed_at ? dbUtcToIso(row.printed_at) : null,
     autoClosed: row.close_method === 'auto',
     isEmpty:
       row.starting_float_cents === null &&

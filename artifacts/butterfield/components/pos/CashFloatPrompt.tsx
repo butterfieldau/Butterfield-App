@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import styles from './posStyles';
-import { BLUE, DARK, MID, MUTED, WHITE, BORDER } from './types';
+import { BLUE, DARK, MID, MUTED, WHITE, BORDER, roundCashCents } from './types';
 
 export default function CashFloatPrompt({ onSave, onSkip, busy }: {
   onSave: (amountCents: number) => void;
@@ -55,7 +55,7 @@ export default function CashFloatPrompt({ onSave, onSkip, busy }: {
           </View>
 
           <TouchableOpacity
-            onPress={() => isValid && onSave(Math.round(parseFloat(value) * 100))}
+            onPress={() => isValid && onSave(roundCashCents(Math.round(parseFloat(value) * 100)))}
             style={[{ backgroundColor: isValid ? BLUE : '#CBD5E1', borderRadius: 12, paddingVertical: 15, alignItems: 'center' }, busy && { opacity: 0.7 }]}
             disabled={!isValid || busy}
             activeOpacity={0.85}
