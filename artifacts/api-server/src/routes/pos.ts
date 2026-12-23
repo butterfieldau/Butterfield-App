@@ -87,6 +87,7 @@ import {
   listCurrentRegisterRecentSessions,
   markRegisterSummaryPrinted,
   recordPosRefundEvent,
+  roundCashToNearestFiveCents,
   setRegisterStartingFloat,
   startRegisterAutoCloseLoop,
   updateRegisterAutoCloseSetting,
@@ -315,7 +316,10 @@ async function fetchRegisterCashMovements(sessionId: string) {
       m.movement_type,
       m.amount_cents,
       m.reason,
-      TO_CHAR(m.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at_iso,
+      TO_CHAR(
+        m.created_at AT TIME ZONE 'Australia/Sydney' AT TIME ZONE 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
+      ) AS created_at_iso,
       m.created_by_user_id,
       creator.name AS created_by_name,
       m.approved_by_user_id,
@@ -597,18 +601,35 @@ router.get('/register/current', async (req, res) => {
 
 router.post('/register/float', async (req, res) => {
   await ensurePosSchemaReady();
-  const amountCents = Math.max(0, Math.round(Number(req.body?.amountCents ?? 0)));
-  const session = await setRegisterStartingFloat({ userId: req.user!.id, amountCents });
-  const report = await getRegisterSessionReport(session.id);
-  return res.json({ data: report });
+  const amountCents = Number(req.body?.amountCents);
+  if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents % 5 !== 0) {
+    return res.status(400).json({ error: 'Opening float must be a non-negative amount in 5-cent increments.' });
+  }
+  try {
+    const session = await setRegisterStartingFloat({ userId: req.user!.id, amountCents });
+    const report = await getRegisterSessionReport(session.id);
+    return res.json({ data: report });
+  } catch (error: any) {
+    if (error?.message === 'REGISTER_FLOAT_ALREADY_SET') {
+      return res.status(409).json({ error: 'The opening float is already recorded. Use a cash movement to correct the drawer balance.' });
+    }
+    if (error?.message === 'REGISTER_SESSION_CLOSED') {
+      return res.status(409).json({ error: 'This register session is already closed.' });
+    }
+    throw error;
+  }
 });
 
 router.post('/register/cash-movements', async (req, res) => {
   await ensurePosSchemaReady();
   const movementType = req.body?.movementType === 'remove' ? 'remove' : 'add';
-  const amountCents = Math.round(Number(req.body?.amountCents ?? 0));
-  if (!Number.isFinite(amountCents) || amountCents <= 0) {
-    return res.status(400).json({ error: 'amountCents must be a positive number' });
+  const amountCents = Number(req.body?.amountCents);
+  if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents % 5 !== 0) {
+    return res.status(400).json({ error: 'Cash movements must be a positive amount in 5-cent increments.' });
+  }
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (!reason) {
+    return res.status(400).json({ error: 'Add a reason for every cash movement.' });
   }
   const session = await getOrCreateCurrentRegisterSession(req.user!.id);
   try {
@@ -618,7 +639,7 @@ router.post('/register/cash-movements', async (req, res) => {
       actorRole: req.user!.role as any,
       movementType,
       amountCents,
-      reason: typeof req.body?.reason === 'string' ? req.body.reason : null,
+      reason,
       supervisorPin: typeof req.body?.supervisorPin === 'string' ? req.body.supervisorPin : null,
     });
     const [report, cashMovements] = await Promise.all([
@@ -629,6 +650,12 @@ router.post('/register/cash-movements', async (req, res) => {
   } catch (error: any) {
     if (error?.message === 'REGISTER_SESSION_CLOSED') {
       return res.status(409).json({ error: 'This register session is already closed.' });
+    }
+    if (error?.message === 'REGISTER_CASH_MOVEMENT_INVALID') {
+      return res.status(400).json({ error: 'Cash movements must be a positive amount in 5-cent increments.' });
+    }
+    if (error?.message === 'REGISTER_CASH_MOVEMENT_REASON_REQUIRED') {
+      return res.status(400).json({ error: 'Add a reason for every cash movement.' });
     }
     if (error?.message === 'SUPERVISOR_PIN_REQUIRED') {
       return res.status(403).json({ error: 'Manager approval is required for this cash removal.', code: 'SUPERVISOR_PIN_REQUIRED' });
@@ -643,9 +670,9 @@ router.post('/register/cash-movements', async (req, res) => {
 router.post('/register/close', async (req, res) => {
   await ensurePosSchemaReady();
   const session = await getOrCreateCurrentRegisterSession(req.user!.id);
-  const actualCountedCashCents = Number(req.body?.actualCountedCashCents ?? NaN);
-  if (!Number.isFinite(actualCountedCashCents) || actualCountedCashCents < 0) {
-    return res.status(400).json({ error: 'actualCountedCashCents must be 0 or greater' });
+  const actualCountedCashCents = Number(req.body?.actualCountedCashCents);
+  if (!Number.isInteger(actualCountedCashCents) || actualCountedCashCents < 0 || actualCountedCashCents % 5 !== 0) {
+    return res.status(400).json({ error: 'Counted cash must be a non-negative amount in 5-cent increments.' });
   }
   try {
     await closeRegisterSession({
@@ -655,12 +682,16 @@ router.post('/register/close', async (req, res) => {
       actualCountedCashCents,
       closeNote: typeof req.body?.closeNote === 'string' ? req.body.closeNote : null,
       varianceNote: typeof req.body?.varianceNote === 'string' ? req.body.varianceNote : null,
+      supervisorPin: typeof req.body?.supervisorPin === 'string' ? req.body.supervisorPin : null,
     });
     const report = await getRegisterSessionReport(session.id);
     return res.json({ data: report });
   } catch (error: any) {
     if (error?.message === 'REGISTER_SESSION_CLOSED') {
       return res.status(409).json({ error: 'This register session is already closed.' });
+    }
+    if (error?.message === 'REGISTER_COUNT_INVALID') {
+      return res.status(400).json({ error: 'Counted cash must be a non-negative amount in 5-cent increments.' });
     }
     if (error?.message === 'VARIANCE_NOTE_REQUIRED') {
       return res.status(400).json({ error: 'Please add a reason for the cash variance.', code: 'VARIANCE_NOTE_REQUIRED' });
@@ -1294,12 +1325,16 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   // Tip feature removed — always 0 (column retained for historical order data)
   const tipCents = 0;
   const surchargeCents = Math.max(0, Math.floor(Number(rawSurchargeCents) || 0));
-  const totalCents = baseTotalCents + surchargeCents;
+  const unroundedTotalCents = baseTotalCents + surchargeCents;
+  const cashRoundingCents = paymentMethod === 'cash'
+    ? roundCashToNearestFiveCents(unroundedTotalCents) - unroundedTotalCents
+    : 0;
+  const totalCents = unroundedTotalCents + cashRoundingCents;
 
   // Enforce full balance coverage before finalizing an order
-  if (paymentMethod === 'cash' && amountTenderedCents !== undefined && amountTenderedCents !== null) {
-    const tendered = Math.round(Number(amountTenderedCents));
-    if (!Number.isFinite(tendered) || tendered < totalCents) {
+  if (paymentMethod === 'cash') {
+    const tendered = Number(amountTenderedCents);
+    if (!Number.isInteger(tendered) || tendered < totalCents) {
       return res.status(400).json({
         error: 'Cash received must cover the full order total.',
         code: 'INSUFFICIENT_PAYMENT',
@@ -1308,9 +1343,12 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   }
   if (paymentMethod === 'split') {
     const splitCoveredCents = (splitPayments ?? []).reduce((sum, p) => sum + p.amountCents, 0);
-    if (splitCoveredCents < totalCents) {
+    if ((splitPayments ?? []).some((payment) => payment.method === 'cash' && payment.amountCents % 5 !== 0)) {
+      return res.status(400).json({ error: 'Cash portions of split payments must use 5-cent increments.' });
+    }
+    if (splitCoveredCents !== unroundedTotalCents) {
       return res.status(400).json({
-        error: 'Split payments must cover the full order total before completing the order.',
+        error: 'Split payments must add up to the exact order total before completing the order.',
         code: 'INSUFFICIENT_PAYMENT',
       });
     }
@@ -1332,6 +1370,16 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   // ── Atomic transaction: INSERT order + transition any claimed reward ─────────
   try {
     await db.transaction(async (tx) => {
+      const registerResult = await tx.execute(sql`
+        SELECT closed_at
+        FROM register_sessions
+        WHERE id = ${registerSession.id}
+        FOR SHARE
+      `);
+      const lockedRegister = ((registerResult as any).rows ?? [])[0];
+      if (!lockedRegister || lockedRegister.closed_at) {
+        throw new Error('REGISTER_SESSION_CLOSED');
+      }
       // Use raw SQL so we can write the POS-specific columns (source, staff_user_id, payment_method, tip_cents, surcharge_cents, split_payments)
       await tx.execute(sql`
         INSERT INTO orders (
@@ -1397,6 +1445,9 @@ const handleCreatePosOrder: import('express').RequestHandler = async (req, res) 
   } catch (err: any) {
     if (err?.message === 'FREE_COFFEE_ALREADY_USED') {
       return res.status(409).json({ error: 'Free coffee reward has already been redeemed. Please remove it and try again.' });
+    }
+    if (err?.message === 'REGISTER_SESSION_CLOSED') {
+      return res.status(409).json({ error: 'This register session closed before the sale was recorded. Reopen Register and retry the payment.' });
     }
     throw err;
   }

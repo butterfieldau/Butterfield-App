@@ -30,6 +30,7 @@ export interface RegisterSessionSummary {
   totalRefundsCents: number;
   discountsCents: number;
   surchargesCents: number;
+  cashRoundingCents: number;
   cashAddedCents: number;
   cashRemovedCents: number;
   expectedCashCents: number;
@@ -100,6 +101,10 @@ function isManagerish(role: string | null | undefined): boolean {
 }
 
 export type SplitTenderMethod = 'cash' | 'eftpos' | 'other';
+
+export function roundCashToNearestFiveCents(amountCents: number): number {
+  return Math.round(amountCents / 5) * 5;
+}
 
 export function normalizeSplitPayments(raw: unknown): Array<{ method: SplitTenderMethod; amountCents: number }> {
   if (!Array.isArray(raw)) return [];
@@ -397,18 +402,28 @@ export async function setRegisterStartingFloat(params: {
   amountCents: number;
 }) {
   const session = await getOrCreateCurrentRegisterSession(params.userId);
-  const amountCents = Math.max(0, Math.round(params.amountCents));
+  if (!Number.isInteger(params.amountCents) || params.amountCents < 0 || params.amountCents % 5 !== 0) {
+    throw new Error('REGISTER_FLOAT_INVALID');
+  }
   const [updated] = await db
     .update(registerSessionsTable)
     .set({
-      startingFloatCents: amountCents,
+      startingFloatCents: params.amountCents,
       startingFloatEnteredAt: new Date(),
       startingFloatEnteredByUserId: params.userId,
       updatedAt: new Date(),
     })
-    .where(eq(registerSessionsTable.id, session.id))
+    .where(and(
+      eq(registerSessionsTable.id, session.id),
+      isNull(registerSessionsTable.startingFloatCents),
+      isNull(registerSessionsTable.closedAt),
+    ))
     .returning();
-  return updated ?? session;
+  if (!updated) {
+    if (session.startingFloatCents !== null) throw new Error('REGISTER_FLOAT_ALREADY_SET');
+    throw new Error('REGISTER_SESSION_CLOSED');
+  }
+  return updated;
 }
 
 export async function addRegisterCashMovement(params: {
@@ -421,20 +436,14 @@ export async function addRegisterCashMovement(params: {
   supervisorPin?: string | null;
 }) {
   await ensureRegisterSchemaReady();
-  const [session] = await db
-    .select()
-    .from(registerSessionsTable)
-    .where(eq(registerSessionsTable.id, params.sessionId))
-    .limit(1);
-  if (!session || session.closedAt) {
-    throw new Error('REGISTER_SESSION_CLOSED');
+  if (!Number.isInteger(params.amountCents) || params.amountCents <= 0 || params.amountCents % 5 !== 0) {
+    throw new Error('REGISTER_CASH_MOVEMENT_INVALID');
   }
-
-  const amountCents = Math.max(1, Math.round(params.amountCents));
+  if (!params.reason?.trim()) throw new Error('REGISTER_CASH_MOVEMENT_REASON_REQUIRED');
   let approvedByUserId: string | null = null;
   if (
     params.movementType === 'remove' &&
-    shouldRequireCashRemovalApproval(params.actorRole, amountCents)
+    shouldRequireCashRemovalApproval(params.actorRole, params.amountCents)
   ) {
     if (!params.supervisorPin || !/^\d{4}$/.test(String(params.supervisorPin))) {
       throw new Error('SUPERVISOR_PIN_REQUIRED');
@@ -444,15 +453,28 @@ export async function addRegisterCashMovement(params: {
     approvedByUserId = supervisor.userId;
   }
 
-  await db.insert(registerCashMovementsTable).values({
-    id: randomUUID(),
-    sessionId: params.sessionId,
-    movementType: params.movementType,
-    amountCents,
-    reason: params.reason?.trim() || null,
-    createdByUserId: params.actorUserId,
-    approvedByUserId,
-    createdAt: new Date(),
+  await db.transaction(async (tx) => {
+    const sessionResult = await tx.execute(sql`
+      SELECT closed_at, starting_float_cents
+      FROM register_sessions
+      WHERE id = ${params.sessionId}
+      FOR UPDATE
+    `);
+    const session = ((sessionResult as any).rows ?? [])[0];
+    if (!session || session.closed_at || session.starting_float_cents === null) {
+      throw new Error('REGISTER_SESSION_CLOSED');
+    }
+
+    await tx.insert(registerCashMovementsTable).values({
+      id: randomUUID(),
+      sessionId: params.sessionId,
+      movementType: params.movementType,
+      amountCents: params.amountCents,
+      reason: params.reason.trim(),
+      createdByUserId: params.actorUserId,
+      approvedByUserId,
+      createdAt: new Date(),
+    });
   });
 
   return { approvedByUserId };
@@ -515,9 +537,14 @@ export async function recordPosRefundEvent(params: {
   });
 }
 
-export async function computeRegisterSessionSummary(sessionId: string): Promise<RegisterSessionSummary> {
+type RegisterDbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function computeRegisterSessionSummary(
+  sessionId: string,
+  executor: RegisterDbExecutor = db,
+): Promise<RegisterSessionSummary> {
   await ensureRegisterSchemaReady();
-  const [session] = await db
+  const [session] = await executor
     .select()
     .from(registerSessionsTable)
     .where(eq(registerSessionsTable.id, sessionId))
@@ -525,8 +552,8 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
   if (!session) throw new Error('REGISTER_SESSION_NOT_FOUND');
 
   const [ordersResult, refundsResult, movementsResult] = await Promise.all([
-    db.execute(sql`
-      SELECT total_cents, payment_method, split_payments, discount_cents, surcharge_cents
+    executor.execute(sql`
+      SELECT total_cents, payment_method, split_payments, discount_cents, surcharge_cents, items
       FROM orders
       WHERE register_session_id = ${sessionId}
         AND source = 'pos'
@@ -534,14 +561,14 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
         AND created_at >= ${session.tradingDate}::date::timestamp AT TIME ZONE 'Australia/Sydney'
         AND created_at <  (${session.tradingDate}::date + INTERVAL '1 day') AT TIME ZONE 'Australia/Sydney'
     `),
-    db.execute(sql`
+    executor.execute(sql`
       SELECT refund_amount_cents, refund_method, split_payments
       FROM pos_order_refunds
       WHERE register_session_id = ${sessionId}
         AND created_at >= ${session.tradingDate}::date::timestamp AT TIME ZONE 'Australia/Sydney'
         AND created_at <  (${session.tradingDate}::date + INTERVAL '1 day') AT TIME ZONE 'Australia/Sydney'
     `),
-    db.execute(sql`
+    executor.execute(sql`
       SELECT movement_type, amount_cents
       FROM register_cash_movements
       WHERE session_id = ${sessionId}
@@ -554,6 +581,7 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
     split_payments: unknown;
     discount_cents: string | number;
     surcharge_cents: string | number;
+    items: unknown;
   }>;
   const refunds = ((refundsResult as any).rows ?? (refundsResult as any) ?? []) as Array<{
     refund_amount_cents: string | number;
@@ -570,6 +598,7 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
   let otherSalesCents = 0;
   let discountsCents = 0;
   let surchargesCents = 0;
+  let cashRoundingCents = 0;
 
   for (const order of orders) {
     const totalCents = Number(order.total_cents ?? 0);
@@ -579,6 +608,15 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
     otherSalesCents += breakdown.other;
     discountsCents += Number(order.discount_cents ?? 0);
     surchargesCents += Number(order.surcharge_cents ?? 0);
+    if (order.payment_method === 'cash') {
+      const items = Array.isArray(order.items) ? order.items as Array<Record<string, unknown>> : [];
+      const itemSubtotal = items.reduce((sum, item) => {
+        const lineTotal = Number(item.totalPriceCents ?? item.lineCents ?? 0);
+        return sum + (Number.isFinite(lineTotal) ? lineTotal : 0);
+      }, 0);
+      const originalTotal = itemSubtotal - Number(order.discount_cents ?? 0) + Number(order.surcharge_cents ?? 0);
+      cashRoundingCents += totalCents - originalTotal;
+    }
   }
 
   let cashRefundsCents = 0;
@@ -624,6 +662,7 @@ export async function computeRegisterSessionSummary(sessionId: string): Promise<
     totalRefundsCents: cashRefundsCents + cardRefundsCents + otherRefundsCents,
     discountsCents,
     surchargesCents,
+    cashRoundingCents,
     cashAddedCents,
     cashRemovedCents,
     expectedCashCents,
@@ -640,40 +679,57 @@ export async function closeRegisterSession(params: {
   actualCountedCashCents: number;
   closeNote?: string | null;
   varianceNote?: string | null;
+  supervisorPin?: string | null;
 }) {
   await ensureRegisterSchemaReady();
-  const [session] = await db
-    .select()
-    .from(registerSessionsTable)
-    .where(eq(registerSessionsTable.id, params.sessionId))
-    .limit(1);
-  if (!session || session.closedAt) throw new Error('REGISTER_SESSION_CLOSED');
-
-  const actualCountedCashCents = Math.max(0, Math.round(params.actualCountedCashCents));
-  const baseSummary = await computeRegisterSessionSummary(params.sessionId);
-  const varianceCents = actualCountedCashCents - baseSummary.expectedCashCents;
-
-  if (varianceCents !== 0 && !params.varianceNote?.trim()) {
-    throw new Error('VARIANCE_NOTE_REQUIRED');
+  if (!Number.isInteger(params.actualCountedCashCents) || params.actualCountedCashCents < 0 || params.actualCountedCashCents % 5 !== 0) {
+    throw new Error('REGISTER_COUNT_INVALID');
   }
 
-  const [updated] = await db
-    .update(registerSessionsTable)
-    .set({
-      closedAt: new Date(),
-      closedByUserId: params.actorUserId,
-      closeMethod: 'manual',
-      actualCountedCashCents,
-      varianceCents,
-      closeNote: params.closeNote?.trim() || null,
-      varianceNote: varianceCents !== 0 ? (params.varianceNote?.trim() || null) : null,
-      varianceApprovedByUserId: null,
-      updatedAt: new Date(),
-    })
-    .where(eq(registerSessionsTable.id, params.sessionId))
-    .returning();
+  return db.transaction(async (tx) => {
+    const sessionResult = await tx.execute(sql`
+      SELECT id, closed_at
+      FROM register_sessions
+      WHERE id = ${params.sessionId}
+      FOR UPDATE
+    `);
+    const session = ((sessionResult as any).rows ?? [])[0];
+    if (!session || session.closed_at) throw new Error('REGISTER_SESSION_CLOSED');
 
-  return updated ?? session;
+    const baseSummary = await computeRegisterSessionSummary(params.sessionId, tx);
+    const varianceCents = params.actualCountedCashCents - baseSummary.expectedCashCents;
+    if (varianceCents !== 0 && !params.varianceNote?.trim()) {
+      throw new Error('VARIANCE_NOTE_REQUIRED');
+    }
+
+    let varianceApprovedByUserId: string | null = null;
+    if (shouldRequireVarianceApproval(params.actorRole, varianceCents)) {
+      if (!params.supervisorPin || !/^\d{4}$/.test(String(params.supervisorPin))) {
+        throw new Error('SUPERVISOR_PIN_REQUIRED');
+      }
+      const supervisor = await getSupervisorByPin(String(params.supervisorPin));
+      if (!supervisor) throw new Error('SUPERVISOR_PIN_INVALID');
+      varianceApprovedByUserId = supervisor.userId;
+    }
+
+    const [updated] = await tx
+      .update(registerSessionsTable)
+      .set({
+        closedAt: new Date(),
+        closedByUserId: params.actorUserId,
+        closeMethod: 'manual',
+        actualCountedCashCents: params.actualCountedCashCents,
+        varianceCents,
+        closeNote: params.closeNote?.trim() || null,
+        varianceNote: varianceCents !== 0 ? (params.varianceNote?.trim() || null) : null,
+        varianceApprovedByUserId,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(registerSessionsTable.id, params.sessionId), isNull(registerSessionsTable.closedAt)))
+      .returning();
+    if (!updated) throw new Error('REGISTER_SESSION_CLOSED');
+    return updated;
+  });
 }
 
 export async function ensureAutoClosedRegisterSessions() {
@@ -739,6 +795,7 @@ async function fetchRegisterSessionRow(sessionId: string) {
       rs.trading_date,
       rs.opened_at,
       rs.opened_by_user_id,
+      rs.starting_float_cents,
       opener.name AS opened_by_name,
       rs.starting_float_entered_at,
       rs.starting_float_entered_by_user_id,
