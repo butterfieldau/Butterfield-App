@@ -35,6 +35,11 @@ types.setTypeParser(1115 as never, (val: string) => {
 // This ensures `timestamp without tz` columns (which store UTC) are always
 // compared as UTC — not re-interpreted in the server's local TZ (Australia/Sydney)
 // when mixed with timestamptz values in WHERE clauses.
+// Date parameters in raw SQL must be sent as UTC too. By default pg writes them as
+// Sydney wall-clock time, which Postgres then reads as UTC for `timestamp` columns:
+// "today" silently became 11am today to 11am tomorrow.
+pg.defaults.parseInputDatesAsUTC = true;
+
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   options: "-c timezone=UTC",

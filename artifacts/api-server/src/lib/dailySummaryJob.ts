@@ -1,6 +1,7 @@
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { logger } from './logger.js';
+import { ensureShopDisplaySchemaReady } from './ensureShopDisplaySchemaReady.js';
 import { randomUUID } from 'crypto';
 
 // ── Sydney timezone helpers (DST-aware, same approach as shop-display route) ─
@@ -208,7 +209,24 @@ export async function computeDailySummary(dateStr: string, storeId = ''): Promis
 
 // ── Job scheduler ─────────────────────────────────────────────────────────────
 
+/**
+ * Summaries saved before the Date-parameter fix covered 11am–11am instead of the
+ * Sydney day. Rebuild them from the orders; a rebuilt row is not picked up again
+ * once the cutoff has passed.
+ */
+export async function rebuildShiftedDailySummaries(): Promise<void> {
+  await ensureShopDisplaySchemaReady();
+  const result = await db.execute(sql`
+    SELECT date, store_id FROM pos_daily_summaries
+    WHERE computed_at < TIMESTAMP '2027-01-14 13:00:00'
+  `);
+  for (const row of ((result as any).rows ?? []) as Array<{ date: string; store_id: string | null }>) {
+    await computeDailySummary(String(row.date), row.store_id ?? '');
+  }
+}
+
 export function startDailySummaryJob(): void {
+  rebuildShiftedDailySummaries().catch((err) => logger.error({ err }, 'pos_daily_summary: rebuild failed'));
   const scheduleNext = () => {
     const delay = msUntilNext1AMSydney();
     logger.info({ nextRunInSeconds: Math.round(delay / 1000) }, 'pos_daily_summary: next run scheduled');

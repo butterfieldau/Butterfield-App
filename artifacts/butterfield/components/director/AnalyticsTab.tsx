@@ -37,11 +37,12 @@ type SubSection = typeof SUB_SECTIONS[number]['id'];
 function getPreviousPeriodRange(from: string, to: string): DateRange {
   const startDate = new Date(from + 'T12:00:00');
   const endDate   = new Date(to   + 'T12:00:00');
+  // Both ends are inclusive, so one selected day compares with exactly one day.
   const durationDays = Math.max(1, Math.round(
     (endDate.getTime() - startDate.getTime()) / 86_400_000,
-  ));
+  ) + 1);
   const prevEnd   = new Date(startDate.getTime() - 86_400_000);
-  const prevStart = new Date(prevEnd.getTime() - durationDays * 86_400_000);
+  const prevStart = new Date(prevEnd.getTime() - (durationDays - 1) * 86_400_000);
   return { from: toYMD(prevStart), to: toYMD(prevEnd) };
 }
 
