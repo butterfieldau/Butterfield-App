@@ -153,7 +153,7 @@ function DirectorDashboardInner({ onScroll }: { onScroll?: (e: any) => void }) {
           />
           <KpiCard
             label="Staff On Shift" value={s?.staff.clockedIn ?? 0} color={PURPLE}
-            onPress={() => { Haptics.selectionAsync(); router.push('/director-staff-hours' as any); }}
+            onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/(director)/timesheets', params: { tab: 'timesheets' } } as any); }}
           />
           <KpiCard
             label="Pending Approvals" value={pendingApprovals} color={RED}

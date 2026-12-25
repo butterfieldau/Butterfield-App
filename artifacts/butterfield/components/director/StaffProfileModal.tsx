@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
@@ -64,6 +65,13 @@ function getUserRoleLabel(user: DirectorUserSummary): string {
   if (user.role === 'staff') return 'Staff';
   if (user.role === 'wholesale') return 'Wholesale';
   return 'Customer';
+}
+
+function mondayForDateKey(dateKey: string): string {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  const day = date.getUTCDay();
+  date.setUTCDate(date.getUTCDate() - (day === 0 ? 6 : day - 1));
+  return date.toISOString().slice(0, 10);
 }
 
 // ── Login History inline (used inside StaffProfileModal) ─────────────────
@@ -261,6 +269,21 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
     return isNaN(n) ? 0 : n;
   };
   const recentShifts: StaffShift[] = u?.recentShifts ?? [];
+  const recentWeekStart = mondayForDateKey(recentShifts[0]
+    ? new Date(recentShifts[0].clockIn).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })
+    : new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }));
+  const rosterWeekStart = mondayForDateKey(
+    u?.rosteredShifts?.[0]?.date ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }),
+  );
+  const openWorkforceView = (tab: 'roster' | 'timesheets' | 'payrun') => {
+    if (!userId) return;
+    Haptics.selectionAsync();
+    handleClose();
+    router.push({
+      pathname: '/(director)/timesheets',
+      params: { tab, staffId: userId, weekStart: tab === 'roster' ? rosterWeekStart : recentWeekStart },
+    } as any);
+  };
   const hasActiveShift = recentShifts.some((s) => !s.clockOut);
   const hoursThisWeek = (() => {
     const mon = new Date(); mon.setDate(mon.getDate() - mon.getDay() + 1); mon.setHours(0, 0, 0, 0);
@@ -689,7 +712,10 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
               <View style={sp_s.menuSection}>
                 {/* Timesheets — scrolls to recent shifts below */}
                 <Pressable style={[sp_s.menuRow, { borderBottomWidth: 1, borderBottomColor: BORDER }]}
-                  onPress={() => { Haptics.selectionAsync(); }}>
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    profileScrollRef.current?.scrollTo({ y: sectionOffsets.current.history ?? 0, animated: true });
+                  }}>
                   <Feather name="clock" size={17} color={BLUE} style={{ marginRight: 14 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={sp_s.menuLabel}>Timesheets</Text>
@@ -875,6 +901,19 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                       </View>
                     ))}
                   </View>
+                )}
+              </View>
+              <View style={{ marginHorizontal: 16, marginBottom: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Pressable onPress={() => openWorkforceView('roster')} style={{ paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, backgroundColor: BLUE + '12' }}>
+                  <Text style={{ color: BLUE, fontSize: 11, fontWeight: '700' }}>Open roster</Text>
+                </Pressable>
+                <Pressable onPress={() => openWorkforceView('timesheets')} style={{ paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, backgroundColor: BLUE + '12' }}>
+                  <Text style={{ color: BLUE, fontSize: 11, fontWeight: '700' }}>Open timesheets</Text>
+                </Pressable>
+                {canViewSensitive && (
+                  <Pressable onPress={() => openWorkforceView('payrun')} style={{ paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, backgroundColor: NAVY + '12' }}>
+                    <Text style={{ color: NAVY, fontSize: 11, fontWeight: '700' }}>Open payroll</Text>
+                  </Pressable>
                 )}
               </View>
               {canViewTimesheetHistory && userId ? <StaffTimesheetHistory userId={userId} onLayout={(y) => { sectionOffsets.current.history = sectionOffsets.current.history ?? y; }} /> : null}

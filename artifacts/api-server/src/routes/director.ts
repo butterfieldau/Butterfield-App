@@ -12,6 +12,7 @@ import {
   wholesaleCardsTable, deletedAccountsTable, discountCodesTable, discountCodeUsagesTable,
   staffInviteTokensTable, storesTable, wholesaleDeliverySettingsTable,
   auditLogsTable, loginHistoryTable, productVariantsTable, staffRosterTable,
+  directorPayrollRunItemsTable, directorPayrollRunsTable,
 } from '@workspace/db';
 import {
   getOrCreateWholesaleDeliverySettings,
@@ -24,6 +25,7 @@ import { requireManagerRoutePermission } from '../middlewares/managerPermission.
 import type { ManagerPermission } from '@workspace/db';
 import { notifyUser, notifyRole } from '../lib/notificationService.js';
 import { recordAuditLog } from '../lib/auditLog.js';
+import { ensureDirectorPayrollSchemaReady } from '../lib/ensureDirectorPayrollSchemaReady.js';
 import { ensureShopDisplaySchemaReady } from '../lib/ensureShopDisplaySchemaReady.js';
 import { normalizeTaskListCompletion } from '../lib/taskReset.js';
 import { recordLoyaltyPoints, reverseCoffeeStamps } from '../lib/loyaltyIdentity.js';
@@ -4415,6 +4417,37 @@ router.get('/reports/customers', async (req, res) => {
 });
 
 // ── Timesheets ────────────────────────────────────────────────────────────────
+function isValidWeekStart(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value &&
+    date.getUTCDay() === 1;
+}
+
+function summarizeLaborCosts(rows: Array<{
+  userId: string;
+  clockIn: Date;
+  clockOut: Date | null;
+  unpaidBreakMins: number | null;
+  hourlyRateCents: number | null;
+}>): Record<string, number | null> {
+  const totals = new Map<string, number | null>();
+  for (const shift of rows) {
+    if (!totals.has(shift.userId)) totals.set(shift.userId, 0);
+    if (!shift.clockOut) continue;
+    if (!shift.hourlyRateCents || shift.hourlyRateCents <= 0) {
+      totals.set(shift.userId, null);
+      continue;
+    }
+    const actualMinutes = Math.max(0, Math.round((shift.clockOut.getTime() - shift.clockIn.getTime()) / 60_000));
+    const payableMinutes = Math.max(0, actualMinutes - (shift.unpaidBreakMins ?? 0));
+    const current = totals.get(shift.userId);
+    if (current != null) totals.set(shift.userId, current + Math.round(payableMinutes * shift.hourlyRateCents / 60));
+  }
+  return Object.fromEntries(totals);
+}
+
 router.post('/timesheets/approve', async (req, res) => {
   const parsed = ApproveDirectorTimesheetsBody.safeParse(req.body);
   if (!parsed.success) {
@@ -4463,6 +4496,9 @@ router.post('/timesheets', async (req, res) => {
   if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
   if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
   if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
+  if (!Number.isInteger(resolvedBreak) || resolvedBreak < 0) {
+    return res.status(400).json({ error: 'unpaidBreakMins must be a non-negative whole number.' });
+  }
 
   let hoursWorked: string | null = null;
   if (resolvedOut) {
@@ -4482,6 +4518,21 @@ router.post('/timesheets', async (req, res) => {
     updatedAt:       new Date(),
   } as any).returning();
 
+  await recordAuditLog({
+    actor: req.user,
+    entityType: 'staff_shift',
+    entityId: shift!.id,
+    action: 'timesheet_created',
+    before: null,
+    after: {
+      userId: shift!.userId,
+      clockIn: shift!.clockIn,
+      clockOut: shift!.clockOut,
+      unpaidBreakMins: shift!.unpaidBreakMins,
+      hoursWorked: shift!.hoursWorked,
+    },
+    metadata: { source: 'director_timesheets' },
+  });
   return res.json({ data: shift });
 });
 
@@ -4523,6 +4574,9 @@ router.post('/timesheets/bulk', async (req, res) => {
     if (isNaN(resolvedIn.getTime())) return res.status(400).json({ error: 'Invalid clockIn timestamp.' });
     if (resolvedOut && isNaN(resolvedOut.getTime())) return res.status(400).json({ error: 'Invalid clockOut timestamp.' });
     if (resolvedOut && resolvedOut <= resolvedIn) return res.status(400).json({ error: 'clockOut must be after clockIn.' });
+    if (!Number.isInteger(resolvedBreak) || resolvedBreak < 0) {
+      return res.status(400).json({ error: 'unpaidBreakMins must be a non-negative whole number.' });
+    }
 
     let hoursWorked: string | null = null;
     if (resolvedOut) {
@@ -4544,6 +4598,26 @@ router.post('/timesheets/bulk', async (req, res) => {
   }
 
   const inserted = await db.insert(staffShiftsTable).values(rows).returning();
+  if (inserted.length > 0) {
+    await db.insert(auditLogsTable).values(inserted.map((row) => ({
+      id: randomUUID(),
+      actorUserId: req.user!.id,
+      actorName: req.user!.name ?? null,
+      actorRole: req.user!.role,
+      entityType: 'staff_shift',
+      entityId: row.id,
+      action: 'timesheet_created',
+      beforeJson: null,
+      afterJson: JSON.stringify({
+        userId: row.userId,
+        clockIn: row.clockIn,
+        clockOut: row.clockOut,
+        unpaidBreakMins: row.unpaidBreakMins,
+        hoursWorked: row.hoursWorked,
+      }),
+      metadataJson: JSON.stringify({ source: 'director_timesheets', bulk: true }),
+    })));
+  }
   return res.status(201).json({ data: inserted, count: inserted.length });
 });
 
@@ -4552,11 +4626,24 @@ router.delete('/timesheets/:id', async (req, res) => {
   // Managers with self-scope cannot delete timesheets (director/master only).
   if (viewScope) return res.status(403).json({ error: 'Forbidden: only directors can delete timesheet entries.' });
 
-  const [existing] = await db.select({ id: staffShiftsTable.id })
-    .from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
-  if (!existing) return res.status(404).json({ error: 'Shift not found.' });
-
-  await db.delete(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
+  await ensureDirectorPayrollSchemaReady();
+  const result = await db.transaction(async (tx) => {
+    const [existing] = await tx.select({ id: staffShiftsTable.id })
+      .from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id)).for('update');
+    if (!existing) return { kind: 'missing' as const };
+    const [payrollLock] = await tx.select({ status: directorPayrollRunsTable.status })
+      .from(directorPayrollRunItemsTable)
+      .innerJoin(directorPayrollRunsTable, eq(directorPayrollRunsTable.id, directorPayrollRunItemsTable.payrollRunId))
+      .where(eq(directorPayrollRunItemsTable.shiftId, existing.id))
+      .limit(1);
+    if (payrollLock) return { kind: 'locked' as const, status: payrollLock.status };
+    await tx.delete(staffShiftsTable).where(eq(staffShiftsTable.id, existing.id));
+    return { kind: 'deleted' as const };
+  });
+  if (result.kind === 'missing') return res.status(404).json({ error: 'Shift not found.' });
+  if (result.kind === 'locked') {
+    return res.status(409).json({ error: `This timesheet is part of a ${result.status} payroll run and cannot be deleted.` });
+  }
   return res.json({ success: true });
 });
 
@@ -4576,24 +4663,48 @@ router.post('/timesheets/bulk-delete', async (req, res) => {
     return res.status(400).json({ error: 'A maximum of 200 timesheets can be deleted at once.' });
   }
 
-  const deleted = await db
-    .delete(staffShiftsTable)
-    .where(inArray(staffShiftsTable.id, uniqueIds))
-    .returning({ id: staffShiftsTable.id });
+  await ensureDirectorPayrollSchemaReady();
+  const deletion = await db.transaction(async (tx) => {
+    const rows = await tx.select({ id: staffShiftsTable.id })
+      .from(staffShiftsTable)
+      .where(inArray(staffShiftsTable.id, uniqueIds))
+      .orderBy(asc(staffShiftsTable.id))
+      .for('update');
+    if (rows.length === 0) return { kind: 'missing' as const };
+    const payrollLocked = await tx.select({ shiftId: directorPayrollRunItemsTable.shiftId })
+      .from(directorPayrollRunItemsTable)
+      .innerJoin(
+        directorPayrollRunsTable,
+        eq(directorPayrollRunsTable.id, directorPayrollRunItemsTable.payrollRunId),
+      )
+      .where(inArray(directorPayrollRunItemsTable.shiftId, uniqueIds));
+    if (payrollLocked.length > 0) return { kind: 'locked' as const };
+    const deleted = await tx.delete(staffShiftsTable)
+      .where(inArray(staffShiftsTable.id, uniqueIds))
+      .returning({ id: staffShiftsTable.id });
+    return { kind: 'deleted' as const, rows: deleted };
+  });
 
-  if (deleted.length === 0) {
+  if (deletion.kind === 'missing') {
     return res.status(404).json({ error: 'None of the selected timesheets were found.' });
+  }
+  if (deletion.kind === 'locked') {
+    return res.status(409).json({ error: 'Some selected timesheets are part of payroll runs and cannot be deleted.' });
   }
 
   return res.json({
     success: true,
-    deletedCount: deleted.length,
-    deletedIds: deleted.map(row => row.id),
+    deletedCount: deletion.rows.length,
+    deletedIds: deletion.rows.map(row => row.id),
   });
 });
 
 router.get('/timesheets', async (req, res) => {
   const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
+  const weekStart = req.query.weekStart;
+  if (weekStart !== undefined && !isValidWeekStart(weekStart)) {
+    return res.status(400).json({ error: 'weekStart must be a Monday in YYYY-MM-DD format.' });
+  }
 
   const rows = await db
     .select({
@@ -4615,6 +4726,16 @@ router.get('/timesheets', async (req, res) => {
     .from(staffShiftsTable)
     .leftJoin(usersTable,         eq(usersTable.id,     staffShiftsTable.userId))
     .leftJoin(staffProfilesTable, eq(staffProfilesTable.userId, staffShiftsTable.userId))
+    .where(weekStart === undefined ? undefined : and(
+      gte(
+        staffShiftsTable.clockIn,
+        sql`(${weekStart}::date::timestamp AT TIME ZONE 'Australia/Sydney')`,
+      ),
+      lt(
+        staffShiftsTable.clockIn,
+        sql`((${weekStart}::date + 7)::timestamp AT TIME ZONE 'Australia/Sydney')`,
+      ),
+    ))
     .orderBy(desc(staffShiftsTable.clockIn))
     .limit(400);
 
@@ -4626,53 +4747,129 @@ router.get('/timesheets', async (req, res) => {
   if (viewScope === 'self') {
     // Manager without timesheets permission: only their own shifts.
     const own = rows.filter(r => r.userId === callerId);
-    return res.json({ data: own });
+    return res.json({ data: own, laborCostsByUser: summarizeLaborCosts(own) });
   }
 
-  // Manager WITH timesheets permission: all shifts but never expose other
-  // staff members' pay rates — that information stays private regardless.
-  const sanitised = rows.map(r =>
-    r.userId === callerId ? r : { ...r, hourlyRateCents: null },
-  );
-  return res.json({ data: sanitised });
+  // Timesheets permission includes staff labour-cost visibility, but hourly
+  // rates remain private. Return only the calculated shift cost to managers.
+  const sanitised = rows.map(r => ({
+    ...r,
+    hourlyRateCents: r.userId === callerId ? r.hourlyRateCents : null,
+  }));
+  return res.json({ data: sanitised, laborCostsByUser: summarizeLaborCosts(rows) });
 });
 
 router.patch('/timesheets/:id', async (req, res) => {
   const { approve, clockIn, clockOut, unpaidBreakMins } = req.body as {
     approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number;
   };
-
-  const [existing] = await db.select().from(staffShiftsTable).where(eq(staffShiftsTable.id, req.params.id));
-  if (!existing) return res.status(404).json({ error: 'Shift not found' });
-
-  // Managers with 'self' scope can only edit their own shifts.
-  const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
-  if (viewScope === 'self' && existing.userId !== req.user!.id) {
-    return res.status(403).json({ error: 'Forbidden: you can only edit your own shifts' });
+  if (approve !== undefined && typeof approve !== 'boolean') {
+    return res.status(400).json({ error: 'approve must be a boolean.' });
+  }
+  if (clockIn !== undefined && typeof clockIn !== 'string') {
+    return res.status(400).json({ error: 'clockIn must be a timestamp string.' });
+  }
+  if (clockOut !== undefined && clockOut !== null && typeof clockOut !== 'string') {
+    return res.status(400).json({ error: 'clockOut must be a timestamp string or null.' });
+  }
+  if (unpaidBreakMins !== undefined && (!Number.isInteger(unpaidBreakMins) || unpaidBreakMins < 0)) {
+    return res.status(400).json({ error: 'unpaidBreakMins must be a non-negative whole number.' });
   }
 
-  const updates: Partial<typeof staffShiftsTable.$inferSelect> = {};
+  await ensureDirectorPayrollSchemaReady();
+  const result = await db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(staffShiftsTable)
+      .where(eq(staffShiftsTable.id, req.params.id)).for('update');
+    if (!existing) return { kind: 'missing' as const };
 
-  if (typeof approve === 'boolean') {
-    updates.approvedAt   = approve ? new Date() : null;
-    updates.approvedById = approve ? req.user!.id : null;
+    const [payrollLock] = await tx.select({ status: directorPayrollRunsTable.status })
+      .from(directorPayrollRunItemsTable)
+      .innerJoin(directorPayrollRunsTable, eq(directorPayrollRunsTable.id, directorPayrollRunItemsTable.payrollRunId))
+      .where(eq(directorPayrollRunItemsTable.shiftId, existing.id))
+      .limit(1);
+    if (payrollLock) return { kind: 'locked' as const, status: payrollLock.status };
+
+    const viewScope: 'all' | 'self' | undefined = (req as any).managerViewScope;
+    if (viewScope === 'self' && existing.userId !== req.user!.id) {
+      return { kind: 'forbidden' as const };
+    }
+
+    const updates: Partial<typeof staffShiftsTable.$inferSelect> = {};
+    if (clockIn !== undefined) {
+      const parsedClockIn = new Date(clockIn);
+      if (Number.isNaN(parsedClockIn.getTime())) return { kind: 'invalid' as const, message: 'Invalid clockIn timestamp.' };
+      updates.clockIn = parsedClockIn;
+    }
+    if (clockOut !== undefined) {
+      const parsedClockOut = clockOut ? new Date(clockOut) : null;
+      if (parsedClockOut && Number.isNaN(parsedClockOut.getTime())) return { kind: 'invalid' as const, message: 'Invalid clockOut timestamp.' };
+      updates.clockOut = parsedClockOut;
+    }
+
+    const resolvedIn = (updates.clockIn ?? existing.clockIn) as Date;
+    const resolvedOut = (updates.clockOut !== undefined ? updates.clockOut : existing.clockOut) as Date | null;
+    const resolvedBreak = unpaidBreakMins ?? existing.unpaidBreakMins ?? 0;
+    if (unpaidBreakMins !== undefined) updates.unpaidBreakMins = unpaidBreakMins;
+    if (resolvedOut) {
+      if (resolvedOut <= resolvedIn) return { kind: 'invalid' as const, message: 'clockOut must be after clockIn.' };
+      const diffMs = resolvedOut.getTime() - resolvedIn.getTime();
+      updates.hoursWorked = Math.max(0, (diffMs - resolvedBreak * 60_000) / 3_600_000).toFixed(2);
+    }
+
+    const attendanceChanged = clockIn !== undefined || clockOut !== undefined || unpaidBreakMins !== undefined;
+    if (attendanceChanged && typeof approve !== 'boolean') {
+      updates.approvedAt = null;
+      updates.approvedById = null;
+    }
+    if (typeof approve === 'boolean') {
+      if (approve && !resolvedOut) return { kind: 'incomplete' as const };
+      updates.approvedAt = approve ? new Date() : null;
+      updates.approvedById = approve ? req.user!.id : null;
+    }
+
+    if (Object.keys(updates).length === 0) return { kind: 'updated' as const, shift: existing };
+    const [updated] = await tx.update(staffShiftsTable).set(updates)
+      .where(eq(staffShiftsTable.id, existing.id)).returning();
+    const action = typeof approve === 'boolean'
+      ? (approve ? 'timesheet_approved' : 'timesheet_unapproved')
+      : 'timesheet_adjusted';
+    await tx.insert(auditLogsTable).values({
+      id: randomUUID(),
+      actorUserId: req.user!.id,
+      actorName: req.user!.name ?? null,
+      actorRole: req.user!.role,
+      entityType: 'staff_shift',
+      entityId: existing.id,
+      action,
+      beforeJson: JSON.stringify({
+        clockIn: existing.clockIn,
+        clockOut: existing.clockOut,
+        unpaidBreakMins: existing.unpaidBreakMins,
+        hoursWorked: existing.hoursWorked,
+        approvedAt: existing.approvedAt,
+        approvedById: existing.approvedById,
+      }),
+      afterJson: JSON.stringify({
+        clockIn: updated!.clockIn,
+        clockOut: updated!.clockOut,
+        unpaidBreakMins: updated!.unpaidBreakMins,
+        hoursWorked: updated!.hoursWorked,
+        approvedAt: updated!.approvedAt,
+        approvedById: updated!.approvedById,
+      }),
+      metadataJson: JSON.stringify({ source: 'director_timesheets' }),
+    });
+    return { kind: 'updated' as const, shift: updated! };
+  });
+
+  if (result.kind === 'missing') return res.status(404).json({ error: 'Shift not found.' });
+  if (result.kind === 'locked') {
+    return res.status(409).json({ error: `This timesheet is part of a ${result.status} payroll run and cannot be changed.` });
   }
-
-  if (clockIn !== undefined)  updates.clockIn  = new Date(clockIn);
-  if (clockOut !== undefined) updates.clockOut = clockOut ? new Date(clockOut) : null;
-  if (typeof unpaidBreakMins === 'number') updates.unpaidBreakMins = unpaidBreakMins;
-
-  const resolvedIn    = (updates.clockIn  ?? existing.clockIn) as Date;
-  const resolvedOut   = (updates.clockOut !== undefined ? updates.clockOut : existing.clockOut) as Date | null;
-  const resolvedBreak = updates.unpaidBreakMins ?? existing.unpaidBreakMins ?? 0;
-  if (resolvedOut) {
-    const diffMs  = resolvedOut.getTime() - resolvedIn.getTime();
-    const breakMs = resolvedBreak * 60_000;
-    updates.hoursWorked = Math.max(0, (diffMs - breakMs) / 3_600_000).toFixed(2);
-  }
-
-  const [updated] = await db.update(staffShiftsTable).set(updates).where(eq(staffShiftsTable.id, req.params.id)).returning();
-  return res.json({ data: updated });
+  if (result.kind === 'forbidden') return res.status(403).json({ error: 'Forbidden: you can only edit your own shifts.' });
+  if (result.kind === 'invalid') return res.status(400).json({ error: result.message });
+  if (result.kind === 'incomplete') return res.status(409).json({ error: 'Complete the shift before approving this timesheet.' });
+  return res.json({ data: result.shift });
 });
 
 // ── Staff hub: all wastage, issues, leave (director/manager view) ─────────────

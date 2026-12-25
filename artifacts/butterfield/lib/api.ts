@@ -1282,7 +1282,10 @@ export const api = {
       request<{ data: RegisterSessionReport }>(`/director/reports/register-sessions/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
     // Timesheets
-    timesheets:          () => request<{ data: DirectorShift[] }>('/director/timesheets'),
+    timesheets:          (weekStart?: string) => {
+      const qs = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : '';
+      return request<{ data: DirectorShift[]; laborCostsByUser?: Record<string, number | null> }>(`/director/timesheets${qs}`);
+    },
     createTimesheet:     (data: { userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }) =>
       request('/director/timesheets', { method: 'POST', body: JSON.stringify(data) }),
     createTimesheetsBulk:(entries: Array<{ userId: string; clockIn: string; clockOut?: string; unpaidBreakMins?: number }>) =>
@@ -1293,6 +1296,12 @@ export const api = {
       request<{ success: boolean; deletedCount: number; deletedIds: string[] }>('/director/timesheets/bulk-delete', { method: 'POST', body: JSON.stringify({ ids }) }),
     updateShift:         (id: string, data: { approve?: boolean; clockIn?: string; clockOut?: string | null; unpaidBreakMins?: number }) =>
       request<{ data: DirectorShift }>(`/director/timesheets/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    payrollRun: (weekStart: string) =>
+      request<{ data: DirectorPayrollRun | null }>(`/director/payroll/runs?weekStart=${encodeURIComponent(weekStart)}`),
+    createPayrollRun: (weekStart: string) =>
+      request<{ data: DirectorPayrollRun; created: boolean }>('/director/payroll/runs', { method: 'POST', body: JSON.stringify({ weekStart }) }),
+    finalizePayrollRun: (id: string) =>
+      request<{ data: DirectorPayrollRun }>(`/director/payroll/runs/${encodeURIComponent(id)}/finalize`, { method: 'POST' }),
 
     // Feedback
     allFeedback:         () => request<{ data: DirectorFeedback[] }>('/director/feedback'),
@@ -1307,7 +1316,7 @@ export const api = {
     tasks:               () => request<{ data: StaffTask[] }>('/director/tasks'),
     roster: (weekStart?: string) => {
       const qs = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : '';
-      return request<{ data: RosterShift[] }>(`/director/roster${qs}`);
+      return request<{ data: RosterShift[]; rosterEstimatesByUser?: Record<string, number | null> }>(`/director/roster${qs}`);
     },
     rosterStaff: () => request<{ data: { id: string; name: string | null; email: string | null; position: string | null }[] }>('/director/roster/staff'),
     rosterCreate: (data: { userId: string; date: string; startTime: string; endTime: string; role?: string; notes?: string }) =>
@@ -2811,6 +2820,69 @@ export interface DirectorShift {
   position?: string | null;
   isManager?: boolean | null;
   createdAt?: string;
+}
+
+export interface DirectorPayrollRosterSnapshot {
+  rosterShiftId: string;
+  userId: string;
+  employeeName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  scheduledMinutes: number;
+  hourlyRateCents: number | null;
+  estimatedPayCents: number | null;
+}
+
+export interface DirectorPayrollEmployeeSnapshot {
+  userId: string;
+  employeeName: string;
+  position: string;
+  employmentStatus: string;
+  hourlyRateCents: number | null;
+  scheduledMinutes: number;
+  actualMinutes: number;
+  breakMinutes: number;
+  payableMinutes: number;
+  rosterEstimateCents: number | null;
+  actualPayCents: number;
+  shiftCount: number;
+}
+
+export interface DirectorPayrollShiftSnapshot {
+  shiftId: string;
+  userId: string;
+  employeeName: string;
+  position: string;
+  employmentStatus: string;
+  hourlyRateCents: number;
+  clockIn: string;
+  clockOut: string;
+  actualMinutes: number;
+  breakMinutes: number;
+  payableMinutes: number;
+  payCents: number;
+  approvedAt: string;
+  approvedById: string | null;
+}
+
+export interface DirectorPayrollRun {
+  id: string;
+  weekStart: string;
+  weekEnd: string;
+  status: 'draft' | 'finalized';
+  rosterEstimatedCents: number;
+  actualPayableCents: number;
+  approvedShiftCount: number;
+  rosterSnapshot: DirectorPayrollRosterSnapshot[];
+  employeeSnapshot: DirectorPayrollEmployeeSnapshot[];
+  shifts: DirectorPayrollShiftSnapshot[];
+  createdById: string;
+  createdAt: string;
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  finalizedById?: string | null;
+  finalizedAt?: string | null;
 }
 
 export interface DirectorFeedback {

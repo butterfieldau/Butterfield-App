@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import React, { useMemo, useState, type ComponentProps } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView,
   Modal, Platform, Pressable, RefreshControl, ScrollView,
@@ -30,34 +31,35 @@ const MONTH_FULL    = ['January','February','March','April','May','June','July',
 const DAY_FULL      = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
 function toDateKey(iso: string) {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
 }
 function fmtSectionHeader(iso: string) {
-  const d = new Date(iso);
-  return `${d.getDate()} ${MONTH_FULL[d.getMonth()]} ${d.getFullYear()}`;
+  return new Date(iso).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'long', year: 'numeric' });
 }
 function fmtDateRow(d: Date): string {
-  return `${DAY_FULL[d.getDay()]} ${d.getDate()} ${MONTH_FULL[d.getMonth()]}`;
+  return d.toLocaleDateString('en-AU', {
+    timeZone: 'Australia/Sydney',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 }
 function fmtTimeShort(iso: string): string {
-  const d = new Date(iso);
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const ampm = h >= 12 ? 'pm' : 'am';
-  if (h > 12) h -= 12;
-  if (h === 0) h = 12;
-  return `${h}:${String(m).padStart(2,'0')} ${ampm}`;
+  return new Date(iso).toLocaleTimeString('en-AU', {
+    timeZone: 'Australia/Sydney',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
 }
 function fmtTime(iso: string) {
-  const d = new Date(iso);
-  let h = d.getHours();
-  const m = d.getMinutes().toString().padStart(2,'0');
-  const s = d.getSeconds().toString().padStart(2,'0');
-  const ampm = h >= 12 ? 'pm' : 'am';
-  if (h > 12) h -= 12;
-  if (h === 0) h = 12;
-  return `${h}:${m}:${s} ${ampm}`;
+  return new Date(iso).toLocaleTimeString('en-AU', {
+    timeZone: 'Australia/Sydney',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
 }
 function parseHoursWorked(raw: string | null | undefined): number {
   if (!raw) return 0;
@@ -79,7 +81,7 @@ function formatHours(hrs: number): string {
   return `${h}h ${m}m`;
 }
 function formatDate(d: Date): string {
-  return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
+  return d.toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short' });
 }
 function initials(name: string) {
   return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -95,8 +97,15 @@ function calcPay(s: DirectorShift): number | null {
   return Math.round(parseHoursWorked(s.hoursWorked) * s.hourlyRateCents);
 }
 function isoToHHMM(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Australia/Sydney',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const hour = parts.find(part => part.type === 'hour')?.value ?? '00';
+  const minute = parts.find(part => part.type === 'minute')?.value ?? '00';
+  return `${hour}:${minute}`;
 }
 function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
@@ -111,26 +120,46 @@ function getErrorMessage(error: unknown, fallback: string): string {
 type WeekRangeKey = 'w0' | 'w1' | 'w2' | 'w3' | 'custom';
 
 function getMondayOfWeek(weeksAgo: number): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  const day = (d.getDay() + 6) % 7; // Mon=0 … Sun=6
-  d.setDate(d.getDate() - day - weeksAgo * 7);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+  const d = new Date(`${today}T00:00:00.000Z`);
+  const day = (d.getUTCDay() + 6) % 7; // Mon=0 … Sun=6
+  d.setUTCDate(d.getUTCDate() - day - weeksAgo * 7);
   return d;
+}
+function getMondayAtOffset(weekOffset: number): Date {
+  const d = getMondayOfWeek(0);
+  d.setUTCDate(d.getUTCDate() + weekOffset * 7);
+  return d;
+}
+function getWeekOffsetFromStart(weekStart: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return null;
+  const target = new Date(`${weekStart}T00:00:00.000Z`);
+  const base = getMondayOfWeek(0);
+  const dow = target.getUTCDay();
+  target.setUTCDate(target.getUTCDate() - (dow === 0 ? 6 : dow - 1));
+  return Math.round((target.getTime() - base.getTime()) / (7 * 24 * 60 * 60 * 1000));
+}
+function getWeekOffsetForDate(date: Date): number {
+  const dateKey = date.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+  const start = new Date(`${dateKey}T00:00:00.000Z`);
+  const day = start.getUTCDay();
+  start.setUTCDate(start.getUTCDate() - (day === 0 ? 6 : day - 1));
+  return getWeekOffsetFromStart(start.toISOString().slice(0, 10)) ?? 0;
 }
 function getSundayOfWeek(weeksAgo: number): Date {
   const mon = getMondayOfWeek(weeksAgo);
   const sun = new Date(mon);
-  sun.setDate(mon.getDate() + 6);
-  sun.setHours(23, 59, 59, 999);
+  sun.setUTCDate(mon.getUTCDate() + 6);
+  sun.setUTCHours(23, 59, 59, 999);
   return sun;
 }
 function fmtShortDate(d: Date): string {
-  return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
+  return d.toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short' });
 }
 function fmtWeekRange(weeksAgo: number): string {
   const mon = getMondayOfWeek(weeksAgo);
   const sun = new Date(getMondayOfWeek(weeksAgo));
-  sun.setDate(sun.getDate() + 6);
+  sun.setUTCDate(sun.getUTCDate() + 6);
   return `${fmtShortDate(mon)} – ${fmtShortDate(sun)}`;
 }
 
@@ -164,7 +193,7 @@ function buildTimesheetHtml(shifts: DirectorShift[], from: Date, to: Date): stri
   const rows = shifts.map(s => {
     const hrs = parseHoursWorked(s.hoursWorked);
     const pay = calcPay(s);
-    const dateStr = new Date(s.clockIn).toLocaleDateString('en-AU', { weekday:'short', day:'numeric', month:'short' });
+    const dateStr = new Date(s.clockIn).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', weekday:'short', day:'numeric', month:'short' });
     return `<tr>
       <td>${s.name ?? ''}</td><td>${dateStr}</td>
       <td>${fmtTime(s.clockIn)}</td>
@@ -208,7 +237,7 @@ function buildPaySlipHtml(summary: StaffPaySummary, shifts: DirectorShift[], fro
   const rows = staffShifts.map(s => {
     const hrs = parseHoursWorked(s.hoursWorked);
     const pay = calcPay(s);
-    const dateStr = new Date(s.clockIn).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+    const dateStr = new Date(s.clockIn).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', weekday: 'short', day: 'numeric', month: 'short' });
     return `<tr>
       <td>${dateStr}</td>
       <td>${fmtTime(s.clockIn)}</td>
@@ -279,9 +308,9 @@ type TimesheetTab = 'roster' | 'timesheets' | 'payrun';
 
 function TimesheetTabBar({ active, onChange }: { active: TimesheetTab; onChange: (t: TimesheetTab) => void }) {
   const tabs: Array<{ key: TimesheetTab; label: string; icon: string }> = [
-    { key: 'roster',     label: 'Roster',     icon: 'calendar' },
+    { key: 'roster',     label: 'Rosters',    icon: 'calendar' },
     { key: 'timesheets', label: 'Timesheets', icon: 'check-square' },
-    { key: 'payrun',     label: 'Pay Run',    icon: 'dollar-sign' },
+    { key: 'payrun',     label: 'Payroll',    icon: 'dollar-sign' },
   ];
   return (
     <View style={tb.bar}>
@@ -307,15 +336,20 @@ const tb = StyleSheet.create({
 });
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
-function RosterTab({ onAddShift, onEditShift, focusDate }: {
+function RosterTab({ onAddShift, onEditShift, focusDate, weekOffset, onWeekOffsetChange, focusStaffId, profileRates, rosterEstimatesByUser }: {
   onAddShift: () => void;
   onEditShift: (shift: RosterShift) => void;
   focusDate?: Date | null;
+  weekOffset: number;
+  onWeekOffsetChange: (weekOffset: number) => void;
+  focusStaffId?: string | null;
+  profileRates: Map<string, number>;
+  rosterEstimatesByUser?: Record<string, number | null>;
 }) {
   const qc = useQueryClient();
-  const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
-    const day = new Date().getDay(); // 0=Sun
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+    const day = new Date(`${today}T00:00:00.000Z`).getUTCDay(); // 0=Sun
     return (day + 6) % 7; // Mon=0 … Sun=6
   });
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
@@ -338,27 +372,22 @@ function RosterTab({ onAddShift, onEditShift, focusDate }: {
   React.useEffect(() => {
     if (!focusDate) return;
     const baseMon = getMondayOfWeek(0);
-    const targetMon = new Date(focusDate);
-    const dow = targetMon.getDay();
-    targetMon.setDate(targetMon.getDate() - (dow === 0 ? 6 : dow - 1));
-    targetMon.setHours(0, 0, 0, 0);
+    const focusDateKey = focusDate.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+    const targetMon = new Date(`${focusDateKey}T00:00:00.000Z`);
+    const dow = targetMon.getUTCDay();
+    targetMon.setUTCDate(targetMon.getUTCDate() - (dow === 0 ? 6 : dow - 1));
     const diffWeeks = Math.round((targetMon.getTime() - baseMon.getTime()) / (7 * 24 * 60 * 60 * 1000));
-    setWeekOffset(diffWeeks);
-    setSelectedDayIdx((focusDate.getDay() + 6) % 7);
-  }, [focusDate]);
+    onWeekOffsetChange(diffWeeks);
+    setSelectedDayIdx((new Date(`${focusDateKey}T00:00:00.000Z`).getUTCDay() + 6) % 7);
+  }, [focusDate, onWeekOffsetChange]);
 
   const weekStart = useMemo(() => {
-    const d = getMondayOfWeek(0);
-    d.setDate(d.getDate() + weekOffset * 7);
-    return d;
+    return getMondayAtOffset(weekOffset);
   }, [weekOffset]);
 
-  const weekStartStr = useMemo(() =>
-    `${weekStart.getFullYear()}-${String(weekStart.getMonth()+1).padStart(2,'0')}-${String(weekStart.getDate()).padStart(2,'0')}`,
-    [weekStart],
-  );
+  const weekStartStr = useMemo(() => weekStart.toISOString().slice(0, 10), [weekStart]);
 
-  const weekEnd = useMemo(() => { const d = new Date(weekStart); d.setDate(d.getDate() + 6); return d; }, [weekStart]);
+  const weekEnd = useMemo(() => { const d = new Date(weekStart); d.setUTCDate(d.getUTCDate() + 6); return d; }, [weekStart]);
 
   const { data: rosterData, isLoading: rosterLoading, refetch: refetchRoster } = useQuery({
     queryKey: ['director-roster', weekStartStr],
@@ -375,29 +404,14 @@ function RosterTab({ onAddShift, onEditShift, focusDate }: {
     queryFn: () => api.director.clockEvents(),
     staleTime: 30_000,
   });
-  const { data: usersData } = useQuery({
-    queryKey: ['director-users-rates'],
-    queryFn: () => api.director.users(),
-    staleTime: 120_000,
-  });
   const { refreshing, onRefresh } = useRefreshControl(refetchRoster);
 
   const rosterShifts: RosterShift[] = rosterData?.data ?? [];
   const allStaff = staffData?.data ?? [];
   const liveShifts = (liveData?.data ?? []).filter(s => !s.clockOut);
 
-  // Build hourly-rate map from users list (rate lives in staffProfile)
-  const userRates = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const u of (usersData?.data ?? [])) {
-      const rate = u.staffProfile?.hourlyRateCents;
-      if (rate) m.set(u.id, rate);
-    }
-    return m;
-  }, [usersData]);
-
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(weekStart); d.setDate(d.getDate() + i); return d;
+    const d = new Date(weekStart); d.setUTCDate(d.getUTCDate() + i); return d;
   }), [weekStart]);
 
   const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
@@ -415,22 +429,23 @@ function RosterTab({ onAddShift, onEditShift, focusDate }: {
   // Shifts for selected day, sorted by start time
   const selectedDayShifts = useMemo(() =>
     rosterShifts
-      .filter(s => s.date === selectedDayDateStr)
+      .filter(s => s.date === selectedDayDateStr && (!focusStaffId || s.userId === focusStaffId))
       .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [rosterShifts, selectedDayDateStr],
+    [rosterShifts, selectedDayDateStr, focusStaffId],
   );
 
   // Which day indices have at least one shift (for dot indicator)
   const daysWithShifts = useMemo(() => {
     const set = new Set<number>();
     for (const shift of rosterShifts) {
+      if (focusStaffId && shift.userId !== focusStaffId) continue;
       const idx = days.findIndex(d =>
         d.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }) === shift.date,
       );
       if (idx >= 0) set.add(idx);
     }
     return set;
-  }, [rosterShifts, days]);
+  }, [rosterShifts, days, focusStaffId]);
 
   const staffRows = useMemo(() => {
     const seen = new Set<string>();
@@ -451,18 +466,17 @@ function RosterTab({ onAddShift, onEditShift, focusDate }: {
     return rows;
   }, [rosterShifts, allStaff]);
 
-  const weekSummary = useMemo(() => staffRows.map(staff => {
+  const weekSummary = useMemo(() => staffRows.filter(staff => !focusStaffId || staff.id === focusStaffId).map(staff => {
     const shifts = rosterShifts.filter(s => s.userId === staff.id);
-    const totalMins = shifts.reduce((acc, s) => {
-      const [sh, sm] = s.startTime.split(':').map(Number);
-      const [eh, em] = s.endTime.split(':').map(Number);
-      return acc + ((eh! * 60 + em!) - (sh! * 60 + sm!));
-    }, 0);
+    const totalMins = shifts.reduce((acc, s) => acc + rosterShiftMinutes(s.startTime, s.endTime), 0);
     const hours = totalMins / 60;
-    const rateCents = userRates.get(staff.id) ?? 0;
-    const payCents = rateCents > 0 ? Math.round(hours * rateCents) : null;
+    const rateCents = profileRates.get(staff.id) ?? 0;
+    const hasServerEstimate = Object.prototype.hasOwnProperty.call(rosterEstimatesByUser ?? {}, staff.id);
+    const payCents = hasServerEstimate
+      ? rosterEstimatesByUser?.[staff.id] ?? null
+      : rateCents > 0 ? Math.round(hours * rateCents) : null;
     return { ...staff, shiftCount: shifts.length, hours, payCents };
-  }).filter(s => s.shiftCount > 0), [staffRows, rosterShifts, userRates]);
+  }).filter(s => s.shiftCount > 0), [staffRows, rosterShifts, profileRates, rosterEstimatesByUser, focusStaffId]);
 
   const STAFF_COLORS = [BLUE, PURPLE, '#EC4899', AMBER, '#06B6D4', GREEN, '#F97316', '#8B5CF6', RED, '#0EA5E9'];
   const staffColor = (idx: number) => STAFF_COLORS[idx % STAFF_COLORS.length]!;
@@ -476,22 +490,6 @@ function RosterTab({ onAddShift, onEditShift, focusDate }: {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
     >
-      {/* ── Week navigator */}
-      <View style={rs.weekNav}>
-        <Pressable onPress={() => { setWeekOffset(o => o - 1); Haptics.selectionAsync(); }} style={rs.navBtn}>
-          <Feather name="chevron-left" size={18} color={TEXT} />
-        </Pressable>
-        <View style={{ alignItems: 'center', flex: 1 }}>
-          <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>{weekLabel}</Text>
-          <Text style={{ fontSize: 11, color: weekOffset === 0 ? BLUE : MUTED, marginTop: 1 }}>
-            {weekOffset === 0 ? 'Current week' : weekOffset > 0 ? `${weekOffset}w ahead` : `${Math.abs(weekOffset)}w ago`}
-          </Text>
-        </View>
-        <Pressable onPress={() => { setWeekOffset(o => o + 1); Haptics.selectionAsync(); }} style={rs.navBtn}>
-          <Feather name="chevron-right" size={18} color={TEXT} />
-        </Pressable>
-      </View>
-
       {/* ── Day strip */}
       <View style={rs.dayStrip}>
         {DAY_NAMES.map((dayName, i) => {
@@ -733,6 +731,341 @@ function formatTime12h(time: string): string {
   return m === 0 ? `${h12}${suffix}` : `${h12}:${String(m).padStart(2, '0')}${suffix}`;
 }
 
+function SharedWeekNavigator({
+  weekOffset,
+  weekStart,
+  weekEnd,
+  onChange,
+}: {
+  weekOffset: number;
+  weekStart: Date;
+  weekEnd: Date;
+  onChange: (offset: number) => void;
+}) {
+  const label = `${fmtShortDate(weekStart)} – ${fmtShortDate(weekEnd)}`;
+  const context = weekOffset === 0 ? 'Current week' : weekOffset > 0 ? `${weekOffset} week${weekOffset === 1 ? '' : 's'} ahead` : `${Math.abs(weekOffset)} week${weekOffset === -1 ? '' : 's'} ago`;
+  return (
+    <View style={rs.weekNav}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Previous week" onPress={() => { onChange(weekOffset - 1); Haptics.selectionAsync(); }} style={rs.navBtn}>
+        <Feather name="chevron-left" size={18} color={TEXT} />
+      </Pressable>
+      <View style={{ alignItems: 'center', flex: 1 }}>
+        <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>{label}</Text>
+        <Text style={{ fontSize: 11, color: weekOffset === 0 ? BLUE : MUTED, marginTop: 1 }}>{context}</Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Next week" onPress={() => { onChange(weekOffset + 1); Haptics.selectionAsync(); }} style={rs.navBtn}>
+        <Feather name="chevron-right" size={18} color={TEXT} />
+      </Pressable>
+    </View>
+  );
+}
+
+type WorkforceDailyComparison = {
+  date: string;
+  roster: RosterShift[];
+  matched: Array<{ roster: RosterShift; attendance: DirectorShift }>;
+  unmatchedAttendance: DirectorShift[];
+  exceptions: string[];
+};
+
+type WorkforceEmployeeComparison = {
+  id: string;
+  name: string;
+  position: string;
+  scheduledMinutes: number;
+  actualMinutes: number;
+  breakMinutes: number;
+  payableMinutes: number;
+  hourlyRateCents: number | null;
+  rosterEstimateCents: number | null;
+  wageCents: number | null;
+  daily: WorkforceDailyComparison[];
+  exceptions: string[];
+};
+
+function sydneyDateKey(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+}
+
+function rosterStartMinutes(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours! * 60 + minutes!;
+}
+
+function rosterShiftMinutes(startTime: string, endTime: string): number {
+  const start = rosterStartMinutes(startTime);
+  let end = rosterStartMinutes(endTime);
+  if (end <= start) end += 24 * 60;
+  return end - start;
+}
+
+function addDateKeyDays(dateKey: string, days: number): string {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function attendanceMinutes(shift: DirectorShift): number {
+  if (!shift.clockOut) return 0;
+  return Math.max(0, Math.round((new Date(shift.clockOut).getTime() - new Date(shift.clockIn).getTime()) / 60_000));
+}
+
+function sydneyClockMinutes(iso: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Australia/Sydney',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  return Number(parts.find(part => part.type === 'hour')?.value ?? 0) * 60 +
+    Number(parts.find(part => part.type === 'minute')?.value ?? 0);
+}
+
+function buildWorkforceComparisons(
+  staff: Array<{ id: string; name?: string | null; position?: string | null }>,
+  rosters: RosterShift[],
+  shifts: DirectorShift[],
+  weekStart: Date,
+  profileRates: Map<string, number>,
+  laborCostsByUser?: Record<string, number | null>,
+  rosterEstimatesByUser?: Record<string, number | null>,
+): WorkforceEmployeeComparison[] {
+  const now = new Date().toISOString();
+  const today = sydneyDateKey(now);
+  const nowMinutes = sydneyClockMinutes(now);
+  const employees = new Map<string, WorkforceEmployeeComparison>();
+  const ensureEmployee = (id: string, name?: string | null, position?: string | null) => {
+    let row = employees.get(id);
+    if (!row) {
+      row = {
+        id,
+        name: name ?? 'Unknown',
+        position: position ?? 'Staff',
+        scheduledMinutes: 0,
+        actualMinutes: 0,
+        breakMinutes: 0,
+        payableMinutes: 0,
+        hourlyRateCents: profileRates.get(id) ?? null,
+        rosterEstimateCents: null,
+        wageCents: profileRates.has(id) ? 0 : null,
+        daily: [],
+        exceptions: [],
+      };
+      employees.set(id, row);
+    }
+    return row;
+  };
+
+  for (const person of staff) ensureEmployee(person.id, person.name, person.position);
+  for (const shift of rosters) ensureEmployee(shift.userId, shift.userName, shift.role);
+  for (const shift of shifts) {
+    const employee = ensureEmployee(shift.userId, shift.name, shift.position);
+    if (shift.hourlyRateCents && shift.hourlyRateCents > 0) employee.hourlyRateCents = shift.hourlyRateCents;
+  }
+
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setUTCDate(date.getUTCDate() + index);
+    return date.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+  });
+
+  for (const employee of employees.values()) {
+    for (const date of days) {
+      const dayRoster = rosters.filter(shift => shift.userId === employee.id && shift.date === date)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+      const dayAttendance = shifts.filter(shift => shift.userId === employee.id && sydneyDateKey(shift.clockIn) === date)
+        .sort((a, b) => a.clockIn.localeCompare(b.clockIn));
+      const usedAttendance = new Set<string>();
+      const matched: WorkforceDailyComparison['matched'] = [];
+      const exceptions: string[] = [];
+
+      for (const roster of dayRoster) {
+        const rosterStart = rosterStartMinutes(roster.startTime);
+        const candidate = dayAttendance
+          .filter(attendance => !usedAttendance.has(attendance.id))
+          .map(attendance => {
+            const actualStart = sydneyClockMinutes(attendance.clockIn);
+            return { attendance, distance: Math.abs(actualStart - rosterStart) };
+          })
+          .sort((a, b) => a.distance - b.distance)[0];
+        if (candidate && candidate.distance <= 8 * 60) {
+          usedAttendance.add(candidate.attendance.id);
+          matched.push({ roster, attendance: candidate.attendance });
+          const actualStartMinutes = sydneyClockMinutes(candidate.attendance.clockIn);
+          if (actualStartMinutes - rosterStart > 10) exceptions.push('Late arrival');
+          if (!candidate.attendance.clockOut) exceptions.push('Missed clock-out');
+          else if (Math.abs(attendanceMinutes(candidate.attendance) - rosterShiftMinutes(roster.startTime, roster.endTime)) > 30) {
+            exceptions.push('Material time difference');
+          }
+        } else {
+          const rosterEndMinutes = rosterStartMinutes(roster.endTime);
+          const endDate = rosterEndMinutes <= rosterStart ? addDateKeyDays(date, 1) : date;
+          const endMinuteOfDay = rosterEndMinutes % (24 * 60);
+          if (endDate < today || (endDate === today && endMinuteOfDay <= nowMinutes)) {
+            exceptions.push('No matching attendance');
+          }
+        }
+        employee.scheduledMinutes += rosterShiftMinutes(roster.startTime, roster.endTime);
+      }
+
+      const unmatchedAttendance = dayAttendance.filter(attendance => !usedAttendance.has(attendance.id));
+      for (const attendance of unmatchedAttendance) {
+        exceptions.push(attendance.clockOut ? 'Unscheduled shift' : 'Unscheduled shift · missed clock-out');
+      }
+
+      for (const attendance of dayAttendance) {
+        if (attendance.clockOut) employee.actualMinutes += attendanceMinutes(attendance);
+        const breakMinutes = Math.max(0, attendance.unpaidBreakMins ?? 0);
+        employee.breakMinutes += breakMinutes;
+        const payable = Math.max(0, attendanceMinutes(attendance) - breakMinutes);
+        if (attendance.clockOut) employee.payableMinutes += payable;
+        if (attendance.hourlyRateCents && attendance.hourlyRateCents > 0 && employee.hourlyRateCents == null) {
+          employee.hourlyRateCents = attendance.hourlyRateCents;
+        }
+        if (attendance.clockOut && attendance.hourlyRateCents && attendance.hourlyRateCents > 0 && employee.wageCents !== null) {
+          employee.wageCents += Math.round(payable * attendance.hourlyRateCents / 60);
+        } else if (attendance.clockOut) {
+          employee.wageCents = null;
+        }
+      }
+
+      employee.exceptions.push(...exceptions);
+      employee.daily.push({ date, roster: dayRoster, matched, unmatchedAttendance, exceptions: [...new Set(exceptions)] });
+    }
+    const employeeRosters = rosters.filter(roster => roster.userId === employee.id);
+    const hasServerRosterEstimate = Object.prototype.hasOwnProperty.call(rosterEstimatesByUser ?? {}, employee.id);
+    employee.rosterEstimateCents = hasServerRosterEstimate
+      ? rosterEstimatesByUser?.[employee.id] ?? null
+      : employee.hourlyRateCents != null
+        ? Math.round(employee.scheduledMinutes * employee.hourlyRateCents / 60)
+        : null;
+    if (Object.prototype.hasOwnProperty.call(laborCostsByUser ?? {}, employee.id)) {
+      employee.wageCents = laborCostsByUser?.[employee.id] ?? null;
+    }
+  }
+
+  return [...employees.values()]
+    .filter(employee => employee.scheduledMinutes > 0 || employee.actualMinutes > 0 || employee.daily.some(day => day.exceptions.length > 0))
+    .map(employee => ({ ...employee, exceptions: [...new Set(employee.exceptions)] }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function WorkforceReconciliationPanel({
+  staff,
+  rosters,
+  shifts,
+  weekStart,
+  profileRates,
+  isManager,
+  focusedStaffId,
+  laborCostsByUser,
+  rosterEstimatesByUser,
+}: {
+  staff: Array<{ id: string; name?: string | null; position?: string | null }>;
+  rosters: RosterShift[];
+  shifts: DirectorShift[];
+  weekStart: Date;
+  profileRates: Map<string, number>;
+  isManager: boolean;
+  focusedStaffId?: string | null;
+  laborCostsByUser?: Record<string, number | null>;
+  rosterEstimatesByUser?: Record<string, number | null>;
+}) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const employees = useMemo(() => {
+    const all = buildWorkforceComparisons(staff, rosters, shifts, weekStart, profileRates, laborCostsByUser, rosterEstimatesByUser);
+    return focusedStaffId ? all.filter(employee => employee.id === focusedStaffId) : all;
+  }, [staff, rosters, shifts, weekStart, profileRates, laborCostsByUser, rosterEstimatesByUser, focusedStaffId]);
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={{ color: TEXT, fontSize: 14, fontWeight: '700' }}>Weekly workforce comparison</Text>
+        <Text style={{ color: MUTED, fontSize: 11 }}>{employees.length} employees</Text>
+      </View>
+      {employees.length === 0 ? (
+        <View style={[sc.empty, { padding: 20 }]}>
+          <Text style={sc.emptyTitle}>No roster or attendance this week</Text>
+          <Text style={sc.emptySub}>Rostered shifts appear here as schedule only, not as worked hours.</Text>
+        </View>
+      ) : employees.map(employee => {
+        const isExpanded = expanded === employee.id;
+        return (
+          <View key={employee.id} style={{ backgroundColor: CARD, borderRadius: 13, borderWidth: 1, borderColor: employee.exceptions.length ? '#FCD34D' : BORDER, overflow: 'hidden' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11 }}>
+              <Pressable accessibilityRole="button" onPress={() => setExpanded(isExpanded ? null : employee.id)} style={{ flex: 1, minWidth: 0 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: TEXT, fontSize: 13, fontWeight: '700', flexShrink: 1 }} numberOfLines={1}>{employee.name}</Text>
+                  <Text style={{ color: MUTED, fontSize: 10 }}>{capitalize(employee.position)}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 }}>
+                  {[
+                    ['Scheduled', formatHours(employee.scheduledMinutes / 60)],
+                    ['Actual', formatHours(employee.actualMinutes / 60)],
+                    ['Break', formatHours(employee.breakMinutes / 60)],
+                    ['Payable', formatHours(employee.payableMinutes / 60)],
+                    ['Roster est.', employee.rosterEstimateCents == null ? '—' : fmtAUD(employee.rosterEstimateCents)],
+                    ['Actual wages', employee.wageCents == null ? '—' : fmtAUD(employee.wageCents)],
+                  ].map(([label, value]) => (
+                    <View key={label} style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, backgroundColor: BG }}>
+                      <Text style={{ color: MUTED, fontSize: 9 }}>{label}</Text>
+                      <Text style={{ color: TEXT, fontSize: 10, fontWeight: '700' }}>{value}</Text>
+                    </View>
+                  ))}
+                </View>
+                {employee.exceptions.length > 0 && (
+                  <Text style={{ color: '#92400E', fontSize: 10, fontWeight: '600', marginTop: 6 }}>
+                    {employee.exceptions.join(' · ')}
+                  </Text>
+                )}
+              </Pressable>
+              {!isManager && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Open ${employee.name}'s staff profile`}
+                  onPress={() => router.push({ pathname: '/(director)/users', params: { mode: 'staff', staffId: employee.id } } as any)}
+                  style={{ paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: BLUE + '12' }}>
+                  <Text style={{ color: BLUE, fontSize: 10, fontWeight: '700' }}>Profile</Text>
+                </Pressable>
+              )}
+              <Feather name={isExpanded ? 'chevron-up' : 'chevron-down'} size={15} color={MUTED} />
+            </View>
+            {isExpanded && (
+              <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, paddingHorizontal: 11, paddingVertical: 5 }}>
+                {employee.daily.map(day => (
+                  <View key={day.date} style={{ paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
+                    <Text style={{ color: TEXT, fontSize: 11, fontWeight: '700' }}>
+                      {new Date(`${day.date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    </Text>
+                    {day.roster.length === 0 && day.unmatchedAttendance.length === 0 ? (
+                      <Text style={{ color: MUTED, fontSize: 10, marginTop: 3 }}>No roster or attendance</Text>
+                    ) : null}
+                    {day.matched.map(({ roster, attendance }) => (
+                      <Text key={roster.id} style={{ color: TEXT, fontSize: 10, marginTop: 3 }}>
+                        Roster {roster.startTime}–{roster.endTime} · Clock {fmtTimeShort(attendance.clockIn)}–{attendance.clockOut ? fmtTimeShort(attendance.clockOut) : 'Open'} · {attendance.unpaidBreakMins ?? 0}m break · {attendance.clockOut ? formatHours(Math.max(0, attendanceMinutes(attendance) - (attendance.unpaidBreakMins ?? 0)) / 60) : '—'} payable
+                      </Text>
+                    ))}
+                    {day.roster.filter(roster => !day.matched.some(matched => matched.roster.id === roster.id)).map(roster => (
+                      <Text key={roster.id} style={{ color: MUTED, fontSize: 10, marginTop: 3 }}>
+                        Roster {roster.startTime}–{roster.endTime} · No clock record
+                      </Text>
+                    ))}
+                    {day.unmatchedAttendance.map(attendance => (
+                      <Text key={attendance.id} style={{ color: '#92400E', fontSize: 10, marginTop: 3 }}>
+                        Unscheduled clock {fmtTimeShort(attendance.clockIn)}–{attendance.clockOut ? fmtTimeShort(attendance.clockOut) : 'Open'}
+                      </Text>
+                    ))}
+                    {day.exceptions.length > 0 && (
+                      <Text style={{ color: RED, fontSize: 10, fontWeight: '600', marginTop: 4 }}>{day.exceptions.join(' · ')}</Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function rosterShiftHours(startTime: string, endTime: string): string {
   const [sh, sm] = startTime.split(':').map(Number);
   const [eh, em] = endTime.split(':').map(Number);
@@ -785,20 +1118,79 @@ const rs = StyleSheet.create({
   statLabel:       { fontSize: 11, color: MUTED, marginTop: 1 },
 });
 
-// ── Pay Run Tab ───────────────────────────────────────────────────────────────
+// ── Payroll Tab ───────────────────────────────────────────────────────────────
 function PayRunTab({
-  payrollSummary, rangeShifts, rangeStart, rangeEnd, isManager, appliedRange, onApplyRange,
+  payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
 }: {
   payrollSummary: StaffPaySummary[];
   rangeShifts: DirectorShift[];
   rangeStart: Date;
   rangeEnd: Date;
+  weekStart: string;
   isManager: boolean;
-  appliedRange: WeekRangeKey;
-  onApplyRange: (k: Exclude<WeekRangeKey, 'custom'>) => void;
+  focusedStaffId?: string | null;
 }) {
+  const qc = useQueryClient();
   const [exporting,   setExporting]   = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const [confirmFinalize, setConfirmFinalize] = useState(false);
+  const runQuery = useQuery({
+    queryKey: ['director-payroll-run', weekStart],
+    queryFn: () => api.director.payrollRun(weekStart),
+    enabled: !isManager,
+    staleTime: 20_000,
+  });
+  const run = runQuery.data?.data ?? null;
+  const fullPayrollSummary: StaffPaySummary[] = run
+    ? run.employeeSnapshot.filter(employee => employee.shiftCount > 0).map(employee => ({
+      userId: employee.userId,
+      name: employee.employeeName,
+      position: employee.position,
+      approvedShifts: employee.shiftCount,
+      pendingShifts: 0,
+      totalHours: employee.payableMinutes / 60,
+      totalPayCents: employee.actualPayCents,
+      hasRate: employee.hourlyRateCents != null,
+    }))
+    : incomingPayrollSummary;
+  const payrollSummary = focusedStaffId
+    ? fullPayrollSummary.filter(employee => employee.userId === focusedStaffId)
+    : fullPayrollSummary;
+  const allSnapshotShifts: DirectorShift[] = run
+    ? run.shifts.map(shift => ({
+      id: shift.shiftId,
+      userId: shift.userId,
+      name: shift.employeeName,
+      position: shift.position,
+      clockIn: shift.clockIn,
+      clockOut: shift.clockOut,
+      hoursWorked: (shift.payableMinutes / 60).toFixed(2),
+      unpaidBreakMins: shift.breakMinutes,
+      hourlyRateCents: shift.hourlyRateCents,
+      approvedAt: shift.approvedAt,
+      approvedById: shift.approvedById ?? undefined,
+    }))
+    : incomingRangeShifts.filter(shift => !!shift.clockOut && !!shift.approvedAt);
+  const rangeShifts = focusedStaffId
+    ? allSnapshotShifts.filter(shift => shift.userId === focusedStaffId)
+    : allSnapshotShifts;
+  const createRunMutation = useMutation({
+    mutationFn: () => api.director.createPayrollRun(weekStart),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['director-payroll-run', weekStart] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+    onError: (error: unknown) => Alert.alert('Could not prepare payroll', getErrorMessage(error, 'Could not create the payroll review.')),
+  });
+  const finalizeRunMutation = useMutation({
+    mutationFn: (runId: string) => api.director.finalizePayrollRun(runId),
+    onSuccess: async () => {
+      setConfirmFinalize(false);
+      await qc.invalidateQueries({ queryKey: ['director-payroll-run', weekStart] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+    onError: (error: unknown) => Alert.alert('Could not finalize payroll', getErrorMessage(error, 'Could not finalize this payroll run.')),
+  });
 
   const totalGross = payrollSummary.reduce((a, s) => a + s.totalPayCents, 0);
   const totalHours = payrollSummary.reduce((a, s) => a + s.totalHours, 0);
@@ -806,6 +1198,7 @@ function PayRunTab({
   const taxEst     = Math.round(totalGross * 0.2);
   const netPay     = totalGross - taxEst;
   const superAmt   = Math.round(totalGross * 0.11);
+  const approvedCount = incomingRangeShifts.filter(shift => !!shift.clockOut && !!shift.approvedAt).length;
 
   const sharePaySlip = async (html: string, name: string) => {
     if (Platform.OS === 'web') {
@@ -849,31 +1242,72 @@ function PayRunTab({
     } finally { setExporting(false); }
   };
 
-  const PERIOD_OPTS: Array<{ key: Exclude<WeekRangeKey, 'custom'>; label: string }> = [
-    { key: 'w0', label: 'This Week' },
-    { key: 'w1', label: 'Last Week' },
-    { key: 'w2', label: '2 Weeks Ago' },
-    { key: 'w3', label: '3 Weeks Ago' },
-  ];
-
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-      {/* Period selector */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}>
-        {PERIOD_OPTS.map(({ key, label }) => (
-          <Pressable key={key} onPress={() => { onApplyRange(key); Haptics.selectionAsync(); }}
-            style={[pr.periodChip, appliedRange === key && { backgroundColor: TEXT, borderColor: TEXT }]}>
-            <Text style={[pr.periodChipText, { color: appliedRange === key ? '#fff' : MUTED }]}>{label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      {!isManager && (
+        <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 12, padding: 14, backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER }}>
+          {runQuery.isLoading && <ActivityIndicator color={BLUE} style={{ alignSelf: 'flex-start', marginBottom: 8 }} />}
+          {runQuery.isError && (
+            <Pressable onPress={() => { void runQuery.refetch(); }} style={{ marginBottom: 8 }}>
+              <Text style={{ color: RED, fontSize: 11, fontWeight: '600' }}>Payroll history failed to load. Tap to retry.</Text>
+            </Pressable>
+          )}
+          <Text style={{ fontSize: 13, fontWeight: '700', color: TEXT }}>
+            {run ? (run.status === 'finalized' ? 'Finalized payroll snapshot' : 'Payroll review draft') : 'Payroll review'}
+          </Text>
+          {run ? (
+            <>
+              <Text style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 18 }}>
+                Roster estimate {fmtAUD(run.rosterEstimatedCents)} · approved payable wages {fmtAUD(run.actualPayableCents)} · {run.approvedShiftCount} shifts
+              </Text>
+              <Text style={{ fontSize: 11, color: MUTED, marginTop: 3 }}>
+                Saved rates and roster details stay unchanged if staff profiles are updated later.
+              </Text>
+              {run.rosterSnapshot.some(shift => shift.estimatedPayCents == null) && (
+                <Text style={{ fontSize: 11, color: AMBER, marginTop: 4 }}>
+                  Roster estimate is partial because some scheduled shifts have no saved hourly rate.
+                </Text>
+              )}
+              {run.status === 'draft' && (confirmFinalize ? (
+                <View style={{ marginTop: 10, padding: 11, borderRadius: 10, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FED7AA', gap: 8 }}>
+                  <Text style={{ color: '#92400E', fontSize: 12, fontWeight: '700' }}>Confirm finalization?</Text>
+                  <Text style={{ color: '#92400E', fontSize: 11, lineHeight: 16 }}>This locks this week’s saved pay and roster snapshots.</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Pressable onPress={() => setConfirmFinalize(false)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: CARD }}>
+                      <Text style={{ color: TEXT, fontSize: 11, fontWeight: '600' }}>Keep reviewing</Text>
+                    </Pressable>
+                    <Pressable onPress={() => finalizeRunMutation.mutate(run.id)} disabled={finalizeRunMutation.isPending}
+                      style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: NAVY, opacity: finalizeRunMutation.isPending ? 0.5 : 1 }}>
+                      {finalizeRunMutation.isPending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Confirm finalization</Text>}
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Pressable onPress={() => setConfirmFinalize(true)} style={{ alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, backgroundColor: NAVY }}>
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Review and finalize payroll</Text>
+                </Pressable>
+              ))}
+            </>
+          ) : (
+            <>
+              <Text style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 18 }}>
+                Prepare a fixed review draft using completed approved shifts and current staff pay rules.
+              </Text>
+              <Pressable onPress={() => createRunMutation.mutate()} disabled={createRunMutation.isPending || approvedCount === 0 || runQuery.isLoading || runQuery.isError}
+                style={{ alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, backgroundColor: BLUE, opacity: createRunMutation.isPending || approvedCount === 0 || runQuery.isLoading || runQuery.isError ? 0.5 : 1 }}>
+                {createRunMutation.isPending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Prepare payroll review</Text>}
+              </Pressable>
+              {approvedCount === 0 && <Text style={{ color: AMBER, fontSize: 11, marginTop: 6 }}>Approve at least one completed shift first.</Text>}
+            </>
+          )}
+        </View>
+      )}
 
       {/* Hero wages card */}
       <View style={[pr.heroCard, { marginHorizontal: 16, marginBottom: 12 }]}>
         <View style={pr.heroCircle1} /><View style={pr.heroCircle2} />
-        <Text style={pr.heroLabel}>TOTAL GROSS WAGES</Text>
-        <Text style={pr.heroAmount}>{fmtAUD(totalGross)}</Text>
+        <Text style={pr.heroLabel}>{run ? 'SNAPSHOTTED APPROVED PAYABLE WAGES' : 'APPROVED PAYABLE WAGES PREVIEW'}</Text>
+        <Text style={pr.heroAmount}>{run ? fmtAUD(run.actualPayableCents) : fmtAUD(totalGross)}</Text>
         <View style={{ flexDirection: 'row', gap: 24, marginTop: 10 }}>
           {([
             [formatHours(totalHours), 'Total Hours'],
@@ -888,15 +1322,11 @@ function PayRunTab({
         </View>
         {!isManager && (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-            <Pressable onPress={downloadAllPaySlips} disabled={exporting || payrollSummary.length === 0}
-              style={[pr.heroBtn, { backgroundColor: BLUE, opacity: (exporting || payrollSummary.length === 0) ? 0.5 : 1 }]}>
+            <Pressable onPress={downloadAllPaySlips} disabled={exporting || payrollSummary.length === 0 || run?.status !== 'finalized'}
+              style={[pr.heroBtn, { backgroundColor: BLUE, opacity: (exporting || payrollSummary.length === 0 || run?.status !== 'finalized') ? 0.5 : 1 }]}>
               {exporting
                 ? <ActivityIndicator size="small" color="#fff" />
-                : <><Feather name="download" size={13} color="#fff" /><Text style={pr.heroBtnText}>All Pay Slips</Text></>}
-            </Pressable>
-            <Pressable style={[pr.heroBtn, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
-              <Feather name="upload" size={13} color="#fff" />
-              <Text style={pr.heroBtnText}>Export MYOB</Text>
+                : <><Feather name="download" size={13} color="#fff" /><Text style={pr.heroBtnText}>Finalized Pay Slips</Text></>}
             </Pressable>
           </View>
         )}
@@ -964,8 +1394,8 @@ function PayRunTab({
               {/* Actions */}
               {!isManager && (
                 <View style={pr.actionsRow}>
-                  <Pressable onPress={() => downloadPaySlip(s)} disabled={isExporting}
-                    style={[pr.actionBtn, { flex: 1, borderColor: BLUE, backgroundColor: BLUE + '10', opacity: isExporting ? 0.5 : 1 }]}>
+                  <Pressable onPress={() => downloadPaySlip(s)} disabled={isExporting || run?.status !== 'finalized'}
+                    style={[pr.actionBtn, { flex: 1, borderColor: BLUE, backgroundColor: BLUE + '10', opacity: isExporting || run?.status !== 'finalized' ? 0.5 : 1 }]}>
                     {isExporting
                       ? <ActivityIndicator size="small" color={BLUE} />
                       : <><Feather name="download" size={13} color={BLUE} /><Text style={[pr.actionBtnText, { color: BLUE }]}>Pay Slip PDF</Text></>}
@@ -1213,7 +1643,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
     setSaving(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      const dateStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+      const dateStr = base.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
       if (mode === 'add' && target === 'roster') {
         await api.director.rosterCreate({
           userId: selectedStaff!.id,
@@ -1529,14 +1959,16 @@ const BULK_TIME_PRESETS = [
 ] as const;
 
 function dateToYMD(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return d.toISOString().slice(0, 10);
 }
 
 function fmtYmdShort(ymd: string): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(y!, m! - 1, d!);
-  const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()];
-  return `${dow} ${dt.getDate()} ${MONTH_NAMES[dt.getMonth()]}`;
+  return new Date(`${ymd}T00:00:00.000Z`).toLocaleDateString('en-AU', {
+    timeZone: 'Australia/Sydney',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
 }
 
 function calcShiftHoursLabel(startHHMM: string, endHHMM: string, breakMins: number): string | null {
@@ -1587,13 +2019,13 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
 
   const weekStart = useMemo(() => {
     const d = getMondayOfWeek(0);
-    d.setDate(d.getDate() + weekOffset * 7);
+    d.setUTCDate(d.getUTCDate() + weekOffset * 7);
     return d;
   }, [weekOffset]);
 
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart);
-    d.setDate(d.getDate() + i);
+    d.setUTCDate(d.getUTCDate() + i);
     return { date: d, ymd: dateToYMD(d), dayName: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]! };
   }), [weekStart]);
 
@@ -2263,12 +2695,14 @@ type StatusFilter = 'all' | 'pending' | 'approved';
 export default function DirectorTimesheetsScreen() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const routeParams = useLocalSearchParams<{ tab?: string; staffId?: string; weekStart?: string }>();
   const { width } = useWindowDimensions();
   const isManager = user?.role === 'manager';
   const isDesktopWeb = Platform.OS === 'web' && width >= 768;
   const canBulkDelete = isDesktopWeb && !isManager;
 
   const [activeTab, setActiveTab] = useState<TimesheetTab>('roster');
+  const [weekOffset, setWeekOffset] = useState(0);
 
   // appliedRange = what's actually filtering the list; panelOpen = custom picker visible
   const [appliedRange, setAppliedRange] = useState<WeekRangeKey>('w0');
@@ -2292,11 +2726,46 @@ export default function DirectorTimesheetsScreen() {
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [bulkDeleteError,   setBulkDeleteError]   = useState<string | null>(null);
   const [bulkDeleteNotice,  setBulkDeleteNotice]  = useState<string | null>(null);
+  React.useEffect(() => {
+    if (routeParams.tab === 'roster' || routeParams.tab === 'timesheets' || routeParams.tab === 'payrun') {
+      setActiveTab(routeParams.tab);
+    }
+    if (routeParams.staffId) setPersonFilter(routeParams.staffId);
+    if (routeParams.weekStart) {
+      const offset = getWeekOffsetFromStart(routeParams.weekStart);
+      if (offset != null) setWeekOffset(offset);
+    }
+  }, [routeParams.tab, routeParams.staffId, routeParams.weekStart]);
+
+  const { rangeStart, rangeEnd } = useMemo(() => {
+    const start = getMondayAtOffset(weekOffset);
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 6);
+    return { rangeStart: start, rangeEnd: end };
+  }, [weekOffset]);
+  const weekStartStr = rangeStart.toISOString().slice(0, 10);
+  const weekEndStr = rangeEnd.toISOString().slice(0, 10);
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['director-timesheets'],
-    queryFn: () => api.director.timesheets(),
+    queryKey: ['director-timesheets', weekStartStr],
+    queryFn: () => api.director.timesheets(weekStartStr),
     staleTime: 30_000,
+  });
+  const { data: rosterData } = useQuery({
+    queryKey: ['director-roster', weekStartStr],
+    queryFn: () => api.director.roster(weekStartStr),
+    staleTime: 30_000,
+  });
+  const { data: workforceStaffData } = useQuery({
+    queryKey: ['director-roster-staff'],
+    queryFn: () => api.director.rosterStaff(),
+    staleTime: 60_000,
+  });
+  const { data: usersRatesData } = useQuery({
+    queryKey: ['director-users-rates'],
+    queryFn: () => api.director.users(),
+    enabled: !isManager,
+    staleTime: 120_000,
   });
   const { data: staffData } = useQuery({
     queryKey: ['director-staff-list'],
@@ -2310,22 +2779,21 @@ export default function DirectorTimesheetsScreen() {
 
   // staffList already includes position from server (LEFT JOIN on staff_profiles)
 
-  const { rangeStart, rangeEnd } = useMemo(() => {
-    if (appliedRange === 'custom') {
-      const start = customFrom ? new Date(customFrom) : getMondayOfWeek(0);
-      start.setHours(0, 0, 0, 0);
-      const end = customTo ? new Date(customTo) : getSundayOfWeek(0);
-      end.setHours(23, 59, 59, 999);
-      return { rangeStart: start, rangeEnd: end };
-    }
-    const weeksAgo = parseInt(appliedRange[1]);
-    return { rangeStart: getMondayOfWeek(weeksAgo), rangeEnd: getSundayOfWeek(weeksAgo) };
-  }, [appliedRange, customFrom, customTo]);
-
   const rangeShifts = useMemo(() =>
-    allShifts.filter(s => new Date(s.clockIn) >= rangeStart && new Date(s.clockIn) <= rangeEnd),
-    [allShifts, rangeStart, rangeEnd],
+    allShifts.filter(s => {
+      const date = sydneyDateKey(s.clockIn);
+      return date >= weekStartStr && date <= weekEndStr;
+    }),
+    [allShifts, weekStartStr, weekEndStr],
   );
+  const profileRates = useMemo(() => {
+    const rates = new Map<string, number>();
+    for (const employee of usersRatesData?.data ?? []) {
+      const rate = employee.staffProfile?.hourlyRateCents;
+      if (rate && rate > 0) rates.set(employee.id, rate);
+    }
+    return rates;
+  }, [usersRatesData]);
 
   // Person filter pills (derived from range shifts)
   const people = useMemo(() => {
@@ -2356,7 +2824,10 @@ export default function DirectorTimesheetsScreen() {
       .map(e => e[1]);
   }, [filtered]);
 
-  const payrollSummary = useMemo(() => buildPayrollSummary(rangeShifts), [rangeShifts]);
+  const payrollSummary = useMemo(() =>
+    buildPayrollSummary(rangeShifts.filter(s => !!s.clockOut && !!s.approvedAt)),
+    [rangeShifts],
+  );
 
   const stats = useMemo(() => {
     const done = filtered.filter(s => s.clockOut);
@@ -2547,10 +3018,25 @@ export default function DirectorTimesheetsScreen() {
     >
       {/* ── Tab bar ─────────────────────────────────────────────────────── */}
       <TimesheetTabBar active={activeTab} onChange={setActiveTab} />
+      <SharedWeekNavigator
+        weekOffset={weekOffset}
+        weekStart={rangeStart}
+        weekEnd={rangeEnd}
+        onChange={setWeekOffset}
+      />
 
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
-        <RosterTab onAddShift={openAdd} onEditShift={openEditRoster} focusDate={rosterFocusDate} />
+        <RosterTab
+          onAddShift={openAdd}
+          onEditShift={openEditRoster}
+          focusDate={rosterFocusDate}
+          weekOffset={weekOffset}
+          onWeekOffsetChange={setWeekOffset}
+          focusStaffId={routeParams.staffId}
+          profileRates={profileRates}
+          rosterEstimatesByUser={rosterData?.rosterEstimatesByUser}
+        />
       )}
 
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
@@ -2560,9 +3046,9 @@ export default function DirectorTimesheetsScreen() {
           rangeShifts={rangeShifts}
           rangeStart={rangeStart}
           rangeEnd={rangeEnd}
+          weekStart={weekStartStr}
           isManager={isManager}
-          appliedRange={appliedRange}
-          onApplyRange={k => { setAppliedRange(k); setPersonFilter('all'); setCustomFrom(null); setCustomTo(null); }}
+          focusedStaffId={routeParams.staffId}
         />
       )}
 
@@ -2575,7 +3061,7 @@ export default function DirectorTimesheetsScreen() {
       >
         {/* ── Top bar ─────────────────────────────────────────────────────── */}
         {/* The menu's z-index cannot escape this row's browser stacking context. */}
-        <View style={[sc.topBar, { paddingTop: 8 }, Platform.OS === 'web' && { position: 'relative', zIndex: 30 }]}>
+        {false && <View style={[sc.topBar, { paddingTop: 8 }, Platform.OS === 'web' && { position: 'relative', zIndex: 30 }]}>
           <View style={sc.locationPill}>
             <Feather name="map-pin" size={12} color={MUTED} />
             <Text style={sc.locationText}>Butterfield</Text>
@@ -2600,10 +3086,10 @@ export default function DirectorTimesheetsScreen() {
               Haptics.selectionAsync();
             }}
           />
-        </View>
+        </View>}
 
         {/* ── Custom date-range panel ──────────────────────────────────────── */}
-        {panelOpen && (
+        {false && panelOpen && (
           <View style={sc.customPanel}>
             <View style={sc.customPanelRow}>
               {/* From calendar */}
@@ -2691,6 +3177,18 @@ export default function DirectorTimesheetsScreen() {
               <Text style={sc.summaryValue}>{stats.completed}</Text>
             </View>
           </View>
+
+          <WorkforceReconciliationPanel
+            staff={workforceStaffData?.data ?? []}
+            rosters={rosterData?.data ?? []}
+            shifts={rangeShifts}
+            weekStart={rangeStart}
+            profileRates={profileRates}
+            isManager={isManager}
+            focusedStaffId={routeParams.staffId}
+            laborCostsByUser={data?.laborCostsByUser}
+            rosterEstimatesByUser={rosterData?.rosterEstimatesByUser}
+          />
 
           {/* ── Person filter pills ──────────────────────────────────────────── */}
           {people.length > 1 && (
@@ -2907,20 +3405,7 @@ export default function DirectorTimesheetsScreen() {
             setRosterFocusDate(new Date(savedDate));
             return;
           }
-          // Make sure a newly added timesheet is immediately visible even if its
-          // date is outside the currently selected week or hidden by filters.
-          if (savedDate < rangeStart || savedDate > rangeEnd) {
-            const mon = new Date(savedDate);
-            const dow = mon.getDay();
-            mon.setDate(mon.getDate() - (dow === 0 ? 6 : dow - 1));
-            mon.setHours(0, 0, 0, 0);
-            const sun = new Date(mon);
-            sun.setDate(mon.getDate() + 6);
-            sun.setHours(23, 59, 59, 999);
-            setCustomFrom(mon);
-            setCustomTo(sun);
-            setAppliedRange('custom');
-          }
+          setWeekOffset(getWeekOffsetForDate(savedDate));
           if (statusFilter === 'approved') setStatusFilter('all');
           if (personFilter !== 'all') setPersonFilter('all');
         }}
@@ -2938,18 +3423,7 @@ export default function DirectorTimesheetsScreen() {
               setRosterFocusDate(new Date(firstDate));
               return;
             }
-            if (firstDate < rangeStart || firstDate > rangeEnd) {
-              const mon = new Date(firstDate);
-              const dow = mon.getDay();
-              mon.setDate(mon.getDate() - (dow === 0 ? 6 : dow - 1));
-              mon.setHours(0, 0, 0, 0);
-              const sun = new Date(mon);
-              sun.setDate(mon.getDate() + 6);
-              sun.setHours(23, 59, 59, 999);
-              setCustomFrom(mon);
-              setCustomTo(sun);
-              setAppliedRange('custom');
-            }
+            setWeekOffset(getWeekOffsetForDate(firstDate));
             if (statusFilter === 'approved') setStatusFilter('all');
             if (personFilter !== 'all') setPersonFilter('all');
           }}

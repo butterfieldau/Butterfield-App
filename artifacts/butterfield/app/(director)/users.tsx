@@ -74,7 +74,7 @@ type CreateType = 'staff' | 'wholesale' | 'shop_display';
 type UsersMode = 'wholesale' | 'staff' | 'pos' | 'deleted';
 
 export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode } = {}) {
-  const params = useLocalSearchParams<{ mode?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; tab?: string; staffId?: string }>();
   const routeMode = params.mode === 'wholesale' || params.mode === 'staff' || params.mode === 'pos' || params.mode === 'deleted'
     ? params.mode
     : undefined;
@@ -101,6 +101,9 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
   const [selectedShopDisplayUser, setSelectedShopDisplayUser] = useState<ShopDisplayUser | null>(null);
   const [showTerminated, setShowTerminated] = useState(false);
   const [search, setSearch] = useState('');
+  useEffect(() => {
+    if (params.staffId) setSelectedStaffId(params.staffId);
+  }, [params.staffId]);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['director-users', showTerminated, search],
     queryFn: () => api.director.users({ includeTerminated: showTerminated, search }),

@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useState, useCallback, useMemo } from 'react';
+import { Redirect } from 'expo-router';
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
@@ -518,6 +519,8 @@ const rm = StyleSheet.create({
 
 // ── Main Screen ────────────────────────────────────────────────────────────────
 export default function DirectorRosterScreen() {
+  return <Redirect href="/(director)/timesheets" />;
+
   const qc = useQueryClient();
 
   const [weekStart, setWeekStart] = useState(() => toYMD(toMonday(new Date())));

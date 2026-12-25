@@ -2,17 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fixture = vi.hoisted(() => ({
   rows: [{ id: 'one', userId: 'staff-a' }],
   approved: [{ id: 'one' }],
-  ids: vi.fn(), lock: vi.fn(), set: vi.fn(), predicate: vi.fn(),
+  ids: vi.fn(), lock: vi.fn(), set: vi.fn(), predicate: vi.fn(), audit: vi.fn(),
 }));
 vi.mock('@workspace/db', () => ({
   staffShiftsTable: { id: 'id', userId: 'user', clockOut: 'out', approvedAt: 'approval' },
+  usersTable: { id: 'user-id', name: 'user-name', role: 'user-role' },
+  auditLogsTable: { id: 'audit-id' },
   db: { transaction: async (work: any) => work({
-    select: () => ({ from: () => ({ where: (predicate: unknown) => {
-      fixture.ids(predicate);
-      return { orderBy: () => ({ for: async (lock: string) => {
-        fixture.lock(lock); return fixture.rows;
-      } }) };
-    } }) }),
+    select: () => ({ from: (table: unknown) => ({
+      where: (predicate: unknown) => (table as { id?: string }).id === 'user-id'
+        ? Promise.resolve([{ name: 'Director', role: 'director' }])
+        : (() => {
+          fixture.ids(predicate);
+          return { orderBy: () => ({ for: async (lock: string) => {
+            fixture.lock(lock); return fixture.rows;
+          } }) };
+        })(),
+    }) }),
     update: () => ({ set: (values: unknown) => {
       fixture.set(values);
       return { where: (predicate: unknown) => {
@@ -20,6 +26,7 @@ vi.mock('@workspace/db', () => ({
         return { returning: async () => fixture.approved };
       } };
     } }),
+    insert: () => ({ values: async (values: unknown) => fixture.audit(values) }),
   }) },
 }));
 vi.mock('drizzle-orm', () => ({
@@ -46,6 +53,13 @@ describe('bulk timesheet approval', () => {
     expect(fixture.predicate.mock.calls[0][0]).toContainEqual(['null', 'approval']);
     expect(fixture.predicate.mock.calls[0][0]).toContainEqual(['not-null', 'out']);
     expect(fixture.predicate.mock.calls[0][0]).toContainEqual(['in', 'id', ['one']]);
+    expect(fixture.audit).toHaveBeenCalledWith([expect.objectContaining({
+      actorUserId: 'director',
+      actorName: 'Director',
+      actorRole: 'director',
+      entityId: 'one',
+      action: 'timesheet_approved',
+    })]);
   });
   it('deduplicates ids and safely skips previously approved or active shifts', async () => {
     fixture.approved = [];

@@ -18,7 +18,6 @@ const CORE: CoreItem[] = [
   { label: 'Customers',   href: '/(director)/customers',   icon: 'user-check',  match: ['(director)', 'customers'] },
   { label: 'Reports',     href: '/director-reports',       icon: 'bar-chart-2', match: ['director-reports'] },
   { label: 'Timesheets',  href: '/(director)/timesheets',  icon: 'clock',       match: ['(director)', 'timesheets'] },
-  { label: 'Roster',      href: '/director-roster',        icon: 'calendar',    match: ['director-roster'] },
   { label: 'Staff Hub',   href: '/director-staffhub',      icon: 'briefcase',   match: ['director-staffhub'] },
   { label: 'Schedule',    href: '/(director)/schedule',    icon: 'list',        match: ['(director)', 'schedule'] },
   { label: 'Profile',     href: '/(director)/profile',     icon: 'user',        match: ['(director)', 'profile'] },

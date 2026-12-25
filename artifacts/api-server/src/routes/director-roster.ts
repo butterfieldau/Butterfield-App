@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import { db, staffRosterTable, usersTable, staffProfilesTable } from '@workspace/db';
-import { eq, and, gte, lte, desc } from 'drizzle-orm';
+import { eq, and, gte, lte, desc, inArray } from 'drizzle-orm';
 import { requireRole } from '../middlewares/auth.js';
 import { requireManagerPermission } from '../middlewares/managerPermission.js';
 import { notifyUser } from '../lib/notificationService.js';
@@ -21,6 +21,15 @@ function formatTime12h(time: string): string {
   const suffix = h >= 12 ? 'PM' : 'AM';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${mStr} ${suffix}`;
+}
+
+function scheduledMinutesBetween(startTime: string, endTime: string): number {
+  const [startHour, startMinute] = startTime.split(':').map(Number);
+  const [endHour, endMinute] = endTime.split(':').map(Number);
+  const start = startHour! * 60 + startMinute!;
+  let end = endHour! * 60 + endMinute!;
+  if (end <= start) end += 24 * 60;
+  return end - start;
 }
 
 const router = Router();
@@ -73,10 +82,32 @@ router.get('/roster', requireTimesheets, async (req, res) => {
           return [first, ...rest].flat().flat();
         })
     : [];
+  const profiles = userIds.length > 0
+    ? await db.select({
+        userId: staffProfilesTable.userId,
+        hourlyRateCents: staffProfilesTable.hourlyRateCents,
+      }).from(staffProfilesTable).where(inArray(staffProfilesTable.userId, userIds))
+    : [];
   const nameMap = Object.fromEntries(users.map(u => [u.id, u.name ?? '']));
+  const rateMap = new Map(profiles.map(profile => [profile.userId, profile.hourlyRateCents]));
+  const rosterEstimates = new Map<string, number | null>();
+
+  for (const shift of shifts) {
+    if (!rosterEstimates.has(shift.userId)) rosterEstimates.set(shift.userId, 0);
+    const rate = rateMap.get(shift.userId) ?? 0;
+    const current = rosterEstimates.get(shift.userId);
+    if (rate <= 0) rosterEstimates.set(shift.userId, null);
+    else if (current != null) {
+      rosterEstimates.set(
+        shift.userId,
+        current + Math.round(scheduledMinutesBetween(shift.startTime, shift.endTime) * rate / 60),
+      );
+    }
+  }
 
   return res.json({
     data: shifts.map(s => ({ ...s, userName: nameMap[s.userId] ?? null })),
+    rosterEstimatesByUser: Object.fromEntries(rosterEstimates),
   });
 });
 

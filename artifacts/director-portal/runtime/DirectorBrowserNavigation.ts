@@ -15,7 +15,6 @@ export const CORE: CoreItem[] = [
   { label: 'Customers', href: '/(director)/customers', icon: 'user-check', match: ['(director)', 'customers'] },
   { label: 'Reports', href: '/director-reports', icon: 'bar-chart-2', match: ['director-reports'] },
   { label: 'Timesheets', href: '/(director)/timesheets', icon: 'clock', match: ['(director)', 'timesheets'] },
-  { label: 'Roster', href: '/director-roster', icon: 'calendar', match: ['director-roster'] },
   { label: 'Staff Hub', href: '/director-staffhub', icon: 'briefcase', match: ['director-staffhub'] },
   { label: 'Schedule', href: '/(director)/schedule', icon: 'list', match: ['(director)', 'schedule'] },
   { label: 'Profile', href: '/(director)/profile', icon: 'user', match: ['(director)', 'profile'] },
@@ -42,7 +41,7 @@ export type NavigationItem = {
 export const CORE_GROUPS = [
   { key: 'overview', label: 'Overview', entries: ['Dashboard'] },
   { key: 'business', label: 'Business', entries: ['Orders', 'People', 'Products', 'Customers', 'Reports'] },
-  { key: 'operations', label: 'Operations', entries: ['Timesheets', 'Roster', 'Staff Hub', 'Schedule', 'Tables & QR', 'Vault'] },
+  { key: 'operations', label: 'Operations', entries: ['Timesheets', 'Staff Hub', 'Schedule', 'Tables & QR', 'Vault'] },
   { key: 'management', label: 'Management', entries: ['Directors', 'Managers & permissions', 'Staff accounts', 'Staff shift confirmations', 'Profile', 'Send push'] },
 ];
 

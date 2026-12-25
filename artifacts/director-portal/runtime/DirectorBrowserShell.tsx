@@ -91,7 +91,6 @@ function Shell({ children, segments }: { children: React.ReactNode; segments: st
     'Customers': 'users',
     'Reports': 'reports',
     'Timesheets': 'timesheets',
-    'Roster': 'timesheets',
     'Staff Hub': 'director_only',
     'Schedule': 'director_only',
     'Profile': null,

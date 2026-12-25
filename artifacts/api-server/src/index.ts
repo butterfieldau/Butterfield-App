@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { ensureLinklySchemaReady, recoverOrPollTransaction } from "./lib/linklyCloud.js";
 import { ensureLoginHistorySchemaReady } from "./lib/ensureLoginHistorySchemaReady.js";
 import { ensureRosterSchemaReady } from "./lib/ensureRosterSchemaReady.js";
+import { ensureDirectorPayrollSchemaReady } from "./lib/ensureDirectorPayrollSchemaReady.js";
 import { ensureProductsSchemaReady, repairProductCategoryLinks } from "./lib/ensureProductsSchemaReady.js";
 import { ensureOrderModificationSchemaReady } from "./lib/ensureOrderModificationSchemaReady.js";
 
@@ -142,6 +143,7 @@ Promise.resolve()
   .then(() => ensureLoyaltySchemaReady())
   .then(() => ensureLoginHistorySchemaReady())
   .then(() => ensureRosterSchemaReady())
+  .then(() => ensureDirectorPayrollSchemaReady())
   .then(() => ensureShopDisplaySchemaReady())
   .then(() => ensureScheduledNotificationSchemaReady())
   .then(() => ensureRegisterSchemaReady())
