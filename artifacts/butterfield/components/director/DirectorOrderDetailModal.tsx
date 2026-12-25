@@ -103,7 +103,7 @@ function SecondaryActionRow({ icon, label, onPress, loading, border = true }: {
 export default function DirectorOrderDetailModal({
   order, visible, onClose, onStatusChange, onAcceptOrder, onPrintReceipt,
   onViewInvoice, printing, canCancelRefund, onEditWholesale, onAdjustWholesale,
-  onSendRevisedInvoice, onMarkPaid,
+  onSendRevisedInvoice, onMarkPaid, canViewFinancials = true,
 }: {
   order: ApiOrder | null; visible: boolean; onClose: () => void;
   onStatusChange: (id: string, status: string, cancelReason?: string) => Promise<void>;
@@ -116,6 +116,7 @@ export default function DirectorOrderDetailModal({
   onAdjustWholesale?: (order: ApiOrder) => void;
   onSendRevisedInvoice?: (order: ApiOrder) => void;
   onMarkPaid?: (order: ApiOrder) => void;
+  canViewFinancials?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [updating, setUpdating]         = useState(false);
@@ -538,13 +539,15 @@ export default function DirectorOrderDetailModal({
                     </View>
                   )}
                 </View>
-                <Text style={{ fontSize: 15, fontWeight: '500', color: TEXT, flexShrink: 0 }}>
-                  ${(item.lineTotalCents / 100).toFixed(2)}
-                </Text>
+                {(!isWholesale || canViewFinancials) && (
+                  <Text style={{ fontSize: 15, fontWeight: '500', color: TEXT, flexShrink: 0 }}>
+                    ${(item.lineTotalCents / 100).toFixed(2)}
+                  </Text>
+                )}
               </View>
             ))}
             {/* Summary footer */}
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, paddingTop: 14, marginTop: 2, gap: 8, backgroundColor: '#FAFAFA', marginHorizontal: -16, paddingHorizontal: 16 }}>
+            {(!isWholesale || canViewFinancials) && <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, paddingTop: 14, marginTop: 2, gap: 8, backgroundColor: '#FAFAFA', marginHorizontal: -16, paddingHorizontal: 16 }}>
               {discountCents > 0 && (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={{ fontSize: 14, color: TEXT_MUTED }}>Discount</Text>
@@ -587,18 +590,18 @@ export default function DirectorOrderDetailModal({
                   )}
                 </View>
               )}
-            </View>
+            </View>}
           </View>
 
           {/* ── Secondary actions card ─────────────────────────────── */}
           <View style={[d.card, { marginBottom: 20 }]}>
-            <SecondaryActionRow
+            {(!isWholesale || canViewFinancials) && <SecondaryActionRow
               icon="printer"
               label="Print Receipt"
               onPress={onPrintReceipt}
               loading={printing}
-            />
-            {isWholesale && (order.invoicePdfUrl || order.invoiceUrl || order.stripeInvoiceId) && (
+            />}
+            {isWholesale && canViewFinancials && (order.invoicePdfUrl || order.invoiceUrl || order.stripeInvoiceId) && (
               <SecondaryActionRow
                 icon="file-text"
                 label={`View Invoice ${order.invoiceNumber ?? ''}`}
@@ -618,7 +621,7 @@ export default function DirectorOrderDetailModal({
           {/* ── Wholesale action buttons ───────────────────────────── */}
           {isWholesale && (
             <View style={{ gap: 10, marginBottom: 20 }}>
-              {onEditWholesale && !isWholesaleOrderPaid(order) && !['dispatched', 'delivered', 'cancelled', 'refunded', 'completed'].includes(order.status) && (
+              {canViewFinancials && onEditWholesale && !isWholesaleOrderPaid(order) && !['dispatched', 'delivered', 'cancelled', 'refunded', 'completed'].includes(order.status) && (
                 <Pressable
                   onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onEditWholesale(order); }}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 14, backgroundColor: BRAND + '12', borderWidth: 1, borderColor: BRAND + '40' }}
@@ -627,7 +630,7 @@ export default function DirectorOrderDetailModal({
                   <Text style={{ color: BRAND, fontWeight: '600', fontSize: 15 }}>Edit Items</Text>
                 </Pressable>
               )}
-              {onMarkPaid && !isWholesaleOrderPaid(order) && (
+              {canViewFinancials && onMarkPaid && !isWholesaleOrderPaid(order) && (
                 <Pressable
                   onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onMarkPaid(order); }}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 14, backgroundColor: GREEN_DIM, borderWidth: 1, borderColor: GREEN + '40' }}
@@ -636,7 +639,7 @@ export default function DirectorOrderDetailModal({
                   <Text style={{ color: GREEN, fontWeight: '600', fontSize: 15 }}>Mark as Paid</Text>
                 </Pressable>
               )}
-              {onAdjustWholesale && isWholesaleOrderPaid(order) && (
+              {canViewFinancials && onAdjustWholesale && isWholesaleOrderPaid(order) && (
                 <Pressable
                   onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onAdjustWholesale(order); }}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 14, backgroundColor: RED_DIM, borderWidth: 1, borderColor: RED + '40' }}
@@ -645,7 +648,7 @@ export default function DirectorOrderDetailModal({
                   <Text style={{ color: RED, fontWeight: '600', fontSize: 15 }}>Adjust / Credit</Text>
                 </Pressable>
               )}
-              {onSendRevisedInvoice && ((order as any).editHistory?.length > 0 || (order as any).creditMemos?.length > 0) && (
+              {canViewFinancials && onSendRevisedInvoice && ((order as any).editHistory?.length > 0 || (order as any).creditMemos?.length > 0) && (
                 <Pressable
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

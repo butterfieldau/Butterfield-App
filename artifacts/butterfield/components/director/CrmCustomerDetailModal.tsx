@@ -13,8 +13,10 @@ import {
   api,
   type CrmCustomer, type CrmCustomerDetail, type CrmInsights,
   type CrmNote, type CrmBadge, type CrmTimelineEvent,
-  type LoyaltyTransaction,
+  type LoyaltyTransaction, type ApiOrder,
 } from '@/lib/api';
+import { PeopleDirectoryState, PeopleProfileNav } from './PeopleDirectoryComponents';
+import { WholesaleDetailModal } from './WholesaleDetailModal';
 
 const BG     = '#EFF6FF';
 const CARD   = '#FFFFFF';
@@ -126,7 +128,7 @@ function TimelineSection({ customerId }: { customerId: string }) {
   const [hasMore, setHasMore]         = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['customer-timeline', customerId, 0],
     queryFn:  () => api.director.customers.timeline(customerId, { limit: PAGE, offset: 0 }),
   });
@@ -340,13 +342,73 @@ function CrmActionsSection({ customerId, customerName, onRefresh }: {
   );
 }
 
+function CustomerOrdersSection({ customerId }: { customerId: string }) {
+  const PAGE_SIZE = 30;
+  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['customer-orders', customerId],
+    queryFn: () => api.director.customers.orders(customerId, { limit: PAGE_SIZE, offset: 0 }),
+  });
+  useEffect(() => {
+    if (!data) return;
+    setOrders(data.data ?? []);
+    setTotal(data.total ?? 0);
+    setOffset(data.data?.length ?? 0);
+  }, [data]);
+  const loadMore = async () => {
+    if (loadingMore || offset >= total) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.director.customers.orders(customerId, { limit: PAGE_SIZE, offset });
+      setOrders((previous) => [...previous, ...(page.data ?? [])]);
+      setOffset((previous) => previous + (page.data?.length ?? 0));
+    } catch {
+      Alert.alert('Could not load more orders', 'Check the connection and try again.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  if (isError) return <PeopleDirectoryState title="Order history could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />;
+  if (isLoading) return <ActivityIndicator color={BLUE} style={{ marginVertical: 24 }} />;
+  if (orders.length === 0) return <PeopleDirectoryState title="No orders on this account yet" />;
+  return (
+    <View style={{ padding: 16 }}>
+      <Text style={{ fontSize: 12, color: MUTED, marginBottom: 8 }}>{total} orders · complete order history</Text>
+      {orders.map((order) => (
+        <View key={order.id} style={{ paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: BORDER }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <Text style={{ color: TEXT, fontWeight: '700', flex: 1 }}>{order.orderNumber || 'Order'}</Text>
+            <Text style={{ color: TEXT, fontWeight: '700' }}>{fmtAUD(order.totalCents)}</Text>
+          </View>
+          <Text style={{ color: MUTED, fontSize: 12, marginTop: 4 }}>
+            {fmtDateTime(order.createdAt)} · {order.status} · {order.type}
+          </Text>
+          {order.loyaltyPointsEarned ? (
+            <Text style={{ color: PURPLE, fontSize: 12, marginTop: 4 }}>
+              +{order.loyaltyPointsEarned} loyalty points
+            </Text>
+          ) : null}
+        </View>
+      ))}
+      {offset < total && (
+        <Pressable onPress={loadMore} disabled={loadingMore} style={{ alignItems: 'center', padding: 16 }}>
+          {loadingMore ? <ActivityIndicator color={BLUE} /> : <Text style={{ color: BLUE, fontWeight: '700' }}>Load more orders</Text>}
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 // ── Customer detail modal ─────────────────────────────────────────────────────
 export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
   customerId: string; onClose: () => void; onDelete?: () => void;
 }) {
   const insets  = useSafeAreaInsets();
   const qc      = useQueryClient();
-  const [activeTab, setActiveTab]                   = useState<'profile' | 'timeline' | 'actions'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'orders' | 'timeline' | 'actions'>('profile');
   const [noteText, setNoteText]                     = useState('');
   const [isNoteComposerOpen, setIsNoteComposerOpen] = useState(false);
   const [isSavingNote, setIsSavingNote]             = useState(false);
@@ -356,6 +418,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
   const [ePhone, setEPhone]       = useState('');
   const [eEmail, setEEmail]       = useState('');
   const [eBirthday, setEBirthday] = useState('');
+  const [linkedWholesaleOpen, setLinkedWholesaleOpen] = useState(false);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['customer-detail', customerId],
@@ -485,21 +548,16 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
           </Pressable>
         </View>
 
-        <View style={det.tabBar}>
-          {([
-            { key: 'profile',  label: 'Profile'  },
-            { key: 'timeline', label: 'Timeline' },
-            { key: 'actions',  label: 'Actions'  },
-          ] as const).map(tab => (
-            <Pressable
-              key={tab.key}
-              onPress={() => { Haptics.selectionAsync(); setActiveTab(tab.key); }}
-              style={[det.tab, activeTab === tab.key && det.tabActive]}
-            >
-              <Text style={[det.tabText, activeTab === tab.key && det.tabTextActive]}>{tab.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <PeopleProfileNav
+          sections={[
+            { key: 'profile', label: 'Profile' },
+            { key: 'orders', label: 'Orders' },
+            { key: 'timeline', label: 'Activity' },
+            { key: 'actions', label: 'Actions' },
+          ]}
+          active={activeTab}
+          onSelect={(section) => { Haptics.selectionAsync(); setActiveTab(section); }}
+        />
 
         {isLoading ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -629,6 +687,15 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                           <Text style={[det.infoValue, r.label === 'Outstanding invoices' && { color: RED }]}>{r.value}</Text>
                         </View>
                       ) : null)}
+                      {wa.userId === customer.id ? (
+                        <Pressable
+                          onPress={() => setLinkedWholesaleOpen(true)}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, paddingVertical: 10 }}
+                        >
+                          <Feather name="external-link" size={14} color={BLUE} />
+                          <Text style={{ color: BLUE, fontSize: 13, fontWeight: '700' }}>Open linked business account</Text>
+                        </Pressable>
+                      ) : null}
                       {(mgr || mgrPhone || mgrEmail) && (
                         <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: BORDER }}>
                           <Text style={[det.infoLabel, { marginBottom: 8 }]}>Account Manager</Text>
@@ -815,6 +882,8 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
               </View>
             )}
 
+            {activeTab === 'orders' && <CustomerOrdersSection customerId={customerId} />}
+
             {activeTab === 'actions' && (
               <CrmActionsSection
                 customerId={customerId}
@@ -825,6 +894,20 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
           </ScrollView>
         )}
       </View>
+      <WholesaleDetailModal
+        visible={linkedWholesaleOpen}
+        user={customer ? customer as any : null}
+        wa={wa}
+        onClose={() => setLinkedWholesaleOpen(false)}
+        onRefresh={() => {
+          refetch();
+          qc.invalidateQueries({ queryKey: ['director-users'] });
+        }}
+        onDelete={() => {
+          setLinkedWholesaleOpen(false);
+          onDelete?.();
+        }}
+      />
       </KeyboardAvoidingView>
     </Modal>
   );

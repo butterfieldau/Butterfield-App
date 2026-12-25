@@ -9,6 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { modal } from '@/components/director/usersStyles';
 
 const BG     = '#EFF6FF';
@@ -32,6 +33,8 @@ type CreateType = 'staff' | 'wholesale' | 'shop_display';
 function CreateUserModal({ visible, type, onClose, onSuccess }: {
   visible: boolean; type: CreateType; onClose: () => void; onSuccess: () => void;
 }) {
+  const { user: currentUser } = useAuth();
+  const canSetSensitiveDetails = currentUser?.role === 'director' || currentUser?.role === 'master';
   const [name, setName]                     = useState('');
   const [email, setEmail]                   = useState('');
   const [password, setPassword]             = useState('');
@@ -73,11 +76,14 @@ function CreateUserModal({ visible, type, onClose, onSuccess }: {
         await api.director.createStaff({
           name: name.trim(), email: email.trim(), password,
           position: position.trim(), department: department.trim(),
-          isManager, hourlyRateCents: rateVal,
+          isManager,
           phone: phone.trim() || undefined,
-          address: address.trim() || undefined,
-          taxFileNumber: tfn.trim() || undefined,
           employmentStatus,
+          ...(canSetSensitiveDetails ? {
+            hourlyRateCents: rateVal,
+            address: address.trim() || undefined,
+            taxFileNumber: tfn.trim() || undefined,
+          } : {}),
         });
       } else if (type === 'wholesale') {
         await api.director.createWholesale({ name: name.trim(), email: email.trim(), password, companyName: companyName.trim(), abn: abn.trim() || undefined, phone: phone.trim() || undefined });
@@ -134,6 +140,7 @@ function CreateUserModal({ visible, type, onClose, onSuccess }: {
                 <Feather name="phone" size={15} color={MUTED} />
                 <TextInput style={[modal.input, { color: TEXT }]} placeholder="Phone number (optional)" placeholderTextColor={MUTED} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
               </View>
+              {canSetSensitiveDetails && <>
               <AddressSearchInput
                 currentValue={address || undefined}
                 placeholder="Search home address…"
@@ -146,6 +153,7 @@ function CreateUserModal({ visible, type, onClose, onSuccess }: {
                 <Feather name="map-pin" size={15} color={MUTED} />
                 <TextInput style={[modal.input, { color: TEXT }]} placeholder="Home address (optional)" placeholderTextColor={MUTED} value={address} onChangeText={setAddress} autoCapitalize="words" />
               </View>
+              </>}
               <Text style={[modal.sectionLabel, { color: MUTED }]}>EMPLOYMENT</Text>
               <View style={[modal.inputRow, { borderColor: BORDER }]}>
                 <Feather name="briefcase" size={15} color={MUTED} />
@@ -168,14 +176,14 @@ function CreateUserModal({ visible, type, onClose, onSuccess }: {
                   ))}
                 </View>
               </View>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
+              {canSetSensitiveDetails && <View style={[modal.inputRow, { borderColor: BORDER }]}>
                 <Feather name="dollar-sign" size={15} color={MUTED} />
                 <TextInput style={[modal.input, { color: TEXT }]} placeholder="Hourly rate (e.g. 24.50)" placeholderTextColor={MUTED} value={hourlyRate} onChangeText={setHourlyRate} keyboardType="decimal-pad" />
-              </View>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
+              </View>}
+              {canSetSensitiveDetails && <View style={[modal.inputRow, { borderColor: BORDER }]}>
                 <Feather name="hash" size={15} color={MUTED} />
                 <TextInput style={[modal.input, { color: TEXT }]} placeholder="Tax File Number (optional)" placeholderTextColor={MUTED} value={tfn} onChangeText={setTfn} keyboardType="numeric" secureTextEntry />
-              </View>
+              </View>}
               <View style={[modal.toggleRow, { borderColor: BORDER }]}>
                 <View style={{ flex: 1 }}>
                   <Text style={[modal.toggleLabel, { color: TEXT }]}>Manager permissions</Text>

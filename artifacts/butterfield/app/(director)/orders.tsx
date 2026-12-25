@@ -219,6 +219,7 @@ export default function DirectorOrdersScreen() {
   const qc       = useQueryClient();
   const { user } = useAuth();
   const canCancelRefund = user?.role === 'director' || user?.role === 'master';
+  const canViewWholesaleFinancials = canCancelRefund;
   const params = useLocalSearchParams<{ drillMode?: string; drillValue?: string; tab?: string; filterParam?: string }>();
 
   const [channelTab, setChannelTab] = useState<'app' | 'wholesale' | 'pos'>('app');
@@ -674,6 +675,7 @@ export default function DirectorOrdersScreen() {
           onFilterChange={setWsFilterParam}
           onOrderPress={(order) => { setSelectedOrder(order); Haptics.selectionAsync(); }}
           onCreateNew={() => setShowCreateWholesale(true)}
+          canViewFinancials={canViewWholesaleFinancials}
         />
       ) : (
         /* ── App tab ─────────────────────────────────────────────── */
@@ -779,10 +781,11 @@ export default function DirectorOrdersScreen() {
         onViewInvoice={() => selectedOrder ? handleViewInvoice(selectedOrder) : Promise.resolve()}
         printing={printingOrderId === selectedOrder?.id}
         canCancelRefund={canCancelRefund}
-        onEditWholesale={(order) => { setSelectedOrder(null); setTimeout(() => setEditWholesaleOrder(order), 300); }}
-        onAdjustWholesale={(order) => { setSelectedOrder(null); setTimeout(() => setAdjustWholesaleOrder(order), 300); }}
-        onMarkPaid={(order) => { setSelectedOrder(null); setTimeout(() => setMarkPaidOrder(order), 300); }}
-        onSendRevisedInvoice={async (order) => {
+        canViewFinancials={canViewWholesaleFinancials}
+        onEditWholesale={canViewWholesaleFinancials ? (order) => { setSelectedOrder(null); setTimeout(() => setEditWholesaleOrder(order), 300); } : undefined}
+        onAdjustWholesale={canViewWholesaleFinancials ? (order) => { setSelectedOrder(null); setTimeout(() => setAdjustWholesaleOrder(order), 300); } : undefined}
+        onMarkPaid={canViewWholesaleFinancials ? (order) => { setSelectedOrder(null); setTimeout(() => setMarkPaidOrder(order), 300); } : undefined}
+        onSendRevisedInvoice={canViewWholesaleFinancials ? async (order) => {
           if (sendingRevisedInvoice) return;
           setSendingRevisedInvoice(true);
           try {
@@ -791,7 +794,7 @@ export default function DirectorOrdersScreen() {
             Alert.alert('Invoice Sent', `Revised invoice emailed to ${result.sentTo}.`);
           } catch (err: any) { Alert.alert('Error', err?.message ?? 'Could not send invoice email.'); }
           finally { setSendingRevisedInvoice(false); }
-        }}
+        } : undefined}
       />
 
       <MarkPaidModal

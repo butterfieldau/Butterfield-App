@@ -22,6 +22,7 @@ import { useFocusStatusBar } from '@/hooks/useScrollStatusBar';
 // ── Director/Master dashboard ─────────────────────────────────────────────────
 function DirectorDashboardInner({ onScroll }: { onScroll?: (e: any) => void }) {
   const { user } = useAuth();
+  const canViewWholesaleFinancials = user?.role === 'director' || user?.role === 'master';
   const greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })();
   const firstName = user?.name?.split(' ')[0] ?? 'Director';
   const dateLabel = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
@@ -292,8 +293,8 @@ function DirectorDashboardInner({ onScroll }: { onScroll?: (e: any) => void }) {
               </View>
               <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{s.channels.wholesaleOrders.activeCount}</Text>
               <Text style={{ fontSize: 11, color: MUTED, fontWeight: '400', marginTop: 1 }}>active orders</Text>
-              {s.channels.wholesaleOrders.outstandingCents > 0 && (
-                <Text style={{ fontSize: 13, fontWeight: '600', color: GREEN, marginTop: 4 }}>{fmtAUD(s.channels.wholesaleOrders.outstandingCents)}</Text>
+              {canViewWholesaleFinancials && (s.channels.wholesaleOrders.outstandingCents ?? 0) > 0 && (
+                <Text style={{ fontSize: 13, fontWeight: '600', color: GREEN, marginTop: 4 }}>{fmtAUD(s.channels.wholesaleOrders.outstandingCents ?? 0)}</Text>
               )}
             </Pressable>
           </View>

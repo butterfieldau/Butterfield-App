@@ -1,6 +1,5 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
@@ -18,6 +17,7 @@ import { api } from '@/lib/api';
 import type { AccessRole, DeletedAccount, DirectorStaffMember, DirectorUserSummary, LoginHistoryEntry, ShopDisplayUser, StaffInviteToken, StaffLeaveRequest, StaffShift, StaffStoreAssignment, StoreSummary, WholesaleAccount, WholesaleCard } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CrmCustomersTab } from '@/components/director';
+import { PeopleDirectoryRow, PeopleSearchBar, PeopleDirectoryState } from '@/components/director/PeopleDirectoryComponents';
 import { StaffProfileModal, WholesaleDetailModal, CreateUserModal, ShopDisplayDetailModal } from '@/components/director';
 import { styles, modal, wdl } from '@/components/director/usersStyles';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
@@ -100,9 +100,10 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
   const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
   const [selectedShopDisplayUser, setSelectedShopDisplayUser] = useState<ShopDisplayUser | null>(null);
   const [showTerminated, setShowTerminated] = useState(false);
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['director-users', showTerminated],
-    queryFn: () => api.director.users({ includeTerminated: showTerminated }),
+  const [search, setSearch] = useState('');
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['director-users', showTerminated, search],
+    queryFn: () => api.director.users({ includeTerminated: showTerminated, search }),
     placeholderData: keepPreviousData,
   });
   const { refreshing, onRefresh } = useRefreshControl(refetch);
@@ -243,6 +244,7 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
       {/* Add strip — only shown for Staff/Wholesale/POS, not Customers or Deleted */}
       {!deletedMode && (dedicatedMode || tab !== 'Customers') && (
       <View style={{ backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }}>
+        <PeopleSearchBar value={search} onChangeText={setSearch} />
         {!showTerminated && (
           <View style={[styles.addStrip, { borderTopColor: BORDER }]}>
             <Text style={[styles.addStripLabel, { color: MUTED }]}>Add new:</Text>
@@ -387,9 +389,9 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
       ) : !dedicatedMode && tab === 'Customers' ? (
         <CrmCustomersTab />
       ) : isLoading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={BLUE} />
-        </View>
+        <PeopleDirectoryState title="Loading people" loading />
+      ) : isError ? (
+        <PeopleDirectoryState title="People could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -402,7 +404,6 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
             <View style={u$.listCard}>
               {filtered.map((user, index) => {
                 const isLast = index === filtered.length - 1;
-                const roleColors = ROLE_COLORS[user.role] ?? { bg: BG, text: MUTED };
                 const roleLabel = getUserRoleLabel(user);
                 const sp = user.staffProfile;
                 const wa = user.wholesaleAccount;
@@ -438,33 +439,19 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
                 };
 
                 return (
-                  <Pressable
+                  <View
                     key={user.id}
-                    onPress={handlePress}
-                    style={({ pressed }) => [
-                      u$.row,
-                      !isLast && u$.rowBorder,
-                      pressed && { backgroundColor: '#F8F8F8' },
-                    ]}
+                    style={{ borderBottomWidth: isLast ? 0 : 1, borderBottomColor: BORDER }}
                   >
-                    {/* Top: avatar + name/role + status + chevron */}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <View style={[u$.avatar, { backgroundColor: roleColors.bg }]}>
-                        <Text style={[u$.avatarText, { color: roleColors.text }]}>{initials(user.name)}</Text>
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={u$.name} numberOfLines={1}>{user.name}</Text>
-                        <Text style={u$.sub} numberOfLines={1}>
-                          {roleLabel}{wa ? ` · ${wa.companyName}` : ''}{sp ? ` · ${sp.position ?? ''}` : ''}
-                        </Text>
-                      </View>
-                      {!isPendingStaff && statusLabel ? (
-                        <View style={[u$.badge, { backgroundColor: statusBg }]}>
-                          <Text style={[u$.badgeText, { color: statusText }]}>{statusLabel}</Text>
-                        </View>
-                      ) : null}
-                      <Feather name="chevron-right" size={18} color="#C7C7CC" />
-                    </View>
+                    <PeopleDirectoryRow
+                      name={user.name}
+                      detail={`${roleLabel}${wa ? ` · ${wa.companyName}` : ''}${sp ? ` · ${sp.position ?? ''}` : ''}`}
+                      meta={user.email}
+                      badge={!isPendingStaff ? statusLabel : undefined}
+                      badgeColor={statusText}
+                      showSeparator={false}
+                      onPress={handlePress}
+                    />
 
                     {/* Approve / Remove buttons for pending staff */}
                     {isPendingStaff && !showTerminated && (
@@ -522,7 +509,7 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
                         </Pressable>
                       </View>
                     )}
-                  </Pressable>
+                  </View>
                 );
               })}
             </View>

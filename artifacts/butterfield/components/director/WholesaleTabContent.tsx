@@ -55,24 +55,16 @@ function getWeekGroup(order: ApiOrder): string {
   return 'Older';
 }
 
-function WholesaleOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => void }) {
-  const isOverdue = isOverdueWholesale(order);
+function WholesaleOrderCard({ order, onPress, canViewFinancials }: { order: ApiOrder; onPress: () => void; canViewFinancials: boolean }) {
+  const isOverdue = canViewFinancials && isOverdueWholesale(order);
   const items = normalizeOrderItems(order.items);
   const itemCount = items.reduce((s, i) => s + i.quantity, 0);
   const subtotal = order.totalCents ?? 0;
   const gst      = Math.round(subtotal / 11);
   const exGst    = subtotal - gst;
-  const isPaid   = isWholesalePaid(order);
+  const isPaid   = canViewFinancials && isWholesalePaid(order);
 
   const borderColor = isOverdue ? RED : order.status === 'dispatched' || order.status === 'delivered' ? GREEN : BORDER;
-
-  const invStatus = isPaid ? 'paid' : isOverdue ? 'overdue' : 'pending';
-  const invColors: Record<string, { bg: string; text: string }> = {
-    paid:    { bg: GREEN_DIM, text: GREEN },
-    pending: { bg: AMBER_DIM, text: AMBER },
-    overdue: { bg: RED_DIM, text: RED },
-  };
-  const invCfg = invColors[invStatus];
 
   const statusColors = STATUS_COLORS[order.status] ?? { bg: SURFACE_RAISED, text: TEXT_MUTED };
 
@@ -120,10 +112,10 @@ function WholesaleOrderCard({ order, onPress }: { order: ApiOrder; onPress: () =
             </View>
           )}
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 5 }}>
+        {canViewFinancials && <View style={{ alignItems: 'flex-end', gap: 5 }}>
           <Text style={{ fontSize: 15, fontWeight: '800', color: TEXT }}>{fmtCents(subtotal)}</Text>
           <Text style={{ fontSize: 11, color: TEXT_MUTED }}>ex-GST {fmtCents(exGst)}</Text>
-        </View>
+        </View>}
       </View>
 
       <View style={{ height: 1, backgroundColor: BORDER, marginVertical: 10, opacity: 0.5 }} />
@@ -159,6 +151,7 @@ export function WholesaleTabContent({
   onFilterChange,
   onOrderPress,
   onCreateNew,
+  canViewFinancials = true,
 }: {
   allOrders: ApiOrder[];
   isLoading: boolean;
@@ -168,6 +161,7 @@ export function WholesaleTabContent({
   onFilterChange: (f: string) => void;
   onOrderPress: (order: ApiOrder) => void;
   onCreateNew: () => void;
+  canViewFinancials?: boolean;
 }) {
   const browserMode = isDirectorBrowserMode();
   const [statementOpen, setStatementOpen] = useState(false);
@@ -179,9 +173,9 @@ export function WholesaleTabContent({
 
   const filteredOrders = useMemo(() => {
     if (filter === 'all')        return wholesaleOrders;
-    if (filter === 'overdue')    return wholesaleOrders.filter(isOverdueWholesale);
+    if (filter === 'overdue')    return canViewFinancials ? wholesaleOrders.filter(isOverdueWholesale) : wholesaleOrders;
     return wholesaleOrders.filter((o) => o.status === filter);
-  }, [wholesaleOrders, filter]);
+  }, [wholesaleOrders, filter, canViewFinancials]);
 
   const sections = useMemo(() => {
     const groups: Record<string, ApiOrder[]> = {};
@@ -195,20 +189,24 @@ export function WholesaleTabContent({
   }, [filteredOrders]);
 
   const kpi = useMemo(() => {
-    const outstanding = wholesaleOrders.filter((o) => !isWholesalePaid(o) && !['cancelled', 'refunded', 'completed'].includes(o.status));
+    const outstanding = canViewFinancials ? wholesaleOrders.filter((o) => !isWholesalePaid(o) && !['cancelled', 'refunded', 'completed'].includes(o.status)) : [];
     const outstandingCents = outstanding.reduce((s, o) => s + (o.totalCents ?? 0), 0);
-    const overdueOrders = wholesaleOrders.filter(isOverdueWholesale);
+    const overdueOrders = canViewFinancials ? wholesaleOrders.filter(isOverdueWholesale) : [];
     const overdueCount     = overdueOrders.length;
     const overdueAmountCents = overdueOrders.reduce((s, o) => s + (o.totalCents ?? 0), 0);
     const overdueAccountsCount = new Set(overdueOrders.map(o => (o as any).customerId ?? o.customerName)).size;
-    const avgOrderCents    = wholesaleOrders.length > 0
+    const avgOrderCents    = canViewFinancials && wholesaleOrders.length > 0
       ? Math.round(wholesaleOrders.reduce((s, o) => s + (o.totalCents ?? 0), 0) / wholesaleOrders.length)
       : 0;
 
     const thisWeekOrders = wholesaleOrders.filter(o => getWeekGroup(o) === 'This week').length;
 
     return { outstandingCents, overdueCount, overdueAmountCents, overdueAccountsCount, avgOrderCents, thisWeekOrders };
-  }, [wholesaleOrders]);
+  }, [wholesaleOrders, canViewFinancials]);
+
+  const filterTabs = canViewFinancials
+    ? WS_FILTER_TABS
+    : WS_FILTER_TABS.filter((tab) => tab.key !== 'overdue').map((tab) => tab.key === 'delivered' ? { ...tab, label: 'Delivered' } : tab);
 
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
@@ -218,7 +216,7 @@ export function WholesaleTabContent({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BRAND} />}
       >
         {/* Hero Stat */}
-        {wholesaleOrders.length > 0 && (
+        {canViewFinancials && wholesaleOrders.length > 0 && (
           <View style={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: BORDER }}>
             <View style={{ alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED, letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 6 }}>
@@ -242,10 +240,10 @@ export function WholesaleTabContent({
         {/* Sub KPIs */}
         {wholesaleOrders.length > 0 && (
           <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingTop: 16, marginBottom: 12 }}>
-            <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER }}>
+            {canViewFinancials && <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: TEXT_FAINT, marginBottom: 4 }}>Avg Order Value</Text>
               <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{fmtCents(kpi.avgOrderCents)}</Text>
-            </View>
+            </View>}
             <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER }}>
               <Text style={{ fontSize: 12, fontWeight: '500', color: TEXT_FAINT, marginBottom: 4 }}>Orders This Week</Text>
               <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{kpi.thisWeekOrders}</Text>
@@ -253,7 +251,7 @@ export function WholesaleTabContent({
           </View>
         )}
 
-        {browserMode && (
+        {browserMode && canViewFinancials && (
           <View style={{ paddingHorizontal: 20, paddingTop: 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
             <Pressable
               onPress={() => setStatementOpen(true)}
@@ -275,7 +273,7 @@ export function WholesaleTabContent({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingVertical: 10 }}
           >
-            {WS_FILTER_TABS.map((tab) => {
+            {filterTabs.map((tab) => {
               const active = filter === tab.key;
               return (
                 <Pressable
@@ -322,13 +320,13 @@ export function WholesaleTabContent({
                     <View style={{ height: 1, flex: 1, backgroundColor: BORDER, opacity: 0.3 }} />
                   </View>
                   {section.items.map((order) => (
-                    <WholesaleOrderCard key={order.id} order={order} onPress={() => onOrderPress(order)} />
+                    <WholesaleOrderCard key={order.id} order={order} canViewFinancials={canViewFinancials} onPress={() => onOrderPress(order)} />
                   ))}
                 </View>
               ))
             ) : (
               filteredOrders.map((order) => (
-                <WholesaleOrderCard key={order.id} order={order} onPress={() => onOrderPress(order)} />
+                <WholesaleOrderCard key={order.id} order={order} canViewFinancials={canViewFinancials} onPress={() => onOrderPress(order)} />
               ))
             )}
           </View>

@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { PeopleDirectoryState, PeopleProfileNav } from './PeopleDirectoryComponents';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import type { DirectorUserSummary, PricingTier, WholesaleAccount, WholesaleCard } from '@/lib/api';
 import { wdl, modal } from '@/components/director/usersStyles';
@@ -50,6 +52,9 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
   user: DirectorUserSummary | null; wa: WholesaleAccount | null; visible: boolean; onClose: () => void; onRefresh: () => void; onDelete: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { user: currentUser } = useAuth();
+  const canViewFinancials = currentUser?.role === 'director' || currentUser?.role === 'master';
+  const [activeSection, setActiveSection] = useState<'account' | 'history'>('account');
   const [bizCompany, setBizCompany]         = useState('');
   const [bizAbn, setBizAbn]                 = useState('');
   const [bizContact, setBizContact]         = useState('');
@@ -73,17 +78,26 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
   const [saving, setSaving]                 = useState(false);
   const [editMode, setEditMode]             = useState(false);
   const [localStatus, setLocalStatus]       = useState(wa?.status ?? 'pending');
-  const { data: cardsData, isLoading: cardsLoading, refetch: refetchCards } = useQuery({
+  const [historyLimit, setHistoryLimit]     = useState(30);
+  const { data: cardsData, isLoading: cardsLoading, isError: cardsError, refetch: refetchCards } = useQuery({
     queryKey: ['director-ws-cards', wa?.id],
     queryFn: () => api.director.wholesaleCards(wa!.id),
-    enabled: visible && !!wa?.id,
+    enabled: visible && !!wa?.id && canViewFinancials,
   });
   const cards: WholesaleCard[] = cardsData?.data ?? [];
+  const { data: historyData, isLoading: historyLoading, isFetching: historyFetching, isError: historyError, refetch: refetchHistory } = useQuery({
+    queryKey: ['director-wholesale-people-history', wa?.id, historyLimit],
+    queryFn: () => api.director.wholesalePeopleHistory(wa!.id, { limit: historyLimit }),
+    enabled: visible && !!wa?.id && canViewFinancials,
+  });
+  const accountHistory = historyData?.data ?? [];
+  const historyTotal = historyData?.total ?? 0;
+  useEffect(() => setHistoryLimit(30), [wa?.id]);
 
   const { data: tiersData } = useQuery({
     queryKey: ['director-tiers'],
     queryFn: () => api.director.tiers(),
-    enabled: visible,
+    enabled: visible && canViewFinancials,
     staleTime: 60_000,
   });
   const tiers: PricingTier[] = tiersData?.data ?? [];
@@ -151,19 +165,21 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
         phone:               bizPhone.trim()    || null,
         email:               bizEmail.trim()    || null,
         businessHours:       bizHours.trim()    || null,
-        creditEnabled,
-        creditLimitCents:    isNaN(creditCents) ? 0 : creditCents,
-        creditNotes:         creditNotes.trim() || null,
-        paymentTerms:        payTerms.trim()    || null,
         deliveryAddress:     deliveryAddr.trim() || undefined,
-        deliveryFeeCents:    isNaN(deliveryCents) ? 0 : deliveryCents,
-        minimumOrderCents:   isNaN(minOrderCents as number) ? undefined : minOrderCents,
-        accountManagerName:  accountMgrName.trim()  || null,
-        accountManagerPhone: accountMgrPhone.trim() || null,
-        accountManagerEmail: accountMgrEmail.trim() || null,
         accountsEmail:       acctEmail.trim()       || null,
+        ...(canViewFinancials ? {
+          creditEnabled,
+          creditLimitCents: isNaN(creditCents) ? 0 : creditCents,
+          creditNotes: creditNotes.trim() || null,
+          paymentTerms: payTerms.trim() || null,
+          deliveryFeeCents: isNaN(deliveryCents) ? 0 : deliveryCents,
+          minimumOrderCents: isNaN(minOrderCents as number) ? undefined : minOrderCents,
+          accountManagerName: accountMgrName.trim() || null,
+          accountManagerPhone: accountMgrPhone.trim() || null,
+          accountManagerEmail: accountMgrEmail.trim() || null,
+        } : {}),
       });
-      if (selectedTierId !== (wa.tierId ?? null)) {
+      if (canViewFinancials && selectedTierId !== (wa.tierId ?? null)) {
         await api.director.assignTier(wa.id, { tierId: selectedTierId });
       }
       Alert.alert('Saved', 'Wholesale account updated.');
@@ -194,7 +210,17 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
             <Text style={{ fontSize: 14, fontWeight: '600', color: editMode ? RED : BLUE }}>{editMode ? 'Cancel' : 'Edit'}</Text>
           </Pressable>
         </View>
+      <PeopleProfileNav
+        sections={[
+          { key: 'account', label: 'Account' },
+          ...(canViewFinancials ? [{ key: 'history' as const, label: 'Orders & payments' }] : []),
+        ]}
+        active={activeSection}
+        onSelect={(section) => { Haptics.selectionAsync(); setActiveSection(section); }}
+      />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {activeSection === 'account' ? (
+          <>
           {/* Business Details */}
           <View style={wdl.card}>
             <Text style={wdl.sectionLabel}>BUSINESS DETAILS</Text>
@@ -238,7 +264,8 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                     keyboardType="phone-pad"
                   />
                 </View>
-                <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Pricing Tier</Text>
+                {canViewFinancials && <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Pricing Tier</Text>}
+                {canViewFinancials && (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
                   <Pressable
                     onPress={() => { setSelectedTierId(null); Haptics.selectionAsync(); }}
@@ -271,6 +298,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                     );
                   })}
                 </View>
+                )}
                 <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Business Hours</Text>
                 <View style={[wdl.inputRow, { borderColor: BORDER }]}>
                   <TextInput style={[wdl.input, { color: TEXT }]} placeholderTextColor={MUTED}
@@ -301,7 +329,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                   <Text style={wdl.infoLabel}>Contact Phone</Text>
                   <Text style={wdl.infoValue}>{bizPhone || '—'}</Text>
                 </View>
-                <View style={wdl.infoRow}>
+                {canViewFinancials && <View style={wdl.infoRow}>
                   <Text style={wdl.infoLabel}>Pricing Tier</Text>
                   {selectedTierId ? (
                     <View style={{ backgroundColor: '#EBF8FF', borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10 }}>
@@ -312,7 +340,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                   ) : (
                     <Text style={wdl.infoValue}>—</Text>
                   )}
-                </View>
+                </View>}
                 <View style={wdl.infoRow}>
                   <Text style={wdl.infoLabel}>Business Hours</Text>
                   <Text style={wdl.infoValue}>{bizHours || '—'}</Text>
@@ -328,10 +356,10 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
               <Text style={wdl.infoLabel}>Registered</Text>
               <Text style={wdl.infoValue}>{fmtDateTime(user.createdAt)}</Text>
             </View>
-            <View style={wdl.infoRow}>
+            {canViewFinancials && <View style={wdl.infoRow}>
               <Text style={wdl.infoLabel}>Credit Used</Text>
               <Text style={wdl.infoValue}>{wa.creditUsedCents ? `$${(wa.creditUsedCents / 100).toFixed(2)}` : '$0.00'}</Text>
-            </View>
+            </View>}
           </View>
           {/* Status controls */}
           <View style={wdl.card}>
@@ -356,7 +384,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
             </View>
           </View>
           {/* Account Manager */}
-          <View style={wdl.card}>
+          {canViewFinancials && <View style={wdl.card}>
             <Text style={wdl.sectionLabel}>ACCOUNT MANAGER</Text>
             {editMode ? (
               <>
@@ -405,9 +433,9 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                 </View>
               </>
             )}
-          </View>
+          </View>}
           {/* Credit Management */}
-          <View style={wdl.card}>
+          {canViewFinancials && <View style={wdl.card}>
             <Text style={wdl.sectionLabel}>CREDIT MANAGEMENT</Text>
             {editMode ? (
               <>
@@ -489,7 +517,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                 )}
               </>
             )}
-          </View>
+          </View>}
           {/* Invoice email */}
           <View style={wdl.card}>
             <Text style={wdl.sectionLabel}>INVOICE DELIVERY</Text>
@@ -536,7 +564,8 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                     multiline
                   />
                 </View>
-                <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Delivery Fee (AUD)</Text>
+                {canViewFinancials && <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Delivery Fee (AUD)</Text>}
+                {canViewFinancials && (
                 <View style={[wdl.inputRow, { borderColor: BORDER }]}>
                   <Text style={{ color: MUTED, fontWeight: '400', fontSize: 15 }}>$</Text>
                   <TextInput style={[wdl.input, { color: TEXT }]} placeholderTextColor={MUTED} keyboardType="decimal-pad"
@@ -545,7 +574,9 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                     onChangeText={setDeliveryFeeAud}
                   />
                 </View>
-                <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Minimum Order (AUD)</Text>
+                )}
+                {canViewFinancials && <Text style={[wdl.fieldLabel, { marginTop: 12 }]}>Minimum Order (AUD)</Text>}
+                {canViewFinancials && (
                 <View style={[wdl.inputRow, { borderColor: BORDER }]}>
                   <Text style={{ color: MUTED, fontWeight: '400', fontSize: 15 }}>$</Text>
                   <TextInput style={[wdl.input, { color: TEXT }]} placeholderTextColor={MUTED} keyboardType="decimal-pad"
@@ -554,6 +585,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                     onChangeText={setMinOrderAud}
                   />
                 </View>
+                )}
               </>
             ) : (
               <>
@@ -561,14 +593,14 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                   <Text style={wdl.infoLabel}>Delivery Address</Text>
                   <Text style={wdl.infoValue}>{deliveryAddr || '—'}</Text>
                 </View>
-                <View style={wdl.infoRow}>
+                {canViewFinancials && <View style={wdl.infoRow}>
                   <Text style={wdl.infoLabel}>Delivery Fee</Text>
                   <Text style={wdl.infoValue}>{deliveryFeeAud ? `$${deliveryFeeAud}` : 'Free'}</Text>
-                </View>
-                <View style={wdl.infoRow}>
+                </View>}
+                {canViewFinancials && <View style={wdl.infoRow}>
                   <Text style={wdl.infoLabel}>Minimum Order</Text>
                   <Text style={wdl.infoValue}>{minOrderAud ? `$${minOrderAud}` : '—'}</Text>
-                </View>
+                </View>}
               </>
             )}
           </View>
@@ -600,12 +632,14 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
             )}
           </View>
           {/* Cards on File */}
-          <View style={wdl.card}>
+          {canViewFinancials && <View style={wdl.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
               <Text style={wdl.sectionLabel}>CARDS ON FILE</Text>
               {cardsLoading && <ActivityIndicator size="small" color={BLUE} />}
             </View>
-            {!cardsLoading && cards.length === 0 && (
+            {cardsError ? (
+              <PeopleDirectoryState title="Saved cards could not be loaded" onRetry={() => { void refetchCards(); }} />
+            ) : !cardsLoading && cards.length === 0 && (
               <Text style={{ color: MUTED, fontWeight: '400', fontSize: 13 }}>No cards saved by this account yet.</Text>
             )}
             {cards.map((card) => {
@@ -634,7 +668,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                 </View>
               );
             })}
-          </View>
+          </View>}
           {/* Save button — only in edit mode */}
           {editMode && (
             <Pressable
@@ -672,6 +706,60 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
             <Feather name="trash-2" size={15} color={RED} />
             <Text style={{ color: RED, fontSize: 14, fontWeight: '600' }}>Delete Account</Text>
           </Pressable>
+          {!!wa.internalNotes?.trim() && (
+            <View style={wdl.card}>
+              <Text style={wdl.sectionLabel}>ACCOUNT NOTES</Text>
+              <Text style={{ color: TEXT, fontSize: 13, lineHeight: 19 }}>{wa.internalNotes}</Text>
+            </View>
+          )}
+          </>
+        ) : (
+          <View style={wdl.card}>
+            <Text style={wdl.sectionLabel}>ORDER, INVOICE & PAYMENT HISTORY</Text>
+            {historyLoading ? <ActivityIndicator color={BLUE} style={{ marginVertical: 20 }} /> : historyError ? (
+              <PeopleDirectoryState title="Wholesale history could not be loaded" description="Check the connection and try again." onRetry={() => { void refetchHistory(); }} />
+            ) : accountHistory.length === 0 ? (
+              <PeopleDirectoryState title="No wholesale orders or invoices on record" />
+            ) : accountHistory.map((order) => (
+              <View key={order.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: BORDER }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+                  <Text style={{ color: TEXT, fontWeight: '700', flex: 1 }}>{order.invoiceNumber || order.orderNumber || 'Wholesale order'}</Text>
+                  <Text style={{ color: TEXT, fontWeight: '700' }}>${(order.totalCents / 100).toFixed(2)}</Text>
+                </View>
+                <Text style={{ color: MUTED, fontSize: 12, marginTop: 4 }}>
+                  {fmtDateTime(order.createdAt)} · {order.status} · {order.isPaid ? 'Paid' : 'Outstanding'}
+                </Text>
+                <Text style={{ color: MUTED, fontSize: 12, marginTop: 3 }}>
+                  Invoice: {order.invoiceStatus || (order.isPaid ? 'paid' : 'not issued')}
+                  {order.invoiceDueDate ? ` · Due ${order.invoiceDueDate}` : ''}
+                </Text>
+                {order.isPaid ? (
+                  <Text style={{ color: GREEN, fontSize: 12, marginTop: 3 }}>
+                    Payment recorded {order.paidAt ? fmtDateTime(order.paidAt) : ''}
+                    {order.paymentMethodType ? ` · ${order.paymentMethodType.replace(/_/g, ' ')}` : ''}
+                    {order.paymentReference ? ` · Ref ${order.paymentReference}` : ''}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+            {historyTotal > 0 ? (
+              <Text style={{ color: MUTED, fontSize: 11, marginTop: 12 }}>
+                {historyData?.unpaidCount ?? 0} unpaid · ${((historyData?.outstandingCents ?? 0) / 100).toFixed(2)} outstanding · {historyTotal} total orders
+              </Text>
+            ) : null}
+            {accountHistory.length < historyTotal && (
+              <Pressable
+                disabled={historyFetching}
+                onPress={() => setHistoryLimit((current) => Math.min(current + 30, historyTotal))}
+                style={{ alignItems: 'center', paddingVertical: 12, marginTop: 8, opacity: historyFetching ? 0.6 : 1 }}
+              >
+                {historyFetching ? <ActivityIndicator size="small" color={BLUE} /> : (
+                  <Text style={{ color: BLUE, fontSize: 13, fontWeight: '700' }}>Load more history</Text>
+                )}
+              </Pressable>
+            )}
+          </View>
+        )}
         </ScrollView>
       </Modal>
   );

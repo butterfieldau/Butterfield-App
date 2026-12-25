@@ -11,14 +11,14 @@ import {
   feedbackTable, loyaltyRewardsTable, announcementsTable, managerProfilesTable,
   wholesaleCardsTable, deletedAccountsTable, discountCodesTable, discountCodeUsagesTable,
   staffInviteTokensTable, storesTable, wholesaleDeliverySettingsTable,
-  auditLogsTable, loginHistoryTable, productVariantsTable,
+  auditLogsTable, loginHistoryTable, productVariantsTable, staffRosterTable,
 } from '@workspace/db';
 import {
   getOrCreateWholesaleDeliverySettings,
   DEFAULT_DELIVERY_SLOTS,
   type WholesaleDeliverySlot,
 } from '../lib/wholesaleCutoffReminder.js';
-import { eq, ne, desc, count, sum, gte, lte, lt, isNull, isNotNull, and, sql, inArray, asc } from 'drizzle-orm';
+import { eq, ne, desc, count, sum, gte, lte, lt, isNull, isNotNull, and, sql, inArray, asc, ilike, or } from 'drizzle-orm';
 import { requireRole } from '../middlewares/auth.js';
 import { requireManagerRoutePermission } from '../middlewares/managerPermission.js';
 import type { ManagerPermission } from '@workspace/db';
@@ -45,8 +45,22 @@ import {
 } from '../lib/registers.js';
 import { invalidateBuildABoxCache } from '../lib/orderPricing.js';
 import { wholesaleStatementsRouter } from './wholesale-statements.js';
+import { redactWholesaleOrderFinancials } from '../lib/directorDataPrivacy.js';
 
 const router = Router();
+const getDirectorParam = (value: string | string[] | undefined): string =>
+  Array.isArray(value) ? value[0] ?? '' : value ?? '';
+function safeStaffProfileForRole(profile: Record<string, any> | null | undefined, role: string) {
+  if (!profile) return null;
+  const safe = { ...profile };
+  delete safe.clockPin;
+  if (role === 'manager') {
+    for (const field of ['taxFileNumber', 'hourlyRateCents', 'emergencyContact', 'address', 'dateOfBirth']) {
+      delete safe[field];
+    }
+  }
+  return safe;
+}
 router.use(requireRole('director', 'manager', 'master'));
 
 const ACCESS_ROLE_LABELS = {
@@ -154,6 +168,7 @@ router.use(wholesaleStatementsRouter);
 
 // ── Enhanced Dashboard stats ─────────────────────────────────────────────────
 router.get('/stats', async (req, res) => {
+  const canViewWholesaleFinancials = req.user!.role === 'director' || req.user!.role === 'master';
   const now = new Date();
   const sydneyNow = getSydneyNow();
   const startOfToday = sydneyStartOfDay();
@@ -341,9 +356,9 @@ router.get('/stats', async (req, res) => {
   const wholesalePaidWeekNum  = Number(wholesalePaidWeek.total ?? 0);
   const wholesalePaidMonthNum = Number(wholesalePaidMonth.total ?? 0);
 
-  const todayRevNum          = Number(todayRev.total ?? 0) + wholesalePaidTodayNum;
-  const weekRevNum           = Number(weekRev.total ?? 0)  + wholesalePaidWeekNum;
-  const monthRevNum          = Number(monthRev.total ?? 0) + wholesalePaidMonthNum;
+  const todayRevNum          = Number(todayRev.total ?? 0) + (canViewWholesaleFinancials ? wholesalePaidTodayNum : 0);
+  const weekRevNum           = Number(weekRev.total ?? 0)  + (canViewWholesaleFinancials ? wholesalePaidWeekNum : 0);
+  const monthRevNum          = Number(monthRev.total ?? 0) + (canViewWholesaleFinancials ? wholesalePaidMonthNum : 0);
   const sameDayLastWeekNum   = Number(sameDayLastWeekRev.total ?? 0);
   const lastWeekTotalNum     = Number(lastWeekTotalRev.total ?? 0);
   const lastMonthTotalNum    = Number(lastMonthTotalRev.total ?? 0);
@@ -392,7 +407,7 @@ router.get('/stats', async (req, res) => {
         clockedIn:  clockedIn.count,
         longShifts: longShifts.count,
         pendingLeave: pendingLeave.count,
-        weekWagesOwedCents,
+        ...(canViewWholesaleFinancials ? { weekWagesOwedCents } : {}),
       },
       users: {
         total:            totalUsers.count,
@@ -425,7 +440,13 @@ router.get('/stats', async (req, res) => {
       channels: {
         appOrders:        { countToday: appOrdersToday.count,       revenueTodayCents: Number(appOrdersToday.total ?? 0) },
         posTransactions:  { countToday: posOrdersToday.count,       revenueTodayCents: Number(posOrdersToday.total ?? 0) },
-        wholesaleOrders:  { activeCount: wholesaleActiveToday.count, outstandingCents: Number(wholesaleActiveToday.total ?? 0), paidTodayCents: wholesalePaidTodayNum },
+        wholesaleOrders:  {
+          activeCount: wholesaleActiveToday.count,
+          ...(canViewWholesaleFinancials ? {
+            outstandingCents: Number(wholesaleActiveToday.total ?? 0),
+            paidTodayCents: wholesalePaidTodayNum,
+          } : {}),
+        },
       },
     },
   });
@@ -1167,7 +1188,10 @@ router.get('/orders', async (req, res) => {
     db.select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, phone: usersTable.phone }).from(usersTable),
     db.select({ id: wholesaleAccountsTable.id, userId: wholesaleAccountsTable.userId, companyName: wholesaleAccountsTable.companyName, abn: wholesaleAccountsTable.abn }).from(wholesaleAccountsTable),
   ]);
-  const syncedWholesaleOrders = await syncWholesaleInvoiceStatuses(wholesaleOrders.map((order) => order.id)).catch(() => ({}));
+  const isDirector = req.user!.role === 'director' || req.user!.role === 'master';
+  const syncedWholesaleOrders = isDirector
+    ? await syncWholesaleInvoiceStatuses(wholesaleOrders.map((order) => order.id)).catch(() => ({}))
+    : {};
   const userMap = Object.fromEntries(allUsers.map(u => [u.id, u]));
   const wsMap   = Object.fromEntries(wsAccounts.map(w => [w.userId, w]));
   const all = [
@@ -1180,7 +1204,7 @@ router.get('/orders', async (req, res) => {
     })),
     ...wholesaleOrders.map(wo => {
       const liveOrder = (syncedWholesaleOrders as Record<string, any>)[wo.id] ?? wo;
-      return ({
+      const shaped = ({
       ...liveOrder,
       type:          'wholesale',
       orderSource:   'wholesale' as const,
@@ -1189,6 +1213,7 @@ router.get('/orders', async (req, res) => {
       customerPhone: userMap[liveOrder.userId]?.phone ?? null,
       companyAbn:    wsMap[liveOrder.userId]?.abn ?? null,
     });
+      return isDirector ? shaped : redactWholesaleOrderFinancials(shaped);
     }),
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 300);
   return res.json({ data: all });
@@ -1377,15 +1402,16 @@ router.patch('/orders/:id/status', async (req, res) => {
       notifyUser(wholesaleOrder.userId, 'order_status', 'Butterfield Wholesale', msg,
         { orderId: id, status, screen: '/(wholesale)/orders' }).catch(() => {});
     }
-    return res.json({ data: { ...updated, orderSource: 'wholesale' } });
+    const shaped = { ...updated, orderSource: 'wholesale' };
+    return res.json({ data: req.user!.role === 'manager' ? redactWholesaleOrderFinancials(shaped) : shaped });
   }
 
   return res.status(404).json({ error: 'Order not found.' });
 });
 
-// ── Custom HTML invoice for a wholesale order (director/manager view) ─────────
-router.get('/wholesale/orders/:id/invoice', async (req, res) => {
-  const { id } = req.params;
+// ── Custom HTML invoice for a wholesale order (director/master view) ───────────
+router.get('/wholesale/orders/:id/invoice', requireRole('director', 'master'), async (req, res) => {
+  const id = getDirectorParam(req.params.id);
 
   const [order] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, id));
   if (!order) return res.status(404).send('Order not found');
@@ -1972,19 +1998,53 @@ router.post('/wholesale/orders', async (req, res) => {
 router.get('/users', async (req, res) => {
   await ensureShopDisplaySchemaReady();
   const includeTerminated = req.query.includeTerminated === 'true';
-  const baseQuery = db.select().from(usersTable).orderBy(desc(usersTable.createdAt));
-  const users = includeTerminated
-    ? await baseQuery
-    : await db.select().from(usersTable).where(ne(usersTable.status, 'inactive')).orderBy(desc(usersTable.createdAt));
-  const staffProfiles = await db.select().from(staffProfilesTable);
-  const wholesaleAccounts = await db.select().from(wholesaleAccountsTable);
+  const search = String(req.query.search ?? '').trim().slice(0, 120);
+  const searchPattern = `%${search}%`;
+  const filters = [];
+  if (!includeTerminated) filters.push(ne(usersTable.status, 'inactive'));
+  if (search) {
+    filters.push(or(
+      ilike(usersTable.name, searchPattern),
+      ilike(usersTable.email, searchPattern),
+      ilike(usersTable.phone, searchPattern),
+      sql`exists (select 1 from staff_profiles sp where sp.user_id = ${usersTable.id} and (sp.position ilike ${searchPattern} or sp.employee_id ilike ${searchPattern}))`,
+      sql`exists (select 1 from wholesale_accounts wa where wa.user_id = ${usersTable.id} and (wa.company_name ilike ${searchPattern} or wa.contact_name ilike ${searchPattern} or wa.email ilike ${searchPattern} or wa.phone ilike ${searchPattern}))`,
+    )!);
+  }
+  const users = await db.select().from(usersTable)
+    .where(filters.length ? and(...filters) : undefined)
+    .orderBy(desc(usersTable.createdAt))
+    .limit(200);
+  const userIds = users.map((u) => u.id);
+  const [staffProfiles, wholesaleAccounts] = userIds.length ? await Promise.all([
+    db.select().from(staffProfilesTable).where(inArray(staffProfilesTable.userId, userIds)),
+    db.select().from(wholesaleAccountsTable).where(inArray(wholesaleAccountsTable.userId, userIds)),
+  ]) : [[], []];
   const spMap = Object.fromEntries(staffProfiles.map(s => [s.userId, s]));
   const waMap = Object.fromEntries(wholesaleAccounts.map(w => [w.userId, w]));
-  const result = users.map(({ passwordHash: _pw, ...u }) => ({
-    ...u,
-    staffProfile:     spMap[u.id] ?? null,
-    wholesaleAccount: waMap[u.id] ?? null,
-  }));
+  const isDirector = req.user!.role === 'director' || req.user!.role === 'master';
+  const result = users.map(({ passwordHash: _pw, ...u }) => {
+    const profile = safeStaffProfileForRole(spMap[u.id] ?? null, req.user!.role);
+    const account = waMap[u.id] ? { ...waMap[u.id] } : null;
+    if (!isDirector && account) {
+      account.creditEnabled = false;
+      account.creditLimitCents = 0;
+      account.currentBalanceCents = 0;
+      account.creditNotes = null;
+      account.paymentTerms = null;
+      account.pricingTier = 'standard';
+      account.tierId = null;
+      account.customPricingEnabled = false;
+      account.deliveryFeeCents = 0;
+      account.minimumOrderCents = 0;
+      account.minOrderCents = 0;
+      account.accountManager = null;
+      account.accountManagerPhone = null;
+      account.accountManagerEmail = null;
+      account.internalNotes = null;
+    }
+    return { ...u, staffProfile: profile, wholesaleAccount: account };
+  });
   return res.json({ data: result });
 });
 
@@ -2381,11 +2441,28 @@ router.get('/staff/:userId', async (req, res) => {
   const { userId } = req.params;
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   if (!user) return res.status(404).json({ error: 'User not found.' });
+  if (!['staff', 'manager', 'director', 'master'].includes(user.role)) {
+    return res.status(404).json({ error: 'Staff profile not found.' });
+  }
   const [profile] = await db.select().from(staffProfilesTable).where(eq(staffProfilesTable.userId, userId));
-  const recentShifts = await db.select().from(staffShiftsTable)
-    .where(eq(staffShiftsTable.userId, userId))
-    .orderBy(desc(staffShiftsTable.clockIn))
-    .limit(10);
+  let canViewTimesheetHistory = req.user!.role !== 'manager';
+  if (req.user!.role === 'manager') {
+    const [managerProfile] = await db.select({ permissions: managerProfilesTable.permissions })
+      .from(managerProfilesTable).where(eq(managerProfilesTable.userId, req.user!.id));
+    canViewTimesheetHistory = req.user!.id === userId || parsePerms(managerProfile?.permissions).includes('timesheets');
+  }
+  const sydneyToday = sydneyDateParts();
+  const todaySydney = `${sydneyToday.year}-${String(sydneyToday.month + 1).padStart(2, '0')}-${String(sydneyToday.day).padStart(2, '0')}`;
+  const [recentShifts, rosteredShifts] = canViewTimesheetHistory ? await Promise.all([
+    db.select().from(staffShiftsTable)
+      .where(eq(staffShiftsTable.userId, userId))
+      .orderBy(desc(staffShiftsTable.clockIn))
+      .limit(100),
+    db.select().from(staffRosterTable)
+      .where(and(eq(staffRosterTable.userId, userId), gte(staffRosterTable.date, todaySydney)))
+      .orderBy(asc(staffRosterTable.date), asc(staffRosterTable.startTime))
+      .limit(100),
+  ]) : [[], []];
   const { passwordHash: _, ...safeUser } = user;
   let parsedEmergencyContact: { name?: string | null; phone?: string | null; relationship?: string | null } | null = null;
   if (profile?.emergencyContact) {
@@ -2398,24 +2475,60 @@ router.get('/staff/:userId', async (req, res) => {
   const staffProfile = profile
     ? { ...profile, emergencyContact: parsedEmergencyContact }
     : null;
-
-  // Strip tax file number from manager responses — TFNs are director/payroll-only
-  if (staffProfile && req.user!.role === 'manager') {
-    (staffProfile as any).taxFileNumber = undefined;
-  }
+  // Pay and identity fields are director/master-only, regardless of which profile
+  // surface requests them. Manager user access does not grant payroll access.
+  const visibleStaffProfile = safeStaffProfileForRole(staffProfile, req.user!.role);
 
   return res.json({
     data: {
       ...safeUser,
-      staffProfile,
+      staffProfile: visibleStaffProfile,
       recentShifts,
+      rosteredShifts,
+      canViewTimesheetHistory,
     },
   });
+});
+
+router.get('/staff/:userId/shifts', async (req, res) => {
+  const userId = String(req.params.userId);
+  if (req.user!.role === 'manager' && req.user!.id !== userId) {
+    const [managerProfile] = await db.select({ permissions: managerProfilesTable.permissions })
+      .from(managerProfilesTable).where(eq(managerProfilesTable.userId, req.user!.id));
+    if (!parsePerms(managerProfile?.permissions).includes('timesheets')) {
+      return res.status(403).json({ error: 'Forbidden: timesheets permission required.' });
+    }
+  }
+  const limit = Math.min(Math.max(Number.parseInt(String(req.query.limit ?? '30'), 10) || 30, 1), 100);
+  const offset = Math.max(Number.parseInt(String(req.query.offset ?? '0'), 10) || 0, 0);
+  const [[target], rows, [{ total }]] = await Promise.all([
+    db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId)),
+    db.select({
+      id: staffShiftsTable.id,
+      userId: staffShiftsTable.userId,
+      clockIn: staffShiftsTable.clockIn,
+      clockOut: staffShiftsTable.clockOut,
+      hoursWorked: staffShiftsTable.hoursWorked,
+      unpaidBreakMins: staffShiftsTable.unpaidBreakMins,
+      approvedAt: staffShiftsTable.approvedAt,
+      storeId: staffShiftsTable.storeId,
+    }).from(staffShiftsTable).where(eq(staffShiftsTable.userId, userId))
+      .orderBy(desc(staffShiftsTable.clockIn)).limit(limit).offset(offset),
+    db.select({ total: count() }).from(staffShiftsTable).where(eq(staffShiftsTable.userId, userId)),
+  ]);
+  if (!target || !['staff', 'manager', 'director', 'master'].includes(target.role)) {
+    return res.status(404).json({ error: 'Staff profile not found.' });
+  }
+  return res.json({ data: rows, total, limit, offset });
 });
 
 router.patch('/staff/:userId', async (req, res) => {
   const { userId } = req.params;
   const { name, email, phone, address, taxFileNumber, position, department, hourlyRateCents, employmentStatus, dateOfBirth, emergencyContact } = req.body;
+  if (req.user!.role === 'manager' &&
+    [address, taxFileNumber, hourlyRateCents, emergencyContact, dateOfBirth].some((value) => value !== undefined)) {
+    return res.status(403).json({ error: 'Only directors can update payroll or sensitive employee details.' });
+  }
 
   const userUpdates: Record<string, any> = { updatedAt: new Date() };
   if (name  !== undefined) userUpdates.name  = String(name).trim();
@@ -2449,14 +2562,15 @@ router.patch('/staff/:userId', async (req, res) => {
       parsedEmergencyContact = null;
     }
   }
+  const safeUpdatedProfile = updatedProfile
+    ? { ...updatedProfile, clockPin: undefined }
+    : null;
+  const visibleUpdatedProfile = safeStaffProfileForRole(safeUpdatedProfile, req.user!.role);
   return res.json({
     data: {
       ...safeUser,
-      staffProfile: updatedProfile
-        ? {
-            ...updatedProfile,
-            emergencyContact: parsedEmergencyContact,
-          }
+      staffProfile: visibleUpdatedProfile
+        ? { ...visibleUpdatedProfile, emergencyContact: req.user!.role === 'manager' ? undefined : parsedEmergencyContact }
         : null,
     },
   });
@@ -2502,7 +2616,7 @@ router.patch('/staff/:userId/orders-permission', async (req, res) => {
     .where(eq(staffProfilesTable.userId, userId))
     .returning();
   if (!updated) return res.status(404).json({ error: 'Staff profile not found.' });
-  return res.json({ data: updated });
+  return res.json({ data: safeStaffProfileForRole(updated, req.user!.role) });
 });
 
 // ── Staff leave requests (per user) ──────────────────────────────────────────
@@ -2532,7 +2646,7 @@ router.patch('/staff/:userId/approve', async (req, res) => {
     .set({ approvedByAdmin: approved !== false })
     .where(eq(staffProfilesTable.userId, userId))
     .returning();
-  return res.json({ data: updated });
+  return res.json({ data: safeStaffProfileForRole(updated, req.user!.role) });
 });
 
 router.patch('/staff/:userId/terminate', requireRole('director', 'manager', 'master'), async (req, res) => {
@@ -2690,20 +2804,43 @@ router.patch('/wholesale/:accountId/status', async (req, res) => {
     }).catch(() => {});
   }
 
-  return res.json({ data: updated });
+  const safeUpdated = updated && req.user!.role === 'manager'
+    ? {
+        ...updated,
+        creditEnabled: false,
+        creditLimitCents: 0,
+        currentBalanceCents: 0,
+        creditNotes: null,
+        paymentTerms: null,
+        pricingTier: 'standard',
+        tierId: null,
+        customPricingEnabled: false,
+        deliveryFeeCents: 0,
+        minimumOrderCents: 0,
+        minOrderCents: 0,
+        accountManager: null,
+        accountManagerPhone: null,
+        accountManagerEmail: null,
+        internalNotes: null,
+      }
+    : updated;
+  return res.json({ data: safeUpdated });
 });
 
 // ── Wholesale account general update ─────────────────────────────────────────
 router.patch('/wholesale/:accountId', async (req, res) => {
   const { accountId } = req.params;
 
-  // Credit limits, pricing tier, and payment terms are director/master-only fields.
-  // Managers with the 'users' permission can edit business details but not financial controls.
-  const DIRECTOR_ONLY_FIELDS = ['creditEnabled', 'creditLimitCents', 'creditNotes', 'pricingTier', 'paymentTerms'] as const;
+  // Financial terms, delivery pricing, and account-manager assignments are director/master-only.
+  // Managers with the 'users' permission can edit non-financial business details.
+  const DIRECTOR_ONLY_FIELDS = [
+    'creditEnabled', 'creditLimitCents', 'creditNotes', 'pricingTier', 'paymentTerms',
+    'deliveryFeeCents', 'minimumOrderCents', 'accountManagerName', 'accountManagerPhone', 'accountManagerEmail',
+  ] as const;
   if (req.user!.role === 'manager') {
     const attempted = DIRECTOR_ONLY_FIELDS.filter(f => req.body[f] !== undefined);
     if (attempted.length > 0) {
-      return res.status(403).json({ error: 'Forbidden: only directors can modify credit, pricing tier, and payment term settings.' });
+      return res.status(403).json({ error: 'Forbidden: only directors can modify wholesale financial controls and account-management details.' });
     }
   }
 
@@ -2738,6 +2875,23 @@ router.patch('/wholesale/:accountId', async (req, res) => {
   updates.updatedAt = new Date();
   const [updated] = await db.update(wholesaleAccountsTable).set(updates).where(eq(wholesaleAccountsTable.id, accountId)).returning();
   if (!updated) return res.status(404).json({ error: 'Wholesale account not found.' });
+  if (req.user!.role === 'manager') {
+    updated.creditEnabled = false;
+    updated.creditLimitCents = 0;
+    updated.currentBalanceCents = 0;
+    updated.creditNotes = null;
+    updated.paymentTerms = null;
+    updated.pricingTier = 'standard';
+    updated.tierId = null;
+    updated.customPricingEnabled = false;
+    updated.deliveryFeeCents = 0;
+    updated.minimumOrderCents = 0;
+    updated.minOrderCents = 0;
+    updated.accountManager = null;
+    updated.accountManagerPhone = null;
+    updated.accountManagerEmail = null;
+    updated.internalNotes = null;
+  }
   return res.json({ data: updated });
 });
 
@@ -2759,7 +2913,7 @@ function deriveDueDate(order: { invoiceDueDate?: string | null; createdAt: Date 
 }
 
 // List all invoices for NET-term accounts — auto-marks overdue on every fetch
-router.get('/wholesale/invoices', async (req, res) => {
+router.get('/wholesale/invoices', requireRole('director', 'master'), async (req, res) => {
   const allAccounts = await db.select().from(wholesaleAccountsTable);
   const netAccounts = allAccounts.filter(
     (a) => a.paymentTerms && a.paymentTerms !== 'pay_on_order',
@@ -2830,8 +2984,8 @@ router.get('/wholesale/invoices', async (req, res) => {
 });
 
 // Mark a wholesale order invoice as manually paid
-router.patch('/wholesale/invoices/:orderId/mark-paid', async (req, res) => {
-  const { orderId } = req.params;
+router.patch('/wholesale/invoices/:orderId/mark-paid', requireRole('director', 'master'), async (req, res) => {
+  const orderId = getDirectorParam(req.params.orderId);
   const paymentReference = typeof req.body?.paymentReference === 'string' && req.body.paymentReference.trim()
     ? req.body.paymentReference.trim()
     : null;
@@ -2951,8 +3105,8 @@ router.patch('/wholesale/invoices/:orderId/mark-paid', async (req, res) => {
 });
 
 // Send an invoice payment reminder email to the wholesale customer
-router.post('/wholesale/invoices/:orderId/send-reminder', async (req, res) => {
-  const { orderId } = req.params;
+router.post('/wholesale/invoices/:orderId/send-reminder', requireRole('director', 'master'), async (req, res) => {
+  const orderId = getDirectorParam(req.params.orderId);
 
   const [order] = await db
     .select()
@@ -3300,12 +3454,80 @@ router.post('/printer/bytes', async (req, res) => {
 // ── Wholesale accounts list ──────────────────────────────────────────────────
 router.get('/wholesale', async (req, res) => {
   const accounts = await db.select().from(wholesaleAccountsTable).orderBy(desc(wholesaleAccountsTable.createdAt));
-  return res.json({ data: accounts });
+  if (req.user!.role === 'director' || req.user!.role === 'master') return res.json({ data: accounts });
+  const safeAccounts = accounts.map((account) => ({
+    ...account,
+    creditEnabled: false,
+    creditLimitCents: 0,
+    currentBalanceCents: 0,
+    creditNotes: null,
+    paymentTerms: null,
+    pricingTier: 'standard',
+    tierId: null,
+    customPricingEnabled: false,
+    deliveryFeeCents: 0,
+    minimumOrderCents: 0,
+    minOrderCents: 0,
+    accountManager: null,
+    accountManagerPhone: null,
+    accountManagerEmail: null,
+    internalNotes: null,
+  }));
+  return res.json({ data: safeAccounts });
+});
+
+router.get('/wholesale/:accountId/people-history', requireRole('director', 'master'), async (req, res) => {
+  const accountId = String(req.params.accountId);
+  const requestedLimit = Number(req.query.limit ?? 30);
+  const requestedOffset = Number(req.query.offset ?? 0);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(100, Math.floor(requestedLimit))) : 30;
+  const offset = Number.isFinite(requestedOffset) ? Math.max(0, Math.floor(requestedOffset)) : 0;
+  const [account] = await db.select({ id: wholesaleAccountsTable.id })
+    .from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.id, accountId));
+  if (!account) return res.status(404).json({ error: 'Wholesale account not found.' });
+  const [countRows, [summary], orders] = await Promise.all([
+    db.select({ total: count() }).from(wholesaleOrdersTable)
+      .where(eq(wholesaleOrdersTable.accountId, accountId)),
+    db.select({
+      unpaidCount: sql<number>`count(*) filter (where ${wholesaleOrdersTable.isPaid} = false and ${wholesaleOrdersTable.status} not in ('cancelled', 'refunded'))`,
+      outstandingCents: sql<number>`coalesce(sum(case when ${wholesaleOrdersTable.isPaid} = false and ${wholesaleOrdersTable.status} not in ('cancelled', 'refunded') then ${wholesaleOrdersTable.totalCents} - coalesce(${wholesaleOrdersTable.refundedCents}, 0) else 0 end), 0)`,
+    }).from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.accountId, accountId)),
+    db.select({
+    id: wholesaleOrdersTable.id,
+    orderNumber: wholesaleOrdersTable.orderNumber,
+    status: wholesaleOrdersTable.status,
+    items: wholesaleOrdersTable.items,
+    totalCents: wholesaleOrdersTable.totalCents,
+    refundedCents: wholesaleOrdersTable.refundedCents,
+    isPaid: wholesaleOrdersTable.isPaid,
+    paidAt: wholesaleOrdersTable.paidAt,
+    paymentMethodType: wholesaleOrdersTable.paymentMethodType,
+    paymentReference: wholesaleOrdersTable.paymentReference,
+    invoiceNumber: wholesaleOrdersTable.invoiceNumber,
+    invoiceStatus: wholesaleOrdersTable.invoiceStatus,
+    invoiceDueDate: wholesaleOrdersTable.invoiceDueDate,
+    createdAt: wholesaleOrdersTable.createdAt,
+  }).from(wholesaleOrdersTable)
+    .where(eq(wholesaleOrdersTable.accountId, accountId))
+    .orderBy(desc(wholesaleOrdersTable.createdAt))
+    .limit(limit)
+    .offset(offset),
+  ]);
+  return res.json({
+    data: orders,
+    total: Number(countRows[0]?.total ?? 0),
+    unpaidCount: Number(summary?.unpaidCount ?? 0),
+    outstandingCents: Number(summary?.outstandingCents ?? 0),
+  });
 });
 
 // ── Create staff account ─────────────────────────────────────────────────────
 router.post('/create-staff', async (req, res) => {
   const { name, email, password, position, department, isManager, hourlyRateCents, phone, address, taxFileNumber, employmentStatus } = req.body;
+  if (req.user!.role === 'manager' &&
+    (hourlyRateCents !== undefined || Boolean(address?.trim()) || Boolean(taxFileNumber?.trim()))) {
+    return res.status(403).json({ error: 'Only directors can set sensitive employee and payroll details.' });
+  }
   if (!name?.trim() || !email?.trim() || !password?.trim()) {
     return res.status(400).json({ error: 'Name, email and password are required.' });
   }
@@ -3322,12 +3544,13 @@ router.post('/create-staff', async (req, res) => {
     department:       department?.trim()       ?? 'floor',
     isManager:        isManager === true,
     approvedByAdmin:  true,
-    hourlyRateCents:  typeof hourlyRateCents === 'number' ? hourlyRateCents : 0,
-    address:          address?.trim()          ?? null,
-    taxFileNumber:    taxFileNumber?.trim()    ?? null,
+    hourlyRateCents:  req.user!.role === 'manager' ? 0 : typeof hourlyRateCents === 'number' ? hourlyRateCents : 0,
+    address:          req.user!.role === 'manager' ? null : address?.trim()          ?? null,
+    taxFileNumber:    req.user!.role === 'manager' ? null : taxFileNumber?.trim()    ?? null,
     employmentStatus: employmentStatus?.trim() ?? 'casual',
   }).returning();
-  return res.status(201).json({ data: { userId, email, name, role: 'staff', employeeId: empId, profile } });
+  const safeProfile = safeStaffProfileForRole(profile, req.user!.role);
+  return res.status(201).json({ data: { userId, email, name, role: 'staff', employeeId: empId, profile: safeProfile } });
 });
 
 // ── Create wholesale account ──────────────────────────────────────────────────
@@ -4915,9 +5138,10 @@ router.delete('/directors/:id', async (req, res) => {
 });
 
 // ── Director: Wholesale Cards ─────────────────────────────────────────────────
-router.get('/wholesale/:accountId/cards', async (req, res) => {
+router.get('/wholesale/:accountId/cards', requireRole('director', 'master'), async (req, res) => {
+  const accountId = getDirectorParam(req.params.accountId);
   const cards = await db.select().from(wholesaleCardsTable)
-    .where(eq(wholesaleCardsTable.accountId, req.params.accountId))
+    .where(eq(wholesaleCardsTable.accountId, accountId))
     .orderBy(wholesaleCardsTable.createdAt);
   return res.json({ data: cards });
 });

@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import {
@@ -14,7 +14,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { modal } from '@/components/director/usersStyles';
-import type { AccessRole, DirectorStaffMember, DirectorUserSummary, LoginHistoryEntry, StaffInviteToken, StaffLeaveRequest, StaffShift, StaffStoreAssignment, StoreSummary } from '@/lib/api';
+import type { AccessRole, DirectorStaffMember, DirectorUserSummary, LoginHistoryEntry, StaffInviteToken, StaffLeaveRequest, StaffShift, StaffStoreAssignment, StaffRosterRecord, StoreSummary } from '@/lib/api';
+import { PeopleDirectoryState, PeopleProfileNav } from './PeopleDirectoryComponents';
 
 const BG     = '#EFF6FF';
 const CARD   = '#FFFFFF';
@@ -107,6 +108,74 @@ function LoginHistoryInline({ userId }: { userId: string | null }) {
   );
 }
 
+function StaffTimesheetHistory({ userId, onLayout }: { userId: string; onLayout?: (y: number) => void }) {
+  const PAGE_SIZE = 30;
+  const [rows, setRows] = useState<StaffShift[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['director-staff-shift-history', userId],
+    queryFn: () => api.director.staffShiftHistory(userId, { limit: PAGE_SIZE, offset: 0 }),
+  });
+  useEffect(() => {
+    if (!data) return;
+    setRows(data.data ?? []);
+    setOffset(data.data?.length ?? 0);
+    setTotal(data.total ?? 0);
+  }, [data]);
+  const loadMore = async () => {
+    if (loadingMore || offset >= total) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.director.staffShiftHistory(userId, { limit: PAGE_SIZE, offset });
+      setRows((previous) => [...previous, ...(page.data ?? [])]);
+      setOffset((previous) => previous + (page.data?.length ?? 0));
+    } catch {
+      Alert.alert('Could not load more timesheets', 'Check the connection and try again.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  if (isError) return <PeopleDirectoryState title="Timesheet history could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />;
+  return (
+    <View onLayout={(event) => onLayout?.(event.nativeEvent.layout.y)} style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }}>
+      <Text style={[sp_s.sectionLabel, { marginBottom: 10 }]}>TIMESHEETS & PAYROLL HISTORY</Text>
+      {isLoading ? <ActivityIndicator color={BLUE} /> : rows.length === 0 ? (
+        <PeopleDirectoryState title="No timesheets recorded" />
+      ) : (
+        <View style={sp_s.infoCard}>
+          <Text style={{ color: MUTED, fontSize: 11, paddingHorizontal: 14, paddingTop: 12 }}>
+            {total} recorded shifts. Approved hours feed the existing payroll workflow.
+          </Text>
+          {rows.map((shift, index) => (
+            <View key={shift.id} style={[sp_s.shiftRow, index < rows.length - 1 && { borderBottomWidth: 1, borderBottomColor: BORDER }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={sp_s.shiftDate}>
+                  {new Date(shift.clockIn).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                </Text>
+                <Text style={sp_s.shiftTime}>
+                  {new Date(shift.clockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {shift.clockOut ? ` – ${new Date(shift.clockOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ' · active'}
+                  {shift.approvedAt ? ' · approved' : ' · awaiting approval'}
+                </Text>
+              </View>
+              <Text style={sp_s.shiftHrs}>{shift.hoursWorked ? `${shift.hoursWorked}h` : '—'}</Text>
+            </View>
+          ))}
+          {offset < total ? (
+            <Pressable onPress={loadMore} disabled={loadingMore} style={{ alignItems: 'center', padding: 14 }}>
+              {loadingMore ? <ActivityIndicator color={BLUE} /> : <Text style={{ color: BLUE, fontWeight: '700' }}>Load more timesheets</Text>}
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+      <Text style={{ color: MUTED, fontSize: 11, marginTop: 8 }}>
+        Payroll runs are not stored here. This profile shows recorded timesheets, not completed payroll payments.
+      </Text>
+    </View>
+  );
+}
 
 // ── Staff Profile Modal ────────────────────────────────────────────────────
 function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
@@ -115,6 +184,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
   const qc = useQueryClient();
   const { user: loggedInUser } = useAuth();
   const isMaster = loggedInUser?.role === 'master';
+  const canViewSensitive = loggedInUser?.role === 'director' || loggedInUser?.role === 'master';
   const [editing, setEditing] = useState(false);
   // Editable fields
   const [eName,         setEName]         = useState('');
@@ -138,6 +208,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
   });
   const u: DirectorStaffMember | undefined = data?.data;
   const sp = u?.staffProfile;
+  const canViewTimesheetHistory = u?.canViewTimesheetHistory ?? loggedInUser?.role !== 'manager';
   useEffect(() => {
     if (u) {
       setEName(u.name ?? '');
@@ -159,8 +230,12 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
       const rateVal = parseFloat(eRate);
       await api.director.updateStaff(userId, {
         name: eName.trim(), email: eEmail.trim(), phone: ePhone.trim(),
-        address: eAddress.trim(), taxFileNumber: eTfn.trim(), position: ePos.trim(),
-        hourlyRateCents: eRate.trim() && !isNaN(rateVal) ? Math.round(rateVal * 100) : undefined,
+        position: ePos.trim(),
+        ...(canViewSensitive ? {
+          address: eAddress.trim(),
+          taxFileNumber: eTfn.trim(),
+          hourlyRateCents: eRate.trim() && !isNaN(rateVal) ? Math.round(rateVal * 100) : undefined,
+        } : {}),
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await refetch();
@@ -172,6 +247,9 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
   };
   const [showLeave,        setShowLeave]        = useState(false);
   const [showAssignments,  setShowAssignments]  = useState(false);
+  const [activeProfileSection, setActiveProfileSection] = useState<'profile' | 'employment' | 'history' | 'access'>('profile');
+  const profileScrollRef = useRef<ScrollView>(null);
+  const sectionOffsets = useRef<Partial<Record<'profile' | 'employment' | 'history' | 'access', number>>>({});
   const inits = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   // hoursWorked is stored as text in two formats: "1h 30m" or "1.50" — parse both
   const parseHrs = (h: string | number | null | undefined): number => {
@@ -310,7 +388,21 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
             <Text style={sp_s.editBtnText}>{editing ? 'Cancel' : 'Edit Profile'}</Text>
           </Pressable>
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <PeopleProfileNav
+          sections={[
+            { key: 'profile', label: 'Profile' },
+            { key: 'employment', label: 'Employment' },
+            ...(canViewTimesheetHistory ? [{ key: 'history' as const, label: 'History' }] : []),
+            { key: 'access', label: 'Access' },
+          ]}
+          active={activeProfileSection}
+          onSelect={(section) => {
+            Haptics.selectionAsync();
+            setActiveProfileSection(section);
+            profileScrollRef.current?.scrollTo({ y: sectionOffsets.current[section] ?? 0, animated: true });
+          }}
+        />
+        <ScrollView ref={profileScrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {isLoading ? (
             <View style={{ alignItems: 'center', marginTop: 80 }}>
               <ActivityIndicator color={BLUE} size="large" />
@@ -318,7 +410,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
           ) : (
             <>
               {/* ── Avatar + shift status ────────────────────────────── */}
-              <View style={sp_s.avatarSection}>
+              <View style={sp_s.avatarSection} onLayout={(event) => { sectionOffsets.current.profile = event.nativeEvent.layout.y; }}>
                 <View style={sp_s.avatarCircle}>
                   <Text style={sp_s.avatarText}>{inits(u?.name ?? 'S')}</Text>
                 </View>
@@ -397,7 +489,8 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                       </View>
                     </View>
                   ))}
-                  <Text style={[sp_s.sectionLabel, { marginTop: 16 }]}>ADDRESS</Text>
+                  {canViewSensitive && <Text style={[sp_s.sectionLabel, { marginTop: 16 }]}>ADDRESS</Text>}
+                  {canViewSensitive && (
                   <View style={sp_s.fieldWrap}>
                     <Text style={sp_s.fieldLabel}>Home address</Text>
                     <AddressSearchInput
@@ -415,6 +508,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                         autoCapitalize="words" multiline />
                     </View>
                   </View>
+                  )}
                   <Text style={[sp_s.sectionLabel, { marginTop: 16 }]}>EMPLOYMENT</Text>
                   <View style={sp_s.fieldWrap}>
                     <Text style={sp_s.fieldLabel}>Position</Text>
@@ -424,7 +518,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                         placeholder="e.g. Barista, Crew" placeholderTextColor={MUTED} autoCapitalize="words" />
                     </View>
                   </View>
-                  <View style={sp_s.fieldWrap}>
+                  {canViewSensitive && <View style={sp_s.fieldWrap}>
                     <Text style={sp_s.fieldLabel}>Hourly Rate (AUD)</Text>
                     <View style={sp_s.fieldRow}>
                       <Feather name="dollar-sign" size={14} color={MUTED} />
@@ -432,8 +526,8 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                         placeholder="e.g. 25.00" placeholderTextColor={MUTED} keyboardType="decimal-pad" />
                     </View>
                     <Text style={sp_s.fieldHint}>Director-only · staff cannot edit their own rate</Text>
-                  </View>
-                  <View style={sp_s.fieldWrap}>
+                  </View>}
+                  {canViewSensitive && <View style={sp_s.fieldWrap}>
                     <Text style={sp_s.fieldLabel}>Tax File Number (optional)</Text>
                     <View style={sp_s.fieldRow}>
                       <Feather name="hash" size={14} color={MUTED} />
@@ -441,7 +535,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                         placeholder="xxx xxx xxx" placeholderTextColor={MUTED} keyboardType="numeric" secureTextEntry />
                     </View>
                     <Text style={sp_s.fieldHint}>Stored securely · not shared</Text>
-                  </View>
+                  </View>}
                   {saveErr ? (
                     <View style={sp_s.errBox}>
                       <Feather name="alert-circle" size={13} color={RED} />
@@ -458,8 +552,9 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
               )}
               {/* ── Info summary (read mode) ─────────────────────────── */}
               {!editing && (
-                <View style={sp_s.infoCard}>
+                <View style={sp_s.infoCard} onLayout={(event) => { sectionOffsets.current.employment = event.nativeEvent.layout.y; }}>
                   {[
+                    { label: 'Role', value: getUserRoleLabel(u!) },
                     { label: 'Email',    value: u?.email },
                     { label: 'Phone',    value: u?.phone  || '—' },
                     { label: 'Address',  value: sp?.address || '—' },
@@ -470,12 +565,21 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                     { label: 'Rate',     value: sp?.hourlyRateCents ? `$${(sp.hourlyRateCents / 100).toFixed(2)}/hr` : '—' },
                     { label: 'TFN',      value: sp?.taxFileNumber ? '••• ••• •••' : 'Not set' },
                     {
+                      label: 'Permissions',
+                      value: (() => {
+                        try {
+                          const permissions = Array.isArray(sp?.permissions) ? sp.permissions : JSON.parse(String(sp?.permissions ?? '[]'));
+                          return Array.isArray(permissions) && permissions.length ? permissions.join(', ') : 'Standard staff access';
+                        } catch { return 'Standard staff access'; }
+                      })(),
+                    },
+                    {
                       label: 'Emergency contact',
                       value: sp?.emergencyContact?.name
                         ? `${sp.emergencyContact.name}${sp.emergencyContact.relationship ? ` · ${sp.emergencyContact.relationship}` : ''}${sp.emergencyContact.phone ? ` · ${sp.emergencyContact.phone}` : ''}`
                         : '—',
                     },
-                  ].map(({ label, value }) => (
+                  ].filter(({ label }) => canViewSensitive || !['Address', 'Date of birth', 'Rate', 'TFN', 'Emergency contact'].includes(label)).map(({ label, value }) => (
                     <View key={label} style={sp_s.infoRow}>
                       <Text style={sp_s.infoLabel}>{label}</Text>
                       <Text style={sp_s.infoValue} numberOfLines={2}>{value ?? '—'}</Text>
@@ -484,7 +588,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                 </View>
               )}
               {/* ── Portal access permissions ────────────────────────── */}
-              <View style={[sp_s.menuSection, { marginBottom: 12 }]}>
+              <View style={[sp_s.menuSection, { marginBottom: 12 }]} onLayout={(event) => { sectionOffsets.current.access = event.nativeEvent.layout.y; }}>
                 <View style={[sp_s.menuRow, { justifyContent: 'space-between' }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
                     <Feather name="shopping-bag" size={17} color={BLUE} />
@@ -603,23 +707,13 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                   </View>
                   <Feather name={showLeave ? 'chevron-up' : 'chevron-down'} size={16} color={MUTED} />
                 </Pressable>
-                {/* Upcoming shifts placeholder */}
-                <Pressable style={[sp_s.menuRow, { borderBottomWidth: 1, borderBottomColor: BORDER }]}
-                  onPress={() => Alert.alert('Upcoming Shifts', 'Shift scheduling will be available in a future update.')}>
-                  <Feather name="calendar" size={17} color={BLUE} style={{ marginRight: 14 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={sp_s.menuLabel}>Upcoming shifts</Text>
-                    <Text style={sp_s.menuSub}>Scheduling coming soon</Text>
-                  </View>
-                  <Feather name="chevron-right" size={16} color={MUTED} />
-                </Pressable>
                 {/* Availability placeholder */}
                 <Pressable style={[sp_s.menuRow, { borderBottomWidth: 1, borderBottomColor: BORDER }]}
-                  onPress={() => Alert.alert('Availability', 'Staff availability management coming soon.')}>
+                  onPress={() => Alert.alert('Availability', 'No availability details are recorded for this staff profile.')}>
                   <Feather name="check-circle" size={17} color={BLUE} style={{ marginRight: 14 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={sp_s.menuLabel}>Availability</Text>
-                    <Text style={sp_s.menuSub}>Preferred days & hours</Text>
+                    <Text style={sp_s.menuSub}>No availability details recorded</Text>
                   </View>
                   <Feather name="chevron-right" size={16} color={MUTED} />
                 </Pressable>
@@ -762,30 +856,28 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                   )}
                 </View>
               )}
-              {/* ── Recent shifts ─────────────────────────────────────── */}
-              {recentShifts.length > 0 && (
-                <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }}>
-                  <Text style={[sp_s.sectionLabel, { marginBottom: 10 }]}>RECENT SHIFTS</Text>
+              {/* ── Existing rostered shifts ─────────────────────────── */}
+              <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }} onLayout={(event) => { sectionOffsets.current.history = event.nativeEvent.layout.y; }}>
+                <Text style={[sp_s.sectionLabel, { marginBottom: 10 }]}>ROSTERED SHIFTS</Text>
+                {(u?.rosteredShifts ?? []).length === 0 ? (
+                  <View style={[sp_s.infoCard, { padding: 16 }]}>
+                    <Text style={sp_s.menuSub}>No upcoming shifts are rostered.</Text>
+                  </View>
+                ) : (
                   <View style={sp_s.infoCard}>
-                    {recentShifts.slice(0, 10).map((shift, idx: number) => (
-                      <View key={shift.id} style={[sp_s.shiftRow, idx < Math.min(recentShifts.length, 10) - 1 && { borderBottomWidth: 1, borderBottomColor: BORDER }]}>
+                    {(u?.rosteredShifts ?? []).map((shift: StaffRosterRecord, index: number) => (
+                      <View key={shift.id} style={[sp_s.shiftRow, index < (u?.rosteredShifts?.length ?? 0) - 1 && { borderBottomWidth: 1, borderBottomColor: BORDER }]}>
                         <View style={{ flex: 1 }}>
-                          <Text style={sp_s.shiftDate}>
-                            {new Date(shift.clockIn).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}
-                          </Text>
-                          <Text style={sp_s.shiftTime}>
-                            {new Date(shift.clockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
-                            {shift.clockOut ? ` – ${new Date(shift.clockOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}` : ' (active)'}
-                          </Text>
+                          <Text style={sp_s.shiftDate}>{shift.date} · {shift.startTime}–{shift.endTime}</Text>
+                          <Text style={sp_s.shiftTime}>{shift.role}{shift.notes ? ` · ${shift.notes}` : ''}</Text>
                         </View>
-                        <Text style={[sp_s.shiftHrs, { color: shift.clockOut ? TEXT : GREEN }]}>
-                          {shift.hoursWorked != null ? `${parseHrs(shift.hoursWorked).toFixed(1)}h` : '•'}
-                        </Text>
+                        <Text style={[sp_s.shiftHrs, { color: shift.isConfirmed ? GREEN : AMBER }]}>{shift.isConfirmed ? 'Confirmed' : 'Pending'}</Text>
                       </View>
                     ))}
                   </View>
-                </View>
-              )}
+                )}
+              </View>
+              {canViewTimesheetHistory && userId ? <StaffTimesheetHistory userId={userId} onLayout={(y) => { sectionOffsets.current.history = sectionOffsets.current.history ?? y; }} /> : null}
               {/* ── Login History ─────────────────────────────────────── */}
               <LoginHistoryInline userId={userId} />
 

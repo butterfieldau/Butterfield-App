@@ -982,8 +982,24 @@ export const api = {
     updateOrderStatus:   (id: string, status: string, cancelReason?: string) => request<{ data: ApiOrder }>(`/director/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...(cancelReason ? { cancelReason } : {}) }) }),
     modifyOrderItems:    (id: string, modifiedItems: any[], reason: string) => request<{ data: ApiOrder }>(`/director/orders/${id}/modify-items`, { method: 'PATCH', body: JSON.stringify({ modifiedItems, reason }) }),
     availableProductsForOrder: (id: string) => request<{ data: Array<{ id: string; name: string; priceCents: number; salePriceCents?: number | null; category?: string | null; variants: Array<{ id: string; name: string; priceCents: number }> }> }>(`/director/orders/${id}/available-products`),
-    users:               (opts?: { includeTerminated?: boolean }) => request<{ data: DirectorUserSummary[] }>(`/director/users${opts?.includeTerminated ? '?includeTerminated=true' : ''}`),
+    users:               (opts?: { includeTerminated?: boolean; search?: string }) => {
+      const qs = new URLSearchParams();
+      if (opts?.includeTerminated) qs.set('includeTerminated', 'true');
+      if (opts?.search) qs.set('search', opts.search);
+      return request<{ data: DirectorUserSummary[] }>(`/director/users${qs.toString() ? `?${qs}` : ''}`);
+    },
     staffMember:         (userId: string) => request<{ data: DirectorStaffMember }>(`/director/staff/${userId}`),
+    staffShiftHistory:   (userId: string, params?: { limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.limit != null) qs.set('limit', String(params.limit));
+      if (params?.offset != null) qs.set('offset', String(params.offset));
+      return request<{ data: Array<{
+        id: string; userId: string; clockIn: string; clockOut?: string | null; hoursWorked?: string | null;
+        unpaidBreakMins?: number | null; approvedAt?: string | null; storeId?: string | null;
+      }>; total: number; limit: number; offset: number }>(
+        `/director/staff/${userId}/shifts${qs.toString() ? `?${qs}` : ''}`,
+      );
+    },
     updateStaff:         (userId: string, data: { name?: string; email?: string; phone?: string; address?: string; taxFileNumber?: string; position?: string; department?: string; hourlyRateCents?: number; employmentStatus?: string }) =>
       request<{ data: DirectorStaffMember }>(`/director/staff/${userId}`, { method: 'PATCH', body: JSON.stringify(data) }),
     staffClockIn:        (userId: string) => request<{ data: StaffShift }>(`/director/staff/${userId}/clock-in`, { method: 'POST' }),
@@ -1093,6 +1109,23 @@ export const api = {
     wholesaleInvoicesList: () => request<{ data: any[] }>('/director/wholesale/invoices'),
     wholesaleStatement: (accountId: string) =>
       request<WholesaleAccountStatement>(`/director/wholesale/${encodeURIComponent(accountId)}/statement`),
+    wholesalePeopleHistory: (accountId: string, params?: { limit?: number; offset?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+      if (params?.offset !== undefined) qs.set('offset', String(params.offset));
+      const query = qs.toString();
+      return request<{
+        data: Array<{
+          id: string; orderNumber?: string | null; status: string; items: ApiOrderItem[];
+          totalCents: number; refundedCents: number; isPaid: boolean; paidAt?: string | null;
+          paymentMethodType?: string | null; paymentReference?: string | null;
+          invoiceNumber?: string | null; invoiceStatus?: string | null; invoiceDueDate?: string | null; createdAt: string;
+        }>;
+        total: number;
+        unpaidCount: number;
+        outstandingCents: number;
+      }>(`/director/wholesale/${encodeURIComponent(accountId)}/people-history${query ? `?${query}` : ''}`);
+    },
     markWholesaleInvoicePaid: (orderId: string, paymentReference?: string) =>
       request<{ data: any }>(`/director/wholesale/invoices/${orderId}/mark-paid`, {
         method: 'PATCH',
@@ -1341,6 +1374,14 @@ export const api = {
       insights:     () => request<{ data: CrmInsights }>('/director/customers/insights'),
       segments:     () => request<{ data: CrmSegment[] }>('/director/customers/segments'),
       get:          (id: string) => request<{ data: CrmCustomerDetail }>(`/director/customers/${id}`),
+      orders:       (id: string, params?: { limit?: number; offset?: number }) => {
+        const qs = new URLSearchParams();
+        if (params?.limit != null) qs.set('limit', String(params.limit));
+        if (params?.offset != null) qs.set('offset', String(params.offset));
+        return request<{ data: ApiOrder[]; total: number; offset: number; limit: number }>(
+          `/director/customers/${id}/orders${qs.toString() ? `?${qs}` : ''}`,
+        );
+      },
       timeline:     (id: string, params?: { limit?: number; offset?: number }) => {
         const qs = new URLSearchParams();
         if (params?.limit  != null) qs.set('limit',  String(params.limit));
@@ -1980,6 +2021,7 @@ export interface ApiOrder {
   stripeInvoiceId?: string | null;
   cancelReason?: string | null;
   orderSource?: string | null;
+  financialsRestricted?: boolean;
   poReference?: string | null;
   scheduledDate?: string | null;
   deliveryType?: string | null;
@@ -2328,10 +2370,22 @@ export interface StaffShift {
   clockOut?: string | null;
   hoursWorked?: string | null;
   unpaidBreakMins?: number | null;
+  approvedAt?: string | null;
   createdAt?: string;
   hourlyRateCents?: number | null;
   position?: string | null;
   name?: string | null;
+}
+
+export interface StaffRosterRecord {
+  id: string;
+  userId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  role: string;
+  notes?: string | null;
+  isConfirmed: boolean;
 }
 
 export interface ShopDisplayTaskHistory {
@@ -3125,6 +3179,7 @@ export interface WholesaleAccount {
   suspendedReason?: string | null;
   customPricingEnabled?: boolean;
   businessHours?: string | null;
+  internalNotes?: string | null;
   creditUsedCents?: number | null;
   createdAt?: string;
   updatedAt?: string;
@@ -3322,7 +3377,7 @@ export interface DirectorStats {
   staff: {
     clockedIn: number;
     pendingLeave: number;
-    weekWagesOwedCents: number;
+    weekWagesOwedCents?: number;
   };
   tasks: {
     open: number;
@@ -3330,7 +3385,7 @@ export interface DirectorStats {
   channels?: {
     appOrders:       { countToday: number; revenueTodayCents: number };
     posTransactions: { countToday: number; revenueTodayCents: number };
-    wholesaleOrders: { activeCount: number; outstandingCents: number };
+    wholesaleOrders: { activeCount: number; outstandingCents?: number; paidTodayCents?: number };
   };
   products: {
     soldOut: number;
@@ -3413,6 +3468,7 @@ export interface DirectorStaffMember extends DirectorUserSummary {
   emergencyContact?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
   approvedByAdmin?: boolean;
   canViewOrders?: boolean;
+  canViewTimesheetHistory?: boolean;
   createdAt?: string;
   staffProfile?: {
     employeeId?: string | null;
@@ -3425,8 +3481,10 @@ export interface DirectorStaffMember extends DirectorUserSummary {
     dateOfBirth?: string | null;
     emergencyContact?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
     canViewOrders?: boolean;
+    permissions?: string[] | string | null;
   } | null;
   recentShifts?: StaffShift[];
+  rosteredShifts?: StaffRosterRecord[];
 }
 
 export interface DirectorCategory extends ProductCategory {

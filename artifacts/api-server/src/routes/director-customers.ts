@@ -6,7 +6,7 @@ import {
   customerNotesTable, customerBadgesTable, loyaltyTransactionsTable,
   notificationLogsTable,
 } from '@workspace/db';
-import { eq, desc, count, sum, gte, and, inArray, sql, lt, gt, isNotNull } from 'drizzle-orm';
+import { eq, desc, count, sum, gte, and, inArray, sql, lt, gt, isNotNull, ilike, or } from 'drizzle-orm';
 import { requireRole } from '../middlewares/auth.js';
 import { requireManagerPermission } from '../middlewares/managerPermission.js';
 import { sendNotification } from '../lib/notificationService.js';
@@ -16,6 +16,18 @@ const router = Router();
 const allowedRoles = requireRole('director', 'manager', 'master');
 const requireUsers = requireManagerPermission('users');
 const CUSTOMER_ORDER_COUNTS_AS_VALID = sql`${ordersTable.status} NOT IN ('cancelled','refunded')`;
+
+router.param('id', async (req, res, next, id) => {
+  try {
+    const [target] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, id));
+    if (!target || (target.role !== 'customer' && target.role !== 'wholesale')) {
+      return res.status(404).json({ error: 'Customer not found.' });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+});
 
 function getRouteParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? '' : value ?? '';
@@ -328,29 +340,34 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
     searchOrders = '',
   } = req.query as Record<string, string>;
 
+  const listConditions = [sql`${usersTable.role} IN ('customer', 'wholesale')`];
+  if (search.trim()) {
+    const pattern = `%${search.trim().slice(0, 120)}%`;
+    listConditions.push(or(
+      ilike(usersTable.name, pattern),
+      ilike(usersTable.email, pattern),
+      ilike(usersTable.phone, pattern),
+      sql`exists (select 1 from wholesale_accounts wa where wa.user_id = ${usersTable.id} and (wa.company_name ilike ${pattern} or wa.contact_name ilike ${pattern} or wa.email ilike ${pattern} or wa.phone ilike ${pattern}))`,
+    )!);
+  }
+  if (searchOrders.trim()) {
+    const orderPattern = `%${searchOrders.trim().toLowerCase().slice(0, 120)}%`;
+    listConditions.push(sql`exists (
+      select 1 from orders o
+      where o.user_id = ${usersTable.id}
+        and lower(o.items::text) like ${orderPattern}
+    )`);
+  }
   const customers = await db
     .select()
     .from(usersTable)
-    .where(sql`${usersTable.role} IN ('customer', 'wholesale')`)
+    .where(and(...listConditions))
     .orderBy(desc(usersTable.createdAt))
-    .limit(500);
+    .limit(200);
 
   if (customers.length === 0) return res.json({ data: [] });
 
   const userIds = customers.map(c => c.id);
-
-  // Order-history keyword search: find userIds that have matching items
-  let orderSearchUserIds: Set<string> | null = null;
-  if (searchOrders.trim()) {
-    const kw = `%${searchOrders.trim().toLowerCase()}%`;
-    const matchingOrders = await db.select({ userId: ordersTable.userId })
-      .from(ordersTable)
-      .where(and(
-        inArray(ordersTable.userId, userIds),
-        sql`lower(${ordersTable.items}::text) LIKE ${kw}`,
-      ));
-    orderSearchUserIds = new Set(matchingOrders.map(o => o.userId));
-  }
 
   const [profiles, orderStats, waList, manualBadges, defaultAddresses] = await Promise.all([
     db.select().from(customerProfilesTable).where(inArray(customerProfilesTable.userId, userIds)),
@@ -402,6 +419,26 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
     const lastOrderAt     = od.lastOrderAt ?? null;
     const daysSince       = lastOrderAt ? Math.floor((now - new Date(lastOrderAt).getTime()) / 86400000) : null;
     const wa = waMap[c.id] ?? null;
+    const visibleWa = wa && req.user!.role === 'manager'
+      ? {
+          ...wa,
+          creditEnabled: false,
+          creditLimitCents: 0,
+          currentBalanceCents: 0,
+          creditNotes: null,
+          paymentTerms: null,
+          pricingTier: 'standard',
+          tierId: null,
+          customPricingEnabled: false,
+          deliveryFeeCents: 0,
+          minimumOrderCents: 0,
+          minOrderCents: 0,
+          accountManager: null,
+          accountManagerPhone: null,
+          accountManagerEmail: null,
+          internalNotes: null,
+        }
+      : wa;
     const autoBadges   = computeAutoBadges(orderCount, totalSpentCents, daysSince, !!wa);
     const manualList   = badgeStrMap[c.id] ?? [];
     return {
@@ -414,28 +451,13 @@ router.get('/customers', allowedRoles, requireUsers, async (req, res) => {
       state: addrMap[c.id]?.state ?? null,
       orderCount, totalSpentCents, lastOrderAt, daysSinceLastOrder: daysSince,
       pickupCount: od.pickupCount ?? 0, deliveryCount: od.deliveryCount ?? 0,
-      wholesaleAccount: wa,
+      wholesaleAccount: visibleWa,
       badges: [...new Set([...autoBadges, ...manualList])],
       manualBadges: badgeMap[c.id] ?? [],
     };
   });
 
   // ── Search ────────────────────────────────────────────────────────────────
-  if (search.trim()) {
-    const q = search.toLowerCase();
-    result = result.filter(c =>
-      c.name.toLowerCase().includes(q) ||
-      c.email.toLowerCase().includes(q) ||
-      (c.phone && c.phone.includes(q)) ||
-      (c.wholesaleAccount?.companyName?.toLowerCase().includes(q))
-    );
-  }
-
-  // Order-history keyword search
-  if (orderSearchUserIds !== null) {
-    result = result.filter(c => orderSearchUserIds!.has(c.id));
-  }
-
   // ── Date range (account registration) ────────────────────────────────────
   if (dateFrom) {
     const from = new Date(dateFrom);
@@ -539,6 +561,9 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
   ]);
 
   if (!user) return res.status(404).json({ error: 'Customer not found.' });
+  if (user.role !== 'customer' && user.role !== 'wholesale') {
+    return res.status(404).json({ error: 'Customer not found.' });
+  }
 
   const wa = waList[0] ?? null;
 
@@ -604,7 +629,7 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
     expMonth: number | null; expYear: number | null; isDefault: boolean;
   }> = [];
 
-  if (user.stripeCustomerId) {
+  if (user.stripeCustomerId && req.user!.role !== 'manager') {
     try {
       const { getUncachableStripeClient } = await import('../stripeClient.js');
       const stripe = await getUncachableStripeClient();
@@ -626,23 +651,60 @@ router.get('/customers/:id', allowedRoles, requireUsers, async (req, res) => {
     }
   }
 
+  const safeWholesaleAccount = wa && req.user!.role === 'manager'
+    ? {
+        ...wa,
+        creditEnabled: false,
+        creditLimitCents: 0,
+        currentBalanceCents: 0,
+        creditNotes: null,
+        paymentTerms: null,
+        pricingTier: 'standard',
+        tierId: null,
+        customPricingEnabled: false,
+        deliveryFeeCents: 0,
+        minimumOrderCents: 0,
+        accountManager: null,
+        accountManagerPhone: null,
+        accountManagerEmail: null,
+        internalNotes: null,
+        orderStats: null,
+      }
+    : wa ? { ...wa, orderStats: wholesaleOrderStats } : null;
+
   return res.json({
     data: {
       id: user.id, name: user.name, email: user.email, phone: user.phone, profileImage: user.profileImage,
       role: user.role, status: user.status, createdAt: user.createdAt, lastLogin: user.lastLogin,
       profile: profile[0] ?? null,
-      wholesaleAccount: wa ? {
-        ...wa,
-        orderStats: wholesaleOrderStats,
-      } : null,
+      wholesaleAccount: safeWholesaleAccount,
       addresses, orders,
       orderStats: { orderCount, totalSpentCents, avgOrderCents, cancelledCount, refundedCount, lastOrderAt, daysSinceLastOrder: daysSince, topProducts, pickupCount, deliveryCount },
       notes, badges: allBadges, manualBadges: badges,
       loyaltyStats: { totalEarnedPoints, totalRedeemedPoints },
       loyaltyTransactions: loyaltyTxns,
-      paymentMethods,
+      paymentMethods: req.user!.role === 'manager' ? [] : paymentMethods,
     },
   });
+});
+
+// Complete customer order history is fetched in bounded pages rather than
+// silently truncating profiles at the first 50 records.
+router.get('/customers/:id/orders', allowedRoles, requireUsers, async (req, res) => {
+  const id = getRouteParam(req.params.id);
+  const limit = Math.min(Math.max(Number.parseInt(String(req.query.limit ?? '30'), 10) || 30, 1), 100);
+  const offset = Math.max(Number.parseInt(String(req.query.offset ?? '0'), 10) || 0, 0);
+  const [user] = await db.select({ id: usersTable.id, role: usersTable.role })
+    .from(usersTable).where(eq(usersTable.id, id));
+  if (!user || (user.role !== 'customer' && user.role !== 'wholesale')) {
+    return res.status(404).json({ error: 'Customer not found.' });
+  }
+  const [orders, [{ total }]] = await Promise.all([
+    db.select().from(ordersTable).where(eq(ordersTable.userId, id))
+      .orderBy(desc(ordersTable.createdAt)).limit(limit).offset(offset),
+    db.select({ total: count() }).from(ordersTable).where(eq(ordersTable.userId, id)),
+  ]);
+  return res.json({ data: orders, total, offset, limit });
 });
 
 // ── GET /director/customers/:id/timeline ──────────────────────────────────────

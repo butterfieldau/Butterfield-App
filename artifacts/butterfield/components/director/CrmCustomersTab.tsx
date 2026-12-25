@@ -1,9 +1,8 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator, Dimensions, FlatList, Modal,
+  ActivityIndicator, FlatList, Modal,
   Platform, Pressable,
   RefreshControl, ScrollView, Text, TextInput, View,
 } from 'react-native';
@@ -15,6 +14,7 @@ import {
   type CrmCustomer, type CrmInsights,
 } from '@/lib/api';
 import { CrmCustomerDetailModal } from './CrmCustomerDetailModal';
+import { PeopleDirectoryRow, PeopleSearchBar, PeopleDirectoryState } from './PeopleDirectoryComponents';
 
 const BG     = '#F2F2F7';
 const CARD   = '#FFFFFF';
@@ -27,8 +27,6 @@ const GREEN  = '#22C55E';
 const AMBER  = '#F59E0B';
 const RED    = '#EF4444';
 const PURPLE = '#8B5CF6';
-const SCREEN_WIDTH = Dimensions.get('window').width;
-
 const TIER_CFG: Record<string, { label: string; color: string; bg: string }> = {
   blue:     { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
   bronze:   { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
@@ -113,42 +111,18 @@ function autoFormatBd(v: string): string {
 // ── Customer row ──────────────────────────────────────────────────────────────
 function CustomerRow({ item, onPress, isLast }: { item: CrmCustomer; onPress: () => void; isLast: boolean }) {
   return (
-    <Pressable
-      onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
-      style={[row.wrap, !isLast && row.border]}
-    >
-      {item.profileImage ? (
-        <Image source={{ uri: item.profileImage }} style={row.avatarImage} contentFit="cover" />
-      ) : (
-        <View style={row.avatarFallback}>
-          <Text style={row.avatarText}>{initials(item.name)}</Text>
-        </View>
-      )}
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={row.name}>{item.name}</Text>
-        <Text style={row.meta}>{item.email}</Text>
-        <Text style={row.meta}>
-          {fmtAUD(item.totalSpentCents)}
-          <Text style={{ color: MUTED }}> · </Text>
-          {item.orderCount} {item.orderCount === 1 ? 'order' : 'orders'}
-          {item.lastOrderAt ? <Text style={{ color: MUTED }}> · last {fmtDate(item.lastOrderAt)}</Text> : null}
-        </Text>
-        {item.badges.length > 0 && (
-          <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
-            {item.badges.slice(0, 3).map(b => {
-              const cfg = BADGE_CFG[b];
-              if (!cfg) return null;
-              return (
-                <View key={b} style={{ backgroundColor: cfg.bg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 }}>
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: cfg.text }}>{cfg.label}</Text>
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </View>
-      <Feather name="chevron-right" size={16} color={MUTED} />
-    </Pressable>
+    <View style={!isLast ? row.border : undefined}>
+      <PeopleDirectoryRow
+        name={item.name}
+        detail={item.email}
+        meta={`${fmtAUD(item.totalSpentCents)} · ${item.orderCount} ${item.orderCount === 1 ? 'order' : 'orders'}${item.lastOrderAt ? ` · last ${fmtDate(item.lastOrderAt)}` : ''}`}
+        imageUrl={item.profileImage}
+        badge={item.badges.map((b) => BADGE_CFG[b]?.label).find(Boolean)}
+        badgeColor={item.badges.map((b) => BADGE_CFG[b]?.text).find(Boolean) ?? BLUE}
+        showSeparator={false}
+        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
+      />
+    </View>
   );
 }
 
@@ -321,13 +295,12 @@ export function CrmCustomersTab() {
   const [refreshing, setRefreshing]     = useState(false);
   const [showFilters, setShowFilters]   = useState(false);
   const [filters, setFilters]           = useState<CrmFilterState>({});
-  const [showSearch, setShowSearch]     = useState(false);
   const [showSegments, setShowSegments] = useState(false);
 
   const activeFilterCount = Object.values(filters).filter(v => v !== undefined && v !== '').length;
   const hasActiveFilter   = !!(search || segment || activeFilterCount > 0);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['director-customers', search, segment, filters],
     queryFn:  () => api.director.customers.list({ search, segment: segment || undefined, ...filters }),
     staleTime: 30_000,
@@ -349,13 +322,7 @@ export function CrmCustomersTab() {
 
       <View style={{ backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }}>
         <View style={{ flexDirection: 'row', paddingHorizontal: 14, paddingVertical: 9, gap: 8 }}>
-          <Pressable
-            onPress={() => { Haptics.selectionAsync(); setShowSearch(s => !s); }}
-            style={[scr.toolBtn, (showSearch || search.length > 0) && scr.toolBtnActive]}
-          >
-            <Feather name="search" size={14} color={(showSearch || search.length > 0) ? '#fff' : MUTED} />
-            <Text style={[scr.toolBtnText, (showSearch || search.length > 0) && scr.toolBtnTextActive]}>Search</Text>
-          </Pressable>
+          <View style={{ flex: 1 }} />
           <Pressable
             onPress={() => { Haptics.selectionAsync(); setShowSegments(s => !s); }}
             style={[scr.toolBtn, (showSegments || !!segment) && scr.toolBtnActive]}
@@ -376,26 +343,7 @@ export function CrmCustomersTab() {
           </Pressable>
         </View>
 
-        {showSearch && (
-          <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-            <View style={[scr.searchInput, { borderColor: BORDER }]}>
-              <Feather name="search" size={16} color={MUTED} />
-              <TextInput
-                style={{ flex: 1, fontSize: 15, color: TEXT }}
-                placeholder="Search name, email, phone…"
-                placeholderTextColor={MUTED}
-                value={search}
-                onChangeText={setSearch}
-                autoCapitalize="none"
-              />
-              {search.length > 0 && (
-                <Pressable onPress={() => setSearch('')}>
-                  <Feather name="x-circle" size={16} color={MUTED} />
-                </Pressable>
-              )}
-            </View>
-          </View>
-        )}
+        <PeopleSearchBar value={search} onChangeText={setSearch} />
 
         {showSegments && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -413,10 +361,8 @@ export function CrmCustomersTab() {
         )}
       </View>
 
-      {isLoading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={BLUE} size="large" />
-        </View>
+      {isLoading ? <PeopleDirectoryState title="Loading customers" loading /> : isError ? (
+        <PeopleDirectoryState title="Customers could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />
       ) : (
         <FlatList
           data={customers}
