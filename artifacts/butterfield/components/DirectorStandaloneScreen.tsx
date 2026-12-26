@@ -66,7 +66,7 @@ export function DirectorStandaloneScreen({
             <Text accessibilityRole="header" style={ss.largeTitle} numberOfLines={1}>{title}</Text>
             {headerRight ?? null}
           </View>
-          {subtitle ? <Text style={ss.largeSub}>{subtitle}</Text> : null}
+          {subtitle ? <Text style={ss.largeSub} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
       ) : (
       <View style={ss.header}>

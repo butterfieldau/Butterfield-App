@@ -14,12 +14,14 @@ import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { api, type DirectorShift, type RosterShift } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { StaffProfileModal } from '@/components/director/StaffProfileModal';
+import { WeekSelector } from '@/components/director/WeekSelector';
 import { useAuth } from '@/context/AuthContext';
 import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApprovalActions';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import TimeWheelPicker from '@/components/TimeWheelPicker';
 import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, TRACK, GREEN, GREEN_SOFT, AMBER, AMBER_SOFT, RED, RED_SOFT } from '@/components/director/workforceTheme';
-import { Avatar, Button, Card, EmptyCard, Group, IconButton, PAGE, Pill, SectionTitle, Segmented, StatTiles } from '@/components/director/workforceUI';
+import { Avatar, Button, Card, EmptyCard, Group, PAGE, Pill, SectionTitle, Segmented, StatTiles } from '@/components/director/workforceUI';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
 const INDIGO     = BLUE; // form accent used by the add / edit sheets
@@ -139,6 +141,9 @@ function getWeekOffsetFromStart(weekStart: string): number | null {
   const dow = target.getUTCDay();
   target.setUTCDate(target.getUTCDate() - (dow === 0 ? 6 : dow - 1));
   return Math.round((target.getTime() - base.getTime()) / (7 * 24 * 60 * 60 * 1000));
+}
+function dayIndexOf(dateKey: string): number {
+  return (new Date(`${dateKey}T00:00:00.000Z`).getUTCDay() + 6) % 7; // Mon=0 … Sun=6
 }
 function getWeekOffsetForDate(date: Date): number {
   const dateKey = date.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
@@ -322,38 +327,18 @@ function TimesheetTabBar({ active, onChange }: { active: TimesheetTab; onChange:
 }
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
-function RosterTab({ weekNavigator, onOpenPerson, onAddShift, onBulkAdd, onEditShift, focusDate, weekOffset, onWeekOffsetChange, focusStaffId, profileRates, rosterEstimatesByUser }: {
-  weekNavigator: React.ReactNode;
+function RosterTab({ onOpenPerson, onAddShift, onBulkAdd, onEditShift, selectedDayIdx, onSelectDay, weekOffset, focusStaffId, profileRates, rosterEstimatesByUser }: {
   onOpenPerson?: (staffId: string) => void;
   onAddShift: () => void;
   onBulkAdd?: () => void;
   onEditShift: (shift: RosterShift) => void;
-  focusDate?: Date | null;
+  selectedDayIdx: number;
+  onSelectDay: (dayIdx: number) => void;
   weekOffset: number;
-  onWeekOffsetChange: (weekOffset: number) => void;
   focusStaffId?: string | null;
   profileRates: Map<string, number>;
   rosterEstimatesByUser?: Record<string, number | null>;
 }) {
-  const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
-    const day = new Date(`${today}T00:00:00.000Z`).getUTCDay(); // 0=Sun
-    return (day + 6) % 7; // Mon=0 … Sun=6
-  });
-
-  // When a new roster shift is added for a specific date, jump straight to that week and day.
-  React.useEffect(() => {
-    if (!focusDate) return;
-    const baseMon = getMondayOfWeek(0);
-    const focusDateKey = focusDate.toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
-    const targetMon = new Date(`${focusDateKey}T00:00:00.000Z`);
-    const dow = targetMon.getUTCDay();
-    targetMon.setUTCDate(targetMon.getUTCDate() - (dow === 0 ? 6 : dow - 1));
-    const diffWeeks = Math.round((targetMon.getTime() - baseMon.getTime()) / (7 * 24 * 60 * 60 * 1000));
-    onWeekOffsetChange(diffWeeks);
-    setSelectedDayIdx((new Date(`${focusDateKey}T00:00:00.000Z`).getUTCDay() + 6) % 7);
-  }, [focusDate, onWeekOffsetChange]);
-
   const weekStart = useMemo(() => {
     return getMondayAtOffset(weekOffset);
   }, [weekOffset]);
@@ -473,8 +458,6 @@ function RosterTab({ weekNavigator, onOpenPerson, onAddShift, onBulkAdd, onEditS
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
     >
-      {weekNavigator}
-
       {/* ── Day overview */}
       <Card style={{ gap: 10 }}>
         <View style={rs.between}>
@@ -496,7 +479,7 @@ function RosterTab({ weekNavigator, onOpenPerson, onAddShift, onBulkAdd, onEditS
                 key={i}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
-                onPress={() => { setSelectedDayIdx(i); Haptics.selectionAsync(); }}
+                onPress={() => { onSelectDay(i); Haptics.selectionAsync(); }}
                 style={[rs.dayPill, isSelected && rs.dayPillSelected, !isSelected && isToday && rs.dayPillToday]}
               >
                 <Text style={[rs.dayPillLabel, { color: isSelected ? '#fff' : MUTED }]}>{dayName}</Text>
@@ -589,31 +572,6 @@ function formatTime12h(time: string): string {
   const suffix = h >= 12 ? 'pm' : 'am';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return m === 0 ? `${h12}${suffix}` : `${h12}:${String(m).padStart(2, '0')}${suffix}`;
-}
-
-function SharedWeekNavigator({
-  weekOffset,
-  weekStart,
-  weekEnd,
-  onChange,
-}: {
-  weekOffset: number;
-  weekStart: Date;
-  weekEnd: Date;
-  onChange: (offset: number) => void;
-}) {
-  const label = `${fmtShortDate(weekStart)} – ${fmtShortDate(weekEnd)}`;
-  const context = weekOffset === 0 ? 'Current week' : weekOffset > 0 ? `${weekOffset} week${weekOffset === 1 ? '' : 's'} ahead` : `${Math.abs(weekOffset)} week${weekOffset === -1 ? '' : 's'} ago`;
-  return (
-    <View style={rs.weekNav}>
-      <IconButton icon="chevron-left" label="Previous week" onPress={() => { onChange(weekOffset - 1); Haptics.selectionAsync(); }} />
-      <View style={{ alignItems: 'center', flex: 1 }}>
-        <Text style={{ fontSize: 15, fontWeight: '800', color: TEXT }}>{label}</Text>
-        <Text style={{ fontSize: 12, color: weekOffset === 0 ? BLUE : MUTED, marginTop: 1, fontWeight: '600' }}>{context}</Text>
-      </View>
-      <IconButton icon="chevron-right" label="Next week" onPress={() => { onChange(weekOffset + 1); Haptics.selectionAsync(); }} />
-    </View>
-  );
 }
 
 type WorkforceDailyComparison = {
@@ -938,7 +896,6 @@ const rs = StyleSheet.create({
   bigUnit:         { fontSize: 14, fontWeight: '600', letterSpacing: 0, color: MUTED },
   navBtn:          { width: 36, height: 36, borderRadius: 12, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   page:            { padding: 16, paddingBottom: 48, gap: 12 },
-  weekNav:         { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: CARD, borderRadius: 16 },
   dayStrip:        { flexDirection: 'row', gap: 2 },
   dayPill:         { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 14 },
   dayPillSelected: { backgroundColor: BLUE },
@@ -961,9 +918,8 @@ const rs = StyleSheet.create({
 
 // ── Payroll Tab ───────────────────────────────────────────────────────────────
 function PayRunTab({
-  weekNavigator, payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
+  payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
 }: {
-  weekNavigator: React.ReactNode;
   payrollSummary: StaffPaySummary[];
   rangeShifts: DirectorShift[];
   rangeStart: Date;
@@ -1089,8 +1045,6 @@ function PayRunTab({
 
   return (
     <ScrollView contentContainerStyle={[PAGE, rs.page]} showsVerticalScrollIndicator={false}>
-      {weekNavigator}
-
       {/* ── Wages summary */}
       <View style={pr.heroCard}>
         <Text style={pr.heroLabel}>Approved payable wages</Text>
@@ -2481,7 +2435,15 @@ export default function DirectorTimesheetsScreen() {
   const [personFilter, setPersonFilter] = useState<string>('all');
   const [modalMode,    setModalMode]    = useState<'add' | 'edit'>('add');
   const [modalTarget,  setModalTarget]  = useState<'timesheet' | 'roster'>('timesheet');
-  const [rosterFocusDate, setRosterFocusDate] = useState<Date | null>(null);
+  const [rosterDayIdx, setRosterDayIdx] = useState(() => dayIndexOf(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })));
+  const [profileStaffId, setProfileStaffId] = useState<string | null>(null);
+  // Jump to the week (and roster day) holding a YYYY-MM-DD date.
+  const showDate = (dateKey: string) => {
+    const offset = getWeekOffsetFromStart(dateKey);
+    if (offset == null) return;
+    setWeekOffset(offset);
+    setRosterDayIdx(dayIndexOf(dateKey));
+  };
   const [selected,     setSelected]     = useState<DirectorShift | null>(null);
   const [selectedRosterShift, setSelectedRosterShift] = useState<RosterShift | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -2754,6 +2716,15 @@ export default function DirectorTimesheetsScreen() {
     >
       <View style={[PAGE, { paddingHorizontal: 16, paddingVertical: 8, gap: 8 }]}>
         <TimesheetTabBar active={activeTab} onChange={tab => { setPayMenuOpen(false); setActiveTab(tab); }} />
+        <WeekSelector
+          weekOffset={weekOffset}
+          startKey={weekStartStr}
+          endKey={weekEndStr}
+          selectedKey={activeTab === 'roster' ? addDateKeyDays(weekStartStr, rosterDayIdx) : weekStartStr}
+          onChangeWeek={setWeekOffset}
+          onPickDate={showDate}
+          onThisWeek={() => showDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }))}
+        />
         {payMenuOpen && activeTab === 'payrun' && (
           <Button variant="plain" icon="refresh-cw" label="Refresh payroll"
             onPress={() => { setPayMenuOpen(false); void refetch(); void qc.invalidateQueries({ queryKey: ['director-payroll-run', weekStartStr] }); }} />
@@ -2763,14 +2734,13 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
         <RosterTab
-          weekNavigator={<SharedWeekNavigator weekOffset={weekOffset} weekStart={rangeStart} weekEnd={rangeEnd} onChange={setWeekOffset} />}
           onAddShift={openAdd}
-          onOpenPerson={isManager ? undefined : id => router.push({ pathname: '/(director)/users', params: { mode: 'staff', staffId: id } } as any)}
+          onOpenPerson={isManager ? undefined : setProfileStaffId}
           onBulkAdd={Platform.OS === 'web' ? () => { setModalTarget('roster'); setBulkVisible(true); } : undefined}
           onEditShift={openEditRoster}
-          focusDate={rosterFocusDate}
+          selectedDayIdx={rosterDayIdx}
+          onSelectDay={setRosterDayIdx}
           weekOffset={weekOffset}
-          onWeekOffsetChange={setWeekOffset}
           focusStaffId={routeParams.staffId}
           profileRates={profileRates}
           rosterEstimatesByUser={rosterData?.rosterEstimatesByUser}
@@ -2780,7 +2750,6 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
       {activeTab === 'payrun' && (
         <PayRunTab
-          weekNavigator={<SharedWeekNavigator weekOffset={weekOffset} weekStart={rangeStart} weekEnd={rangeEnd} onChange={setWeekOffset} />}
           payrollSummary={payrollSummary}
           rangeShifts={rangeShifts}
           rangeStart={rangeStart}
@@ -2794,7 +2763,7 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Timesheets tab ───────────────────────────────────────────────── */}
       {activeTab === 'timesheets' && (
       <ScrollView
-        contentContainerStyle={[PAGE, { paddingTop: 12, paddingBottom: 48 }]}
+        contentContainerStyle={[PAGE, { paddingTop: 16, paddingBottom: 48 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
       >
@@ -2882,8 +2851,6 @@ export default function DirectorTimesheetsScreen() {
         )}
 
         <View style={{ paddingHorizontal: 16, gap: 12 }}>
-          <SharedWeekNavigator weekOffset={weekOffset} weekStart={rangeStart} weekEnd={rangeEnd} onChange={setWeekOffset} />
-
           <StatTiles items={[
             { icon: 'clock', value: formatHours(stats.totalHrs), label: 'Hours' },
             ...(!isManager ? [{ icon: 'dollar-sign' as const, value: fmtAUD(stats.totalOwing), label: 'Owing', tone: 'green' as const }] : []),
@@ -3103,6 +3070,16 @@ export default function DirectorTimesheetsScreen() {
       </ScrollView>
       )}
 
+      {profileStaffId && (
+        <StaffProfileModal
+          visible
+          userId={profileStaffId}
+          onClose={() => setProfileStaffId(null)}
+          onRefresh={() => { void qc.invalidateQueries({ queryKey: ['director-roster-staff'] }); }}
+          onDelete={() => { setProfileStaffId(null); void qc.invalidateQueries({ queryKey: ['director-roster'] }); void qc.invalidateQueries({ queryKey: ['director-roster-staff'] }); }}
+        />
+      )}
+
       <TimesheetModal
         mode={modalMode}
         target={modalTarget}
@@ -3118,7 +3095,7 @@ export default function DirectorTimesheetsScreen() {
           setSelectedRosterShift(null);
           if (!savedDate) return;
           if (modalTarget === 'roster') {
-            setRosterFocusDate(new Date(savedDate));
+            showDate(new Date(savedDate).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }));
             return;
           }
           setWeekOffset(getWeekOffsetForDate(savedDate));
@@ -3136,7 +3113,7 @@ export default function DirectorTimesheetsScreen() {
             setBulkVisible(false);
             if (!firstDate) return;
             if (modalTarget === 'roster') {
-              setRosterFocusDate(new Date(firstDate));
+              showDate(new Date(firstDate).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }));
               return;
             }
             setWeekOffset(getWeekOffsetForDate(firstDate));

@@ -208,7 +208,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
   const [pinMsg, setPinMsg]             = useState<string | null>(null);
   const [saving,   setSaving]   = useState(false);
   const [saveErr,  setSaveErr]  = useState('');
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ['director-staff-member', userId],
     queryFn: () => api.director.staffMember(userId!),
     enabled: visible && !!userId,
@@ -280,7 +280,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
     Haptics.selectionAsync();
     handleClose();
     router.push({
-      pathname: '/(director)/timesheets',
+      pathname: '/director-timesheets',
       params: { tab, staffId: userId, weekStart: tab === 'roster' ? rosterWeekStart : recentWeekStart },
     } as any);
   };
@@ -400,13 +400,13 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
       <View style={{ flex: 1, backgroundColor: BG }}>
         {/* ── Navy header strip ──────────────────────────────────────── */}
         <View style={sp_s.header}>
-          <Pressable onPress={handleClose} style={sp_s.backBtn}>
-            <Feather name="chevron-left" size={22} color="#fff" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close profile" onPress={handleClose} style={sp_s.backBtn}>
+            <Feather name="chevron-left" size={22} color={TEXT} />
           </Pressable>
           <Text style={sp_s.headerTitle} numberOfLines={1}>{u?.name ?? '…'}</Text>
           <Pressable
             onPress={() => { setEditing(e => !e); setSaveErr(''); Haptics.selectionAsync(); }}
-            style={[sp_s.editBtn, editing && { backgroundColor: 'rgba(255,255,255,0.25)' }]}
+            style={[sp_s.editBtn, editing && { backgroundColor: BG }]}
           >
             <Text style={sp_s.editBtnText}>{editing ? 'Cancel' : 'Edit Profile'}</Text>
           </Pressable>
@@ -426,10 +426,14 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
           }}
         />
         <ScrollView ref={profileScrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          {isLoading ? (
-            <View style={{ alignItems: 'center', marginTop: 80 }}>
-              <ActivityIndicator color={BLUE} size="large" />
-            </View>
+          {!u ? (
+            isError ? (
+              <PeopleDirectoryState title="Profile could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />
+            ) : (
+              <View style={{ alignItems: 'center', marginTop: 80 }}>
+                <ActivityIndicator color={BLUE} size="large" />
+              </View>
+            )
           ) : (
             <>
               {/* ── Avatar + shift status ────────────────────────────── */}
@@ -577,7 +581,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
               {!editing && (
                 <View style={sp_s.infoCard} onLayout={(event) => { sectionOffsets.current.employment = event.nativeEvent.layout.y; }}>
                   {[
-                    { label: 'Role', value: getUserRoleLabel(u!) },
+                    { label: 'Role', value: u ? getUserRoleLabel(u) : '' },
                     { label: 'Email',    value: u?.email },
                     { label: 'Phone',    value: u?.phone  || '—' },
                     { label: 'Address',  value: sp?.address || '—' },

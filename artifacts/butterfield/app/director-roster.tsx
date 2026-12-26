@@ -519,7 +519,7 @@ const rm = StyleSheet.create({
 
 // ── Main Screen ────────────────────────────────────────────────────────────────
 export default function DirectorRosterScreen() {
-  return <Redirect href="/(director)/timesheets" />;
+  return <Redirect href="/director-timesheets" />;
 
   const qc = useQueryClient();
 

@@ -320,6 +320,7 @@ function RootLayoutNav() {
       <Stack.Screen name="director-pos-thresholds"   options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-stock"            options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-roster"           options={directorStandaloneScreenOptions} />
+      <Stack.Screen name="director-timesheets"       options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-settings-delivery" options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-build-a-box"      options={directorStandaloneScreenOptions} />
       <Stack.Screen name="director-app-specials"     options={directorStandaloneScreenOptions} />

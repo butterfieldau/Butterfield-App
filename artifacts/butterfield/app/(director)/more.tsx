@@ -39,7 +39,7 @@ function buildSections(
   const quickAccess: NavSection = {
     items: [
       { icon: 'bar-chart-2', label: 'Reports',    iconColor: '#007AFF', onPress: () => router.push('/director-reports' as any) },
-      { icon: 'clock',       label: 'Timesheets', iconColor: '#FF9500', onPress: () => router.push({ pathname: '/(director)/timesheets', params: { tab: 'timesheets' } } as any) },
+      { icon: 'clock',       label: 'Timesheets', iconColor: '#FF9500', onPress: () => router.push({ pathname: '/director-timesheets', params: { tab: 'timesheets' } } as any) },
       { icon: 'users',       label: 'Staff Hub',  iconColor: '#34C759', onPress: () => router.push('/director-staffhub' as any) },
     ],
   };
