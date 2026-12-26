@@ -1,19 +1,22 @@
 import React, { memo, useCallback, useRef } from 'react';
 import { PlatformPay, PlatformPayButton, usePlatformPay } from '@stripe/stripe-react-native';
+import { formatApplePayAmount, runApplePayConfirmation } from '@/lib/applePayCheckout';
 
 export type StableApplePayButtonProps = {
   clientSecret: string | null;
-  totalAmount: number;
+  totalAmountCents: number;
+  paymentConfirmed?: boolean;
   merchantCountryCode?: string;
   currencyCode?: string;
   onSuccess?: () => void;
-  onError?: (message: string) => void;
+  onError?: (message: string, cancelled?: boolean) => void;
   onFinished?: () => void;
 };
 
 function StableApplePayButtonBase({
   clientSecret,
-  totalAmount,
+  totalAmountCents,
+  paymentConfirmed = false,
   merchantCountryCode = 'AU',
   currencyCode = 'AUD',
   onSuccess,
@@ -29,35 +32,37 @@ function StableApplePayButtonBase({
     processingRef.current = true;
 
     try {
-      const { error } = await confirmPlatformPayPayment(clientSecret, {
-        applePay: {
-          merchantCountryCode,
-          currencyCode,
-          cartItems: [
-            {
-              label: 'Butterfield',
-              amount: totalAmount.toFixed(2),
-              paymentType: PlatformPay.PaymentType.Immediate,
-            },
-          ],
-        },
-      } as any);
-
-      if (error) {
-        onError?.(error.message ?? 'Apple Pay payment failed.');
+      if (paymentConfirmed) {
+        await onSuccess?.();
         return;
       }
-
-      onSuccess?.();
-    } catch {
-      onError?.('Something went wrong with Apple Pay.');
+      await runApplePayConfirmation(
+        () => confirmPlatformPayPayment(clientSecret, {
+          applePay: {
+            merchantCountryCode,
+            currencyCode,
+            cartItems: [
+              {
+                label: 'Butterfield',
+                amount: formatApplePayAmount(totalAmountCents),
+                paymentType: PlatformPay.PaymentType.Immediate,
+              },
+            ],
+          },
+        } as any),
+        onSuccess,
+        onError,
+      );
+    } catch (error) {
+      onError?.(error instanceof Error ? error.message : 'Something went wrong with Apple Pay.');
     } finally {
       processingRef.current = false;
       onFinished?.();
     }
   }, [
     clientSecret,
-    totalAmount,
+    totalAmountCents,
+    paymentConfirmed,
     merchantCountryCode,
     currencyCode,
     confirmPlatformPayPayment,

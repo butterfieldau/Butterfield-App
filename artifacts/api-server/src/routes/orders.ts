@@ -18,6 +18,7 @@ import { generateOrderNumber } from '../lib/orderNumber.js';
 import { getAllowedNextStatuses, getStatusMessage } from '../lib/orderStatusTransitions.js';
 import { buildConfirmationSavings } from '../lib/orderConfirmationSavings.js';
 import { getSydneyNow, sydneyDateParts } from '../lib/sydneyTime.js';
+import { existingPaymentIntentOrderBelongsToCustomer } from '../lib/orderPaymentIntentRecovery.js';
 
 const router = Router();
 
@@ -282,12 +283,12 @@ router.post('/', async (req, res) => {
 
   if (stripePaymentIntentId) {
     const [existingOrder] = await db
-      .select({ id: ordersTable.id })
+      .select({ id: ordersTable.id, userId: ordersTable.userId })
       .from(ordersTable)
       .where(eq(ordersTable.stripePaymentIntentId, stripePaymentIntentId as string));
-    if (existingOrder && priceAgreement) {
+    if (existingOrder && existingPaymentIntentOrderBelongsToCustomer(existingOrder, req.user!.id)) {
       const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, existingOrder.id));
-      if (existing?.userId === req.user!.id) return res.json({ data: existing });
+      if (existing) return res.json({ data: existing });
     }
     if (existingOrder) {
       return res.status(409).json({ error: 'Payment intent has already been used' });

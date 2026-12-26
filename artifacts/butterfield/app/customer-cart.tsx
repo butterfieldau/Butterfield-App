@@ -255,6 +255,7 @@ function CartContent({ onConfirm }: { onConfirm: (c: Confirmation) => void }) {
         storeName:               orderType === 'table' ? nearbyStore?.name : undefined,
       });
     } catch (e: any) {
+      if (opts.paymentMethodType === 'apple_pay') throw e;
       Alert.alert('Order failed', e.message ?? 'Please try again.');
     } finally {
       setLoading(false);
