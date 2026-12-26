@@ -128,15 +128,15 @@ export default function StoreInfoSheet({ visible, store, onClose }: Props) {
       >
         <Pressable style={styles.hero} onPress={handleDirections}>
           {heroSource && !imageFailed ? (
-            <Image source={heroSource} style={StyleSheet.absoluteFill} contentFit="cover" transition={220} onError={() => setImageFailed(true)} />
+            <Image source={heroSource} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={220} onError={() => setImageFailed(true)} />
           ) : (
-            <LinearGradient colors={isOpen ? ['#1493FF', '#3CBBEE'] : ['#8E8E93', '#6B6B6B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={isOpen ? ['#1493FF', '#3CBBEE'] : ['#8E8E93', '#6B6B6B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
           )}
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.54)']}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
-            style={StyleSheet.absoluteFill}
+            style={StyleSheet.absoluteFillObject}
           />
           <View style={styles.heroTopRow}>
             <View style={styles.heroPill}>

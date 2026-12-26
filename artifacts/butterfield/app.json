@@ -7,17 +7,19 @@
     "icon": "./assets/images/icon.png",
     "scheme": "butterfield",
     "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/splash-combined.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#1481ff"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "au.com.butterfieldcookies.app",
       "buildNumber": "165",
       "entitlements": {
-        "com.apple.developer.in-app-payments": [
-          "merchant.au.com.butterfieldcookies.app"
-        ],
-        "com.apple.developer.associated-domains": [
-          "applinks:app.butterfieldcookies.com.au"
-        ]
+        "com.apple.developer.in-app-payments": ["merchant.au.com.butterfieldcookies.app"],
+        "com.apple.developer.associated-domains": ["applinks:app.butterfieldcookies.com.au"]
       },
       "infoPlist": {
         "NSCameraUsageDescription": "Butterfield uses the camera to scan loyalty QR codes and earn coffee stamps at the counter.",
@@ -59,15 +61,6 @@
         }
       ],
       "expo-font",
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/images/splash-combined.png",
-          "resizeMode": "cover",
-          "backgroundColor": "#1481ff",
-          "enableFullScreenImage_legacy": true
-        }
-      ],
       "expo-web-browser",
       "expo-apple-authentication",
       [
@@ -92,18 +85,7 @@
           ]
         }
       ],
-      "./plugins/withGoogleSignInFix",
-      "@react-native-community/datetimepicker",
-      [
-        "@stripe/stripe-react-native",
-        {
-          "merchantIdentifier": "merchant.au.com.butterfieldcookies.app",
-          "enableGooglePay": true
-        }
-      ],
-      "expo-audio",
-      "expo-secure-store",
-      "expo-sharing"
+      "./plugins/withGoogleSignInFix"
     ],
     "experiments": {
       "typedRoutes": true,

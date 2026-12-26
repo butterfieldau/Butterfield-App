@@ -55,7 +55,7 @@ export default function WholesaleConfidentialWatermark({ businessName, email }: 
 
 const styles = StyleSheet.create({
   grid: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
     overflow: 'hidden',
   },
   cell: {

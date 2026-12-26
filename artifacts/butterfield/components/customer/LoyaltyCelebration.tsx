@@ -35,7 +35,7 @@ export function TierCelebrateOverlay({
   return (
     <Animated.View style={[s.backdrop, { opacity }]}>
       <Animated.View style={[s.card, { transform: [{ scale }] }]}>
-        <LinearGradient colors={tier.gradients} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={tier.gradients} style={StyleSheet.absoluteFillObject} />
         <SparkleRow />
         <Text style={s.eyebrow}>LEVEL UP</Text>
         <Text style={s.title}>Welcome to {tier.label}</Text>
@@ -90,7 +90,7 @@ export function StampCelebrateOverlay({
   return (
     <Animated.View style={[s.backdrop, { opacity }]}>
       <Animated.View style={[s.card, { transform: [{ scale }] }]}>
-        <LinearGradient colors={['#0B63D8', '#1E93FF', '#5AB8FF']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['#0B63D8', '#1E93FF', '#5AB8FF']} style={StyleSheet.absoluteFillObject} />
         <SparkleRow />
         <Text style={s.eyebrow}>COFFEE CLUB</Text>
         <Text style={s.title}>Free Coffee Unlocked! ☕</Text>
@@ -128,7 +128,7 @@ function SparkleRow() {
 
 const s = StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.72)',
     alignItems: 'center',
     justifyContent: 'center',

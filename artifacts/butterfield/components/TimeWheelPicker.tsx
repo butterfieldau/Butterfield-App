@@ -93,7 +93,7 @@ export default function TimeWheelPicker({
 
   if (!useModal) {
     if (!visible) return null;
-    return <View style={[StyleSheet.absoluteFill, { zIndex: 100 }]}>{content}</View>;
+    return <View style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>{content}</View>;
   }
 
   return (
