@@ -101,17 +101,17 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
   const [selectedShopDisplayUser, setSelectedShopDisplayUser] = useState<ShopDisplayUser | null>(null);
   const [showTerminated, setShowTerminated] = useState(false);
   const [search, setSearch] = useState('');
+  const isStaffView = staffMode || (!dedicatedMode && tab === 'Staff');
   useEffect(() => {
     if (params.staffId) setSelectedStaffId(params.staffId);
   }, [params.staffId]);
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['director-users', showTerminated, search],
-    queryFn: () => api.director.users({ includeTerminated: showTerminated, search }),
+    queryKey: ['director-users', showTerminated, search, isStaffView],
+    queryFn: () => api.director.users({ includeTerminated: showTerminated, search, staffOnly: isStaffView }),
     placeholderData: keepPreviousData,
   });
   const { refreshing, onRefresh } = useRefreshControl(refetch);
   const allUsers: DirectorUserSummary[] = data?.data ?? [];
-  const isStaffView = staffMode || (!dedicatedMode && tab === 'Staff');
   const filtered = allUsers.filter((u) => {
     if (showTerminated) {
       if (!isStaffView) return false;

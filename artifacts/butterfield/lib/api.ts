@@ -982,10 +982,11 @@ export const api = {
     updateOrderStatus:   (id: string, status: string, cancelReason?: string) => request<{ data: ApiOrder }>(`/director/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...(cancelReason ? { cancelReason } : {}) }) }),
     modifyOrderItems:    (id: string, modifiedItems: any[], reason: string) => request<{ data: ApiOrder }>(`/director/orders/${id}/modify-items`, { method: 'PATCH', body: JSON.stringify({ modifiedItems, reason }) }),
     availableProductsForOrder: (id: string) => request<{ data: Array<{ id: string; name: string; priceCents: number; salePriceCents?: number | null; category?: string | null; variants: Array<{ id: string; name: string; priceCents: number }> }> }>(`/director/orders/${id}/available-products`),
-    users:               (opts?: { includeTerminated?: boolean; search?: string }) => {
+    users:               (opts?: { includeTerminated?: boolean; search?: string; staffOnly?: boolean }) => {
       const qs = new URLSearchParams();
       if (opts?.includeTerminated) qs.set('includeTerminated', 'true');
       if (opts?.search) qs.set('search', opts.search);
+      if (opts?.staffOnly) qs.set('staffOnly', 'true');
       return request<{ data: DirectorUserSummary[] }>(`/director/users${qs.toString() ? `?${qs}` : ''}`);
     },
     staffMember:         (userId: string) => request<{ data: DirectorStaffMember }>(`/director/staff/${userId}`),

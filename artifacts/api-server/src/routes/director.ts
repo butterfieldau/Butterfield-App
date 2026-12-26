@@ -1962,10 +1962,12 @@ router.post('/wholesale/orders', async (req, res) => {
 router.get('/users', async (req, res) => {
   await ensureShopDisplaySchemaReady();
   const includeTerminated = req.query.includeTerminated === 'true';
+  const staffOnly = req.query.staffOnly === 'true';
   const search = String(req.query.search ?? '').trim().slice(0, 120);
   const searchPattern = `%${search}%`;
   const filters = [];
   if (!includeTerminated) filters.push(ne(usersTable.status, 'inactive'));
+  if (staffOnly) filters.push(inArray(usersTable.role, ['staff', 'manager', 'director', 'master']));
   if (search) {
     filters.push(or(
       ilike(usersTable.name, searchPattern),
@@ -1975,10 +1977,10 @@ router.get('/users', async (req, res) => {
       sql`exists (select 1 from wholesale_accounts wa where wa.user_id = ${usersTable.id} and (wa.company_name ilike ${searchPattern} or wa.contact_name ilike ${searchPattern} or wa.email ilike ${searchPattern} or wa.phone ilike ${searchPattern}))`,
     )!);
   }
-  const users = await db.select().from(usersTable)
+  const userQuery = db.select().from(usersTable)
     .where(filters.length ? and(...filters) : undefined)
-    .orderBy(desc(usersTable.createdAt))
-    .limit(200);
+    .orderBy(desc(usersTable.createdAt));
+  const users = staffOnly ? await userQuery : await userQuery.limit(200);
   const userIds = users.map((u) => u.id);
   const [staffProfiles, wholesaleAccounts] = userIds.length ? await Promise.all([
     db.select().from(staffProfilesTable).where(inArray(staffProfilesTable.userId, userIds)),

@@ -1,6 +1,7 @@
 // Director design kit: the React Native version of the approved mockup kit.
 // Screens are composed from these pieces; colours come only from ./theme.
 import { Feather } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, { useState, type ComponentProps, type ReactNode } from 'react';
@@ -243,11 +244,12 @@ export function Hero({ label, value, note, pairs }: {
 export type RowProps = {
   title: string; subtitle?: string; value?: string; badge?: { label: string; tone?: T.Tone };
   icon?: IconName; tone?: T.Tone; avatar?: string; onPress?: () => void; onLongPress?: () => void;
+  avatarImage?: string | null;
   toggle?: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean };
   checked?: boolean; first?: boolean; right?: ReactNode; chevron?: boolean;
 };
 /** The one list row used everywhere. */
-export function Row({ title, subtitle, value, badge, icon, tone = 'blue', avatar, onPress, onLongPress, toggle, checked, first, right, chevron }: RowProps) {
+export function Row({ title, subtitle, value, badge, icon, tone = 'blue', avatar, avatarImage, onPress, onLongPress, toggle, checked, first, right, chevron }: RowProps) {
   const inner = (
     <>
       {checked !== undefined ? (
@@ -256,7 +258,12 @@ export function Row({ title, subtitle, value, badge, icon, tone = 'blue', avatar
         </View>
       ) : null}
       {icon ? <View style={[s.rowIcon, { backgroundColor: T.TONES[tone][1] }]}><Feather name={icon} size={17} color={T.TONES[tone][0]} /></View> : null}
-      {avatar ? <View style={s.avatar}><Text style={s.avatarText}>{avatar}</Text></View> : null}
+      {avatarImage ? (
+        <View style={[s.avatar, { overflow: 'hidden' }]}>
+          <Image source={{ uri: avatarImage }} contentFit="cover"
+            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+        </View>
+      ) : avatar ? <View style={s.avatar}><Text style={s.avatarText}>{avatar}</Text></View> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.rowTitle} numberOfLines={2}>{title}</Text>
         {subtitle ? <Text style={s.rowSub} numberOfLines={2}>{subtitle}</Text> : null}

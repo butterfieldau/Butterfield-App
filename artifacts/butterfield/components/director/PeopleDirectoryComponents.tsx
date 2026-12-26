@@ -1,5 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import React from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { BG, BLUE, CARD, MUTED, NAVY, TEXT, TRACK } from './kit/theme';
@@ -30,9 +29,9 @@ export function PeopleDirectoryRow({ name, detail, meta, imageUrl, badge, badgeC
         title={name}
         subtitle={[detail, meta].filter(Boolean).join(' · ')}
         avatar={imageUrl ? undefined : initials || '?'}
+        avatarImage={imageUrl}
         onPress={onPress}
         first={!showSeparator}
-        right={imageUrl ? <Image source={{ uri: imageUrl }} style={{ width: 40, height: 40, borderRadius: 20 }} contentFit="cover" /> : undefined}
         badge={badge ? { label: badge, tone: badgeColor === MUTED ? 'navy' : badgeColor === BLUE ? 'blue' : 'green' } : undefined}
       />
     </View>

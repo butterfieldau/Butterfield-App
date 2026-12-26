@@ -105,7 +105,6 @@ function CustomerRow({ item, onPress, isLast }: { item: CrmCustomer; onPress: ()
     <View style={!isLast ? row.border : undefined}>
       <PeopleDirectoryRow
         name={item.name}
-        detail={item.email}
         meta={`${fmtAUD(item.totalSpentCents)} · ${item.orderCount} ${item.orderCount === 1 ? 'order' : 'orders'}${item.lastOrderAt ? ` · last ${fmtDate(item.lastOrderAt)}` : ''}`}
         imageUrl={item.profileImage}
         badge={item.badges.map((b) => BADGE_CFG[b]?.label).find(Boolean)}
