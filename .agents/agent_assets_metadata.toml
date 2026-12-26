@@ -1,5 +1,4 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "EfwPUeuT8Ex7nkwI1HBrs"
@@ -30,3 +29,17 @@ id = "RabgNy3GPTy2jQ-1AsPCe"
 uri = "file://artifacts/butterfield/assets/images/cafe-hero.png"
 type = "image"
 title = "generated_image"
+
+[[outputs]]
+id = "maNZCz8rXYFrhgFJMwiOt"
+uri = "file://docs/director-unification-plan.md"
+type = "text"
+title = "Director unification plan"
+description = "Audit findings, design gaps and staged build plan"
+logical_id = "fc522d56-7f16-433a-9433-6f842a6e1365"
+content_hash = "sha256:eb963fdf73dc42b1eb53cd47dcf98c17338303da42a8858cc2d0de152a676532"
+size = 7748
+mtime_ms = 1798278091408
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:2cbea5b2-fec1-4668-bb7c-25c54500d2e1/fc522d56-7f16-433a-9433-6f842a6e1365/11d79e1f-46a2-43f6-89ba-becbdd7f75af"
+storage_version_token = "1798278093395502"
+content_type = "text/markdown"
