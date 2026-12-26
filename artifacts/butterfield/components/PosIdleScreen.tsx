@@ -95,7 +95,7 @@ export function PosIdleScreen({
 }
 
 const styles = StyleSheet.create({
-  idleOverlay:        { ...StyleSheet.absoluteFillObject, zIndex: 1000, backgroundColor: '#0D1B2A', justifyContent: 'center', alignItems: 'center', gap: 20 },
+  idleOverlay:        { ...StyleSheet.absoluteFill, zIndex: 1000, backgroundColor: '#0D1B2A', justifyContent: 'center', alignItems: 'center', gap: 20 },
   idleClock:          { alignItems: 'center', gap: 6 },
   idleTime:           { fontSize: 84, fontWeight: '800', color: WHITE, letterSpacing: -2 },
   idleDate:           { fontSize: 18, fontWeight: '500', color: 'rgba(255,255,255,0.55)' },

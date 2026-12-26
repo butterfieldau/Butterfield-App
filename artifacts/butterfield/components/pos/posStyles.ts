@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   productCardBody:    { padding: 8 },
   productCardName:    { fontSize: 13, fontWeight: '600', color: DARK, lineHeight: 17 },
   productCardPrice:   { fontSize: 14, fontWeight: '700', color: BLUE },
-  productCardOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.7)', justifyContent: 'center', alignItems: 'center' },
+  productCardOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.7)', justifyContent: 'center', alignItems: 'center' },
   variantBadge:       { backgroundColor: '#EFF6FF', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
   variantBadgeText:   { fontSize: 10, color: BLUE, fontWeight: '600' },
 

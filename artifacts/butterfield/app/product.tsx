@@ -756,8 +756,8 @@ const s = StyleSheet.create({
   // Hero
   hero:         { position: 'relative', width: W, overflow: 'hidden' },
   navBtn:       { position: 'absolute', zIndex: 10, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 20, width: 38, height: 38, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
-  photo:        { ...StyleSheet.absoluteFillObject },
-  photoFallback:{ ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  photo:        { ...StyleSheet.absoluteFill },
+  photoFallback:{ ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   fallbackEmoji:{ fontSize: 96 },
   pillRow:      { position: 'absolute', top: 12, right: 16, flexDirection: 'row', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', zIndex: 5 },
   dotRow:       { position: 'absolute', bottom: 36, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', zIndex: 6 },

@@ -1215,7 +1215,7 @@ function StaffPickerModal({ visible, staff, onSelect, onClose }: {
   const insets = useSafeAreaInsets();
   if (!visible) return null;
   return (
-    <View style={[StyleSheet.absoluteFillObject, { zIndex: 100, backgroundColor: BG }]}>
+    <View style={[StyleSheet.absoluteFill, { zIndex: 100, backgroundColor: BG }]}>
       <View style={{ flex: 1, backgroundColor: BG }}>
         <View style={[sp.header, { paddingTop: insets.top + 12 }]}>
           <Text style={sp.title}>Select Team Member</Text>

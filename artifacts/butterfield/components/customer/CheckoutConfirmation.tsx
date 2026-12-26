@@ -168,7 +168,7 @@ export function CheckoutConfirmation({ confirmation, clearCart, insets }: Props)
                 </View>
               </View>
               {/* Confetti */}
-              <View style={[StyleSheet.absoluteFillObject, { overflow: 'visible' }]} pointerEvents="none">
+              <View style={[StyleSheet.absoluteFill, { overflow: 'visible' }]} pointerEvents="none">
                 {celebrationPieces.map(p => <ConfettiPieceView key={p.id} piece={p} />)}
               </View>
               <View style={s.hero}>
