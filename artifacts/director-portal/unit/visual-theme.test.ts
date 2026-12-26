@@ -16,7 +16,7 @@ const href = '/director-orders?tab=wholesale';
 const text = "Unknown colour #EFF6FF";`;
     const output = applyPortalPalette(input, 'screen.tsx');
     expect(output).toContain('const BG = "#F5F8FD"');
-    expect(output).toContain('const BLUE = "#1493FF"');
+    expect(output).toContain('const BLUE = "#00ADEE"');
     expect(output).toContain('api.orders.pay(order.id, totalCents + fees)');
     expect(output).toContain("'/director-orders?tab=wholesale'");
     expect(output).toContain('Unknown colour #EFF6FF');

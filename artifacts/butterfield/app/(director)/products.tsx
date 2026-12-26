@@ -13,7 +13,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { api } from '@/lib/api';
 import { OptionsTab, ProductModal, CatalogTab } from '@/components/director';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
-import { Card, Chips, HeaderButton, Loading, Row, SearchBox, Tabs } from '@/components/director/kit';
+import { Card, Dropdown, HeaderButton, Loading, Row, SearchBox, Tabs, Toolbar } from '@/components/director/kit';
 import * as Theme from '@/components/director/kit/theme';
 
 // ─── Data constants ────────────────────────────────────────────────────────────
@@ -31,7 +31,6 @@ export default function DirectorProductsScreen() {
   const [catFilter, setCatFilter] = useState('all');
   const [sortBy] = useState('Name A → Z');
   const [search, setSearch] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<any>(null);
 
@@ -129,7 +128,6 @@ export default function DirectorProductsScreen() {
     setActiveTab((prev) => (prev === requestedTab ? prev : requestedTab));
   }, [requestedTab]);
   useEffect(() => {
-    if (search.trim()) setSearchOpen(true);
   }, [search]);
 
   const [actionProduct, setActionProduct] = useState<any>(null);
@@ -182,8 +180,6 @@ export default function DirectorProductsScreen() {
       subtitle={activeTab === 'products' ? `${all.length} products` : activeTab === 'catalog' ? 'Menu order and visibility' : 'Option groups'}
       headerRight={
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <HeaderButton icon="search" label={searchOpen ? 'Close product search' : 'Search products'}
-            onPress={() => { setSearchOpen(prev => !prev); Haptics.selectionAsync(); }} />
           {activeTab === 'products' && (
             <HeaderButton icon="plus" label="Add product" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); openAdd(); }} />
           )}
@@ -203,18 +199,9 @@ export default function DirectorProductsScreen() {
       {/* ── Products tab ──────────────────────────────────────────────────── */}
       {activeTab === 'products' && (
         <>
-          {/* Search bar */}
-          {(searchOpen || search.trim().length > 0) && (
-            <SearchBox
-              value={search}
-              onChangeText={value => { setSearch(value); if (!value) setSearchOpen(false); }}
-              placeholder="Search products, SKU, category…"
-            />
-          )}
-
-          {/* Filter pills — black/white iOS style */}
-          <View style={{ paddingHorizontal: 18, paddingVertical: 10, gap: 8 }}>
-            <Chips
+          <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 8 }}>
+            <SearchBox value={search} onChangeText={setSearch} placeholder="Search products, SKU, category…" />
+            <Dropdown
               items={[
                 ...STATUS_OPTIONS.map(value => ({ key: `status:${value}`, label: value })),
                 ...dbCategories.map((category: any) => ({ key: `category:${category.slug}`, label: category.name })),
@@ -231,7 +218,7 @@ export default function DirectorProductsScreen() {
                 Haptics.selectionAsync();
               }}
             />
-          </View>
+          </Toolbar>
 
           {/* Product list — grouped white card */}
           {isLoading ? (

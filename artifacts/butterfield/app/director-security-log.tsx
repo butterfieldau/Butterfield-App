@@ -13,7 +13,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api, type AuditLogEntry, type LoginHistoryEntry } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { Tabs, Chips } from '@/components/director/kit';
+import { Tabs, Dropdown, SearchBox, Toolbar } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 
 const BG = T.BG;
@@ -149,39 +149,14 @@ function AuditTab() {
 
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
-      <View style={s.filterSection}>
-        <Text style={s.filterLabel}>EVENT TYPE</Text>
-        <Chips items={AUDIT_TYPE_FILTERS.map(f => ({ key: f.value || 'all', label: f.label }))}
+      <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 8 }}>
+        <SearchBox value={actorSearch} placeholder="Search by name…"
+          onChangeText={v => { setActorSearch(v); setCommittedActor(v.trim()); setPage(1); }} />
+        <Dropdown label="Type" items={AUDIT_TYPE_FILTERS.map(f => ({ key: f.value || 'all', label: f.label }))}
           value={activeFilter || 'all'} onChange={value => { setActiveFilter(value === 'all' ? '' : value); setPage(1); }} />
-
-        <Text style={s.filterLabel}>DATE RANGE</Text>
-        <Chips items={DATE_RANGE_OPTIONS.map((d, idx) => ({ key: String(idx), label: d.label }))}
+        <Dropdown label="Date" items={DATE_RANGE_OPTIONS.map((d, idx) => ({ key: String(idx), label: d.label }))}
           value={String(dateRangeIdx)} onChange={value => { setDateRangeIdx(Number(value)); setPage(1); }} />
-
-        <Text style={s.filterLabel}>USER / ACTOR</Text>
-        <View style={s.searchRow}>
-          <TextInput
-            style={s.searchInput}
-            placeholder="Search by name…"
-            placeholderTextColor={MUTED}
-            value={actorSearch}
-            onChangeText={setActorSearch}
-            onSubmitEditing={() => { setCommittedActor(actorSearch.trim()); setPage(1); }}
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {committedActor ? (
-            <Pressable style={s.clearBtn} onPress={() => { setActorSearch(''); setCommittedActor(''); setPage(1); }}>
-              <Feather name="x" size={16} color={MUTED} />
-            </Pressable>
-          ) : (
-            <Pressable style={s.searchBtn} onPress={() => { setCommittedActor(actorSearch.trim()); setPage(1); }}>
-              <Feather name="search" size={16} color={CARD} />
-            </Pressable>
-          )}
-        </View>
-      </View>
+      </Toolbar>
 
       {isLoading ? (
         <ActivityIndicator color={NAVY} style={{ marginTop: 40 }} />
@@ -274,39 +249,15 @@ function LoginTab() {
 
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
-      <View style={s.filterSection}>
-        <Text style={s.filterLabel}>STATUS</Text>
-        <Chips items={SUCCESS_FILTERS.map(f => ({ key: f.value === undefined ? 'all' : String(f.value), label: f.label }))}
+      <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 8 }}>
+        <SearchBox value={emailSearch} placeholder="Search by email"
+          onChangeText={v => { setEmailSearch(v); setEmailQuery(v.trim()); setPage(1); }} />
+        <Dropdown label="Status" items={SUCCESS_FILTERS.map(f => ({ key: f.value === undefined ? 'all' : String(f.value), label: f.label }))}
           value={successFilter === undefined ? 'all' : String(successFilter)}
           onChange={value => { setSuccessFilter(value === 'all' ? undefined : value === 'true'); setPage(1); }} />
-
-        <Text style={s.filterLabel}>DATE RANGE</Text>
-        <Chips items={DATE_RANGE_OPTIONS.map((d, idx) => ({ key: String(idx), label: d.label }))}
+        <Dropdown label="Date" items={DATE_RANGE_OPTIONS.map((d, idx) => ({ key: String(idx), label: d.label }))}
           value={String(dateRangeIdx)} onChange={value => { setDateRangeIdx(Number(value)); setPage(1); }} />
-
-        <Text style={s.filterLabel}>SEARCH BY EMAIL</Text>
-        <View style={s.searchRow}>
-          <TextInput
-            style={s.searchInput}
-            value={emailSearch}
-            onChangeText={setEmailSearch}
-            onSubmitEditing={() => { setEmailQuery(emailSearch.trim()); setPage(1); }}
-            placeholder="e.g. staff@demo.com"
-            placeholderTextColor={MUTED}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-          <Pressable style={s.searchBtn} onPress={() => { setEmailQuery(emailSearch.trim()); setPage(1); }}>
-            <Feather name="search" size={16} color={T.CARD} />
-          </Pressable>
-          {emailQuery ? (
-            <Pressable style={s.clearBtn} onPress={() => { setEmailSearch(''); setEmailQuery(''); setPage(1); }}>
-              <Feather name="x" size={14} color={MUTED} />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
+      </Toolbar>
 
       {isLoading ? (
         <ActivityIndicator color={NAVY} style={{ marginTop: 40 }} />

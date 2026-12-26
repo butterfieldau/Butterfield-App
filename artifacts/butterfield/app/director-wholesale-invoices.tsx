@@ -12,7 +12,7 @@ import { api } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { normalizeOrderItems } from '@/lib/orderItems';
-import { Badge, Button, Card, Chips, Empty, Hero, Loading, Row } from '@/components/director/kit';
+import { Badge, Button, Card, Dropdown, Empty, Hero, Loading, Row } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 
 const { BLUE, BG, CARD, TEXT, MUTED, BORDER, RED, GREEN } = T;
@@ -461,7 +461,7 @@ export default function DirectorWholesaleInvoices() {
           { label: 'Unpaid', value: String(unpaidOrders.length) },
           { label: 'Overdue', value: String(overdueOrders.length) },
         ]} />
-        <Chips
+        <Dropdown
           items={FILTER_TABS.map((tab) => ({ key: tab, label: `${tab}${countFor(tab) > 0 ? ` · ${countFor(tab)}` : ''}` }))}
           value={filter}
           onChange={(tab) => setFilter(tab)}

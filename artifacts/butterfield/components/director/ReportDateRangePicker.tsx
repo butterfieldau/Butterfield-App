@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import { toYMD } from './reportHelpers';
-import { Chips } from './kit';
+import { Dropdown, Toolbar } from './kit';
 import { BLUE, BG, CARD, BORDER, TEXT, MUTED } from './kit/theme';
 
 export type RangePreset = 'today' | 'week' | 'month' | 'custom';
@@ -34,9 +34,11 @@ interface DateRangePickerProps {
   range: DateRange;
   onPreset: (p: RangePreset) => void;
   onCustomChange: (r: DateRange) => void;
+  /** Extra filters shown beside the period dropdown. */
+  children?: React.ReactNode;
 }
 
-export default function ReportDateRangePicker({ preset, range, onPreset, onCustomChange }: DateRangePickerProps) {
+export default function ReportDateRangePicker({ preset, range, onPreset, onCustomChange, children }: DateRangePickerProps) {
   const [showFromCal, setShowFromCal] = useState(false);
   const [showToCal,   setShowToCal]   = useState(false);
 
@@ -61,7 +63,10 @@ export default function ReportDateRangePicker({ preset, range, onPreset, onCusto
 
   return (
     <View style={{ gap: 10 }}>
-      <Chips items={PRESETS} value={preset} onChange={key => { Haptics.selectionAsync(); onPreset(key); }} />
+      <Toolbar>
+        <Dropdown label="Period" items={PRESETS} value={preset} onChange={key => { Haptics.selectionAsync(); onPreset(key); }} />
+        {children}
+      </Toolbar>
 
       {preset === 'custom' && (
         <>

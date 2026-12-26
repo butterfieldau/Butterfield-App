@@ -10,7 +10,7 @@ import { api } from '@/lib/api';
 import type { ShopDisplayUser, StaffStoreAssignment, StoreSummary } from '@/lib/api';
 import { modal } from '@/components/director/usersStyles';
 import { BG, BORDER, CARD, MUTED, TEXT } from './kit/theme';
-import { Button, Card, Chips, Empty, FormCard, Row, TextField, ToggleField } from './kit';
+import { Button, Card, Dropdown, Empty, FormCard, Row, TextField, ToggleField } from './kit';
 
 function getErrorMessage(error: unknown, fallback = 'Something went wrong.') {
   return error instanceof Error ? error.message : fallback;
@@ -166,7 +166,7 @@ function ShopDisplayDetailModal({ user, visible, onClose, onRefresh }: {
             <TextField label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
             <TextField label="Phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
             <TextField label="Reset password (optional)" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
-            <Chips items={[
+            <Dropdown items={[
               { key: 'active', label: 'Active' },
               { key: 'inactive', label: 'Inactive' },
               { key: 'suspended', label: 'Suspended' },

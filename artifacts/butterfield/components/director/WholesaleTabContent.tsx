@@ -10,7 +10,7 @@ import { STATUS_LABEL } from '@/lib/orderStatus';
 import { normalizeOrderItems } from '@/lib/orderItems';
 import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 import { WholesaleStatementModal } from './WholesaleStatementModal';
-import { Badge, Button, Card, Chips, Hero, Row, Stats } from './kit';
+import { Badge, Button, Card, Dropdown, Hero, Row, Stats, Toolbar } from './kit';
 import * as T from './kit/theme';
 const BG = T.BG, BORDER = T.BORDER, SURFACE = T.CARD, TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT, BRAND = T.BLUE;
 
@@ -199,10 +199,16 @@ export function WholesaleTabContent({
 
         {/* Filter chips */}
         <View>
-          <View style={{ paddingHorizontal: 18, paddingVertical: 10 }}>
-            <Chips items={filterTabs.map((tab) => ({ key: tab.key, label: tab.label }))} value={filter}
+          <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 10, justifyContent: 'space-between' }}>
+            <Dropdown items={filterTabs.map((tab) => ({ key: tab.key, label: tab.label }))} value={filter}
               onChange={(value) => { onFilterChange(value); Haptics.selectionAsync(); }} />
-          </View>
+            <Button
+          title="New order"
+          icon="plus"
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onCreateNew(); }}
+          style={{ borderRadius: 999, paddingHorizontal: 24 }}
+        />
+          </Toolbar>
         </View>
 
         {isLoading && !refreshing ? (
@@ -243,15 +249,7 @@ export function WholesaleTabContent({
 
       {browserMode && <WholesaleStatementModal visible={statementOpen} onClose={() => setStatementOpen(false)} />}
 
-      {/* FAB */}
-      <View style={{ position: 'absolute', bottom: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'flex-end' }}>
-        <Button
-          title="New Wholesale Order"
-          icon="plus"
-          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onCreateNew(); }}
-          style={{ borderRadius: 999, paddingHorizontal: 24 }}
-        />
-      </View>
+
     </View>
   );
 }

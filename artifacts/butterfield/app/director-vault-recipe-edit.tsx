@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVault } from '@/context/VaultContext';
 import { api } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { Tabs, Button, Footer, FormCard, Section, Chips } from '@/components/director/kit';
+import { Tabs, Button, Footer, FormCard, Section, Dropdown } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 
 const BG = T.BG;
@@ -213,7 +213,7 @@ export default function VaultRecipeEditScreen() {
               </Field>
 
               <Field label="Category">
-                <Chips items={categories.map(cat => ({ key: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) }))}
+                <Dropdown items={categories.map(cat => ({ key: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) }))}
                   value={category} onChange={cat => { setCategory(cat); mark(); }} />
               </Field>
 

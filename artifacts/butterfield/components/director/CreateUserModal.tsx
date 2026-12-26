@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { modal } from '@/components/director/usersStyles';
 import { BG, BORDER, CARD, MUTED, RED, TEXT } from './kit/theme';
-import { Button, Chips, FormCard, Notice, TextField, ToggleField } from './kit';
+import { Button, Dropdown, FormCard, Notice, TextField, ToggleField } from './kit';
 
 function getErrorMessage(error: unknown, fallback = 'Something went wrong.') {
   return error instanceof Error ? error.message : fallback;
@@ -122,7 +122,7 @@ function CreateUserModal({ visible, type, onClose, onSuccess }: {
               <FormCard title="Employment">
                 <TextField label="Position" value={position} onChangeText={setPosition} autoCapitalize="words" />
                 <TextField label="Department" value={department} onChangeText={setDepartment} autoCapitalize="none" />
-                <Chips items={[
+                <Dropdown items={[
                   { key: 'casual', label: 'Casual' },
                   { key: 'part-time', label: 'Part-time' },
                   { key: 'full-time', label: 'Full-time' },

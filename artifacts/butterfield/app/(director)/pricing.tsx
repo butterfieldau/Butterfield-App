@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { Dropdown } from '@/components/director/kit';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
@@ -43,7 +44,7 @@ type FeatherIconName = ComponentProps<typeof Feather>['name'];
 
 const TABS: { id: Tab; label: string; icon: FeatherIconName }[] = [
   { id: 'tiers',  label: 'Tiers',              icon: 'layers' },
-  { id: 'breaks', label: 'Volume rules',    icon: 'trending-down' },
+  { id: 'breaks', label: 'Volume',    icon: 'trending-down' },
   { id: 'custom', label: 'Overrides',  icon: 'user' },
   { id: 'assign', label: 'Assign',              icon: 'tag' },
 ];
@@ -731,31 +732,8 @@ export default function DirectorPricing() {
                   )}
                 </View>
               </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Pressable
-                  onPress={() => handleAssignTier(wa?.id ?? '', null)}
-                  style={[styles.assignChip, {
-                    backgroundColor: !currentTier ? NAVY : TRACK,
-                    borderColor:     !currentTier ? NAVY : BORDER,
-                  }]}
-                >
-                  <Text style={[styles.assignChipText, { color: !currentTier ? CARD : MUTED }]}>No Tier</Text>
-                </Pressable>
-                {tiers.map((t) => {
-                  const active = currentTier === t.id;
-                  return (
-                    <Pressable key={t.id}
-                      onPress={() => handleAssignTier(wa?.id ?? '', t.id)}
-                      style={[styles.assignChip, {
-                        backgroundColor: active ? NAVY : TRACK,
-                        borderColor:     active ? NAVY : BORDER,
-                      }]}
-                    >
-                      <Text style={[styles.assignChipText, { color: active ? CARD : TEXT }]}>{t.name}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Dropdown label="Tier" value={currentTier ?? ''} onChange={(id) => handleAssignTier(wa?.id ?? '', id || null)}
+                items={[{ key: '', label: 'No tier' }, ...tiers.map((t) => ({ key: t.id, label: t.name }))]} />
             </View>
           );
         })}
@@ -1005,28 +983,16 @@ export default function DirectorPricing() {
               {wholesaleUsers.length === 0
                 ? <Text style={{ color: MUTED, fontSize: 13 }}>No approved wholesale customers.</Text>
                 : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                    {wholesaleUsers.map((u) => (
-                      <Pressable key={u.id} onPress={() => setCustomForm((f) => ({ ...f, customerId: u.id }))}
-                        style={[styles.pickerChip, { backgroundColor: customForm.customerId === u.id ? NAVY : TRACK, borderColor: customForm.customerId === u.id ? NAVY : BORDER }]}>
-                        <Text style={[styles.pickerChipText, { color: customForm.customerId === u.id ? CARD : TEXT }]}>
-                          {u.wholesaleAccount?.companyName ?? u.name}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
+                  <Dropdown placeholder="Choose a customer" value={customForm.customerId} style={{ alignSelf: 'stretch' }}
+                    onChange={(id) => setCustomForm((f) => ({ ...f, customerId: id }))}
+                    items={wholesaleUsers.map((u) => ({ key: u.id, label: u.wholesaleAccount?.companyName ?? u.name }))} />
                 )
               }
             </Field>
             <Field label="Product *">
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {allProducts.map((p) => (
-                  <Pressable key={p.id} onPress={() => setCustomForm((f) => ({ ...f, productId: p.id }))}
-                    style={[styles.pickerChip, { backgroundColor: customForm.productId === p.id ? NAVY : TRACK, borderColor: customForm.productId === p.id ? NAVY : BORDER }]}>
-                    <Text style={[styles.pickerChipText, { color: customForm.productId === p.id ? CARD : TEXT }]} numberOfLines={1}>{p.name}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+              <Dropdown placeholder="Choose a product" value={customForm.productId} style={{ alignSelf: 'stretch' }}
+                onChange={(id) => setCustomForm((f) => ({ ...f, productId: id }))}
+                items={allProducts.map((p) => ({ key: p.id, label: p.name }))} />
             </Field>
             <Field label="Price per Unit (AUD) *">
               <TextInput style={[styles.input, { color: TEXT, borderColor: BORDER }]}

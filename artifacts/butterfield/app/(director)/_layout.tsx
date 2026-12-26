@@ -101,10 +101,10 @@ export default function DirectorLayout() {
                    : isManager ? 'STORE MANAGER'
                    : isMaster  ? 'MASTER'
                    :             'DIRECTOR';
-  const badgeColor = isStaff   ? '#1493FF'
+  const badgeColor = isStaff   ? '#00ADEE'
                    : isManager ? '#16A34A'
                    : isMaster  ? '#7C3AED'
-                   :             '#EF4444';
+                   :             '#D2000D';
 
   // ── Render-time route guard ───────────────────────────────────────────────────
   // href:null hides a tab but does NOT block direct URL navigation, so we enforce

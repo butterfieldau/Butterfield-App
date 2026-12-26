@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { Badge, Card, Chips, Empty, Loading, Row, SearchBox, TextField, TONES } from '@/components/director/kit';
+import { Badge, Card, Dropdown, Empty, Loading, Row, SearchBox, TextField, TONES, Toolbar } from '@/components/director/kit';
 import { api } from '@/lib/api';
 
 const EVENT_LABELS: Record<string, string> = {
@@ -56,7 +56,7 @@ export default function DirectorWholesaleSecurityScreen() {
             contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: 40, gap: 10 }}
             ListHeaderComponent={
               <View style={{ gap: 12, marginBottom: 2 }}>
-                <Chips
+                <Dropdown
                   items={[
                     { key: 'events', label: `Security events${events.length ? ` · ${events.length}` : ''}` },
                     { key: 'acceptances', label: `Terms acceptances${acceptances.length ? ` · ${acceptances.length}` : ''}` },
@@ -65,10 +65,10 @@ export default function DirectorWholesaleSecurityScreen() {
                   onChange={setTab}
                 />
                 {eventTab ? (
-                  <View style={{ gap: 10 }}>
+                  <Toolbar>
                     <SearchBox value={filterBiz} onChangeText={setFilterBiz} placeholder="Business name" />
-                    <TextField label="Event type" value={filterType} onChangeText={setFilterType} placeholder="All events" autoCapitalize="none" />
-                  </View>
+                    <View style={{ flex: 1 }}><TextField label="Event type" value={filterType} onChangeText={setFilterType} placeholder="All events" autoCapitalize="none" /></View>
+                  </Toolbar>
                 ) : null}
               </View>
             }

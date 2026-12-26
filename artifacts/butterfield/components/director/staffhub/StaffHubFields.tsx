@@ -1,6 +1,6 @@
 import React from 'react';
 import type { TextInputProps } from 'react-native';
-import { Chips, Section, TextField } from '@/components/director/kit';
+import { Dropdown, Section, TextField } from '@/components/director/kit';
 
 export function StaffHubField({
   label, value, onChangeText, ...props
@@ -18,7 +18,7 @@ export function StaffHubChoices<K extends string>({
 }) {
   return (
     <Section title={label}>
-      <Chips items={items} value={value} onChange={onChange} />
+      <Dropdown items={items} value={value} onChange={onChange} />
     </Section>
   );
 }

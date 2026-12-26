@@ -1,24 +1,16 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
-import { BG, BLUE, CARD, FAINT, MUTED, NAVY, TEXT, TRACK } from './kit/theme';
-import { Empty, Row } from './kit';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { BG, BLUE, CARD, MUTED, NAVY, TEXT, TRACK } from './kit/theme';
+import { Empty, Row, SearchBox } from './kit';
 
 export function PeopleSearchBar({ value, onChangeText, placeholder = 'Search name, email, phone or business…' }: {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
 }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: 18, marginVertical: 9, paddingHorizontal: 16, borderRadius: 16, backgroundColor: CARD }}>
-      <Feather name="search" size={17} color={FAINT} />
-      <TextInput value={value} onChangeText={onChangeText} testID="people-search" accessibilityLabel={placeholder}
-        placeholder={placeholder} placeholderTextColor={FAINT} autoCapitalize="none" returnKeyType="search"
-        style={{ flex: 1, fontSize: 14, color: TEXT, paddingVertical: 10 }} />
-      {value ? <Pressable onPress={() => onChangeText('')} accessibilityLabel="Clear search"><Feather name="x" size={16} color={FAINT} /></Pressable> : null}
-    </View>
-  );
+  return <SearchBox value={value} onChangeText={onChangeText} placeholder={placeholder} testID="people-search" />;
 }
 
 export function PeopleDirectoryRow({ name, detail, meta, imageUrl, badge, badgeColor = BLUE, showSeparator = true, onPress }: {

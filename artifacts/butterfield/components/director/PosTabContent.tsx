@@ -3,13 +3,13 @@ import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Pressable,
-  RefreshControl, ScrollView, Text, TextInput, View,
+  RefreshControl, ScrollView, Text, View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { PosTransaction, PosSummary } from '@/lib/api';
-import { fmtTime } from './ordersHelpers';
-import { Card, Chips, Hero, Stats } from './kit';
+import PosTransactionCard from './PosTransactionCard';
+import { Card, Dropdown, SearchBox, Toolbar, Stats } from './kit';
 import * as T from './kit/theme';
 const BG = T.BG, HEADER_BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
 const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT;
@@ -44,163 +44,9 @@ function formatPosDay(dateStr: string): string {
   });
 }
 
-const POS_METHOD_CONFIG: Record<string, { label: string; color: string }> = {
-  eftpos: { label: 'EFTPOS', color: BLUE },
-  cash:   { label: 'Cash',   color: GREEN },
-  split:  { label: 'Split',  color: PURPLE },
-  other:  { label: 'Other',  color: AMBER },
-};
 
-function fmtSplitPartLabel(method: string): string {
-  const m = String(method ?? '').toLowerCase();
-  if (m === 'cash') return 'Cash';
-  if (m === 'other') return 'Other';
-  return 'EFTPOS';
-}
 
-function getPosPaymentLabel(tx: PosTransaction): { label: string; color: string } {
-  if (tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1) {
-    return POS_METHOD_CONFIG.split;
-  }
-  const pm = (tx.paymentMethod ?? 'eftpos').toLowerCase();
-  return POS_METHOD_CONFIG[pm] ?? { label: pm.toUpperCase(), color: TEXT_MUTED };
-}
 
-function summarisePosItems(items: any[]): string {
-  if (!items || items.length === 0) return 'No items';
-  const names = items.map((i: any) => {
-    const qty  = i.quantity ?? i.qty ?? 1;
-    const name = i.name ?? i.productName ?? 'Item';
-    return qty > 1 ? `${qty}× ${name}` : name;
-  });
-  if (names.length <= 3) return names.join(', ');
-  return names.slice(0, 2).join(', ') + ` & ${names.length - 2} more`;
-}
-
-const POS_STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  received:       { bg: BRAND_DIM, text: BRAND },
-  being_prepared: { bg: BRAND_DIM, text: BRAND },
-  completed:      { bg: GREEN_DIM, text: GREEN },
-  refunded:       { bg: AMBER_DIM, text: AMBER },
-  voided:         { bg: RED_DIM,   text: RED },
-  cancelled:      { bg: RED_DIM,   text: RED },
-};
-
-function PosTransactionCard({
-  tx,
-  onVoid,
-  onRefund,
-  onReprint,
-  onRestore,
-}: {
-  tx: PosTransaction;
-  onVoid?: () => void;
-  onRefund?: () => void;
-  onReprint?: () => void;
-  onRestore?: () => void;
-}) {
-  const statusStyle = POS_STATUS_COLORS[tx.status] ?? { bg: SURFACE, text: TEXT_MUTED };
-  const payMethod   = getPosPaymentLabel(tx);
-  const hasExtras   = tx.tipCents > 0 || tx.surchargeCents > 0 || tx.discountCents > 0;
-  // Void is for sales that haven't settled yet; once a POS sale is completed
-  // (paid out), use Refund instead so refunds are tracked and reconciled properly.
-  const canVoid     = !['voided', 'cancelled', 'refunded', 'completed'].includes(tx.status);
-  const canRefund   = tx.status === 'completed';
-  const canReprint  = tx.status !== 'cancelled';
-  const canRestore  = tx.status === 'voided';
-  return (
-    <Card style={{ padding: 14, gap: 8, marginBottom: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>
-              {tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase()}
-            </Text>
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: statusStyle.bg }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: statusStyle.text, letterSpacing: 0.3 }}>
-                {tx.status.charAt(0).toUpperCase() + tx.status.slice(1).toUpperCase()}
-              </Text>
-            </View>
-          </View>
-          <Text style={{ fontSize: 12, color: TEXT_MUTED }}>{fmtTime(tx.createdAt)}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={{ fontSize: 17, fontWeight: '700', color: TEXT }}>{fmtCents(tx.totalCents)}</Text>
-          <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: payMethod.color + '18' }}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: payMethod.color }}>{payMethod.label.toUpperCase()}</Text>
-          </View>
-        </View>
-      </View>
-      <View style={{ height: 1, backgroundColor: BORDER }} />
-      <Text style={{ fontSize: 13, color: TEXT_MUTED, lineHeight: 18 }} numberOfLines={2}>
-        {summarisePosItems(tx.items)}
-      </Text>
-      {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
-        <Text style={{ fontSize: 11, color: PURPLE, fontWeight: '600' }}>
-          {tx.splitPayments.map((sp: any) => `${fmtSplitPartLabel(sp.method)} ${fmtCents(Number(sp.amountCents ?? 0))}`).join(' · ')}
-        </Text>
-      )}
-      {hasExtras && (
-        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-          {tx.discountCents > 0 && <Text style={{ fontSize: 12, color: GREEN }}>−{fmtCents(tx.discountCents)} disc</Text>}
-          {tx.surchargeCents > 0 && <Text style={{ fontSize: 12, color: TEXT_MUTED }}>+{fmtCents(tx.surchargeCents)} surcharge</Text>}
-          {tx.tipCents > 0 && <Text style={{ fontSize: 12, color: AMBER }}>+{fmtCents(tx.tipCents)} tip</Text>}
-        </View>
-      )}
-      {tx.operatorName ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Feather name="user" size={11} color={TEXT_MUTED} />
-          <Text style={{ fontSize: 12, color: TEXT_MUTED }}>{tx.operatorName}</Text>
-        </View>
-      ) : null}
-      {/* Per-row actions: void / refund / reprint / restore */}
-      {(canVoid || canRefund || canReprint || canRestore) && (
-        <View style={{ flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: BORDER, paddingTop: 8, marginTop: 2 }}>
-          {canReprint && onReprint && (
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); onReprint(); }}
-              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-                backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER, borderRadius: 10, paddingVertical: 7 }}
-            >
-              <Feather name="printer" size={12} color={TEXT_MUTED} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: TEXT_MUTED }}>Reprint</Text>
-            </Pressable>
-          )}
-          {canRefund && onRefund && (
-            <Pressable
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onRefund(); }}
-              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-                backgroundColor: PURPLE_DIM, borderWidth: 1, borderColor: PURPLE + '30', borderRadius: 10, paddingVertical: 7 }}
-            >
-              <Feather name="rotate-ccw" size={12} color={PURPLE} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: PURPLE }}>Refund</Text>
-            </Pressable>
-          )}
-          {canVoid && onVoid && (
-            <Pressable
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onVoid(); }}
-              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-                backgroundColor: RED_DIM, borderWidth: 1, borderColor: RED + '30', borderRadius: 10, paddingVertical: 7 }}
-            >
-              <Feather name="x-circle" size={12} color={RED} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: RED }}>Void</Text>
-            </Pressable>
-          )}
-          {canRestore && onRestore && (
-            <Pressable
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onRestore(); }}
-              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-                backgroundColor: GREEN_DIM, borderWidth: 1, borderColor: GREEN + '30', borderRadius: 10, paddingVertical: 7 }}
-            >
-              <Feather name="rotate-ccw" size={12} color={GREEN} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: GREEN }}>Restore</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-    </Card>
-  );
-}
 
 const POS_SECTIONS = [
   { key: 'issues',   label: 'Issues',      statuses: ['refunded', 'voided', 'cancelled'], accentColor: RED,   countSuffix: 'Requires Review' },
@@ -334,7 +180,6 @@ export function PosTabContent({
   }, [txRefetch, summaryRefetch]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchOpen, setSearchOpen]   = useState(false);
   const [chipFilter, setChipFilter]   = useState<PosChipKey>('all');
 
   useEffect(() => {
@@ -448,49 +293,11 @@ export function PosTabContent({
               <Feather name="chevron-right" size={18} color={isToday ? TEXT_FAINT : TEXT_MUTED} />
             </Pressable>
           </View>
-          <Pressable
-            onPress={() => setSearchOpen((v) => !v)}
-            hitSlop={8}
-            style={{
-              width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-              backgroundColor: searchOpen || searchQuery.length > 0 ? BRAND_DIM : SURFACE,
-              borderWidth: 1, borderColor: searchOpen || searchQuery.length > 0 ? BRAND : BORDER,
-            }}
-          >
-            <Feather name="search" size={17} color={searchOpen || searchQuery.length > 0 ? BRAND : TEXT_MUTED} />
-          </Pressable>
         </View>
-
-        {searchOpen && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: SURFACE, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 8, borderWidth: 1, borderColor: BORDER }}>
-            <Feather name="search" size={16} color={TEXT_MUTED} />
-            <TextInput
-              autoFocus
-              style={{ flex: 1, fontSize: 14, color: TEXT, padding: 0 }}
-              placeholder="Search receipt #, item, or amount…"
-              placeholderTextColor={TEXT_FAINT}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              returnKeyType="search"
-              clearButtonMode="while-editing"
-              autoCorrect={false}
-              autoCapitalize="none"
-            />
-            {searchQuery.length > 0 && (
-              <Pressable onPress={() => { setSearchQuery(''); setSearchOpen(false); }} hitSlop={8}>
-                <Feather name="x-circle" size={15} color={TEXT_MUTED} />
-              </Pressable>
-            )}
-          </View>
-        )}
-      </View>
-
-      <View style={{ backgroundColor: T.BG, paddingHorizontal: 18, paddingVertical: 10 }}>
-        <Chips
-          items={POS_CHIP_FILTERS.map((chip) => ({ key: chip.key, label: chip.label }))}
-          value={chipFilter}
-          onChange={(value) => { setChipFilter(value); Haptics.selectionAsync(); }}
-        />
+        <Toolbar>
+          <SearchBox value={searchQuery} onChangeText={setSearchQuery} placeholder="Search receipt #, item, or amount…" />
+          <Dropdown label="Show" items={POS_CHIP_FILTERS.map((chip) => ({ key: chip.key, label: chip.label }))} value={chipFilter} onChange={setChipFilter} />
+        </Toolbar>
       </View>
 
       {isLoading && !refreshing ? (
@@ -546,27 +353,6 @@ export function PosTabContent({
             const revenue     = useSummary ? (summary?.totalRevenueCents ?? settled.reduce((s, tx) => s + tx.totalCents, 0)) : settled.reduce((s, tx) => s + tx.totalCents, 0);
             const count       = useSummary ? (summary?.ticketCount       ?? settled.length) : settled.length;
             const avgCents    = useSummary ? (summary?.avgTicketCents    ?? (count > 0 ? Math.round(revenue / count) : 0)) : (count > 0 ? Math.round(revenue / count) : 0);
-            const computedBreakdown = settled.reduce((acc, tx) => {
-              if (Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0) {
-                tx.splitPayments.forEach((sp: any) => {
-                  const m = String(sp?.method ?? '').toLowerCase();
-                  const amt = Number(sp?.amountCents ?? 0);
-                  if (m === 'cash') acc.cash += amt;
-                  else if (m === 'other') acc.other += amt;
-                  else acc.eftpos += amt;
-                });
-              } else {
-                const m = (tx.paymentMethod ?? 'eftpos').toLowerCase();
-                if (m === 'cash') acc.cash += tx.totalCents;
-                else if (m === 'other') acc.other += tx.totalCents;
-                else acc.eftpos += tx.totalCents;
-              }
-              return acc;
-            }, { cash: 0, eftpos: 0, other: 0 });
-            const cashCents   = useSummary ? (summary?.cashCents ?? computedBreakdown.cash) : computedBreakdown.cash;
-            const otherCents  = useSummary ? (summary?.otherCents ?? computedBreakdown.other) : computedBreakdown.other;
-            const eftposCents = useSummary ? (summary?.eftposCents ?? computedBreakdown.eftpos) : computedBreakdown.eftpos;
-
             const isRefundedView = chipFilter === 'refunded';
             const isVoidedView   = chipFilter === 'voided';
             const isNonRevenueView = isRefundedView || isVoidedView;
@@ -578,63 +364,16 @@ export function PosTabContent({
               : revenue;
             const displayCount   = isNonRevenueView ? filteredOrders.length : count;
 
-            const heroTitle = chipFilter === 'eftpos'   ? 'EFTPOS Revenue'
-                            : chipFilter === 'cash'     ? 'Cash Revenue'
-                            : chipFilter === 'split'    ? 'Split Revenue'
-                            : chipFilter === 'other'    ? 'Other Revenue'
-                            : isRefundedView            ? 'Refunded Amount'
-                            : isVoidedView              ? 'Voided Amount'
-                            : 'Total Revenue';
-
-            // Accent colour for the hero bar — red for refunded/voided to signal loss
-            let topItem: [string, number] | null = null;
-            if (!isNonRevenueView) {
-              if (useSummary && summary?.topItem) {
-                topItem = [summary.topItem.name, summary.topItem.qty];
-              } else {
-                const itemCounts: Record<string, number> = {};
-                settled.forEach(tx => {
-                  (Array.isArray(tx.items) ? tx.items : []).forEach((item: any) => {
-                    const name = item.name ?? item.productName ?? 'Item';
-                    const qty  = item.quantity ?? item.qty ?? 1;
-                    itemCounts[name] = (itemCounts[name] ?? 0) + qty;
-                  });
-                });
-                const top = Object.entries(itemCounts).sort(([, a], [, b]) => b - a)[0];
-                if (top) topItem = top;
-              }
-            }
+            const avg = isNonRevenueView ? null : avgCents;
 
             return (
-              <>
-                <Hero label={heroTitle} value={fmtCents(displayRevenue)}
-                  note={`${displayCount} transaction${displayCount !== 1 ? 's' : ''}${isToday && !isFiltered ? ' · Live' : ''}`} />
-
-                {/* ── At a glance — hidden for refunded/voided (no meaningful avg or top seller) ── */}
-                {!isNonRevenueView && (
+              <View style={{ marginBottom: 4 }}>
                 <Stats items={[
-                  { label: 'Avg ticket', value: fmtCents(avgCents) },
-                  { label: 'Top seller', value: topItem ? topItem[0] : '—' },
+                  { label: isRefundedView ? 'Refunded' : isVoidedView ? 'Voided' : 'Revenue', value: fmtCents(displayRevenue) },
+                  { label: 'Sales', value: displayCount },
+                  { label: 'Average', value: avg == null ? '—' : fmtCents(avg) },
                 ]} />
-                )}
-                {/* EFTPOS/Cash/Other split bar — only meaningful for the combined "All" view */}
-                {!isFiltered && (
-                  <View style={{ backgroundColor: SURFACE, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: BORDER, marginBottom: 24, gap: 8 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED }}>EFTPOS ({revenue > 0 ? Math.round(eftposCents / revenue * 100) : 0}%)</Text>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED }}>CASH ({revenue > 0 ? Math.round(cashCents / revenue * 100) : 0}%)</Text>
-                      {otherCents > 0 && (
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: AMBER }}>OTHER ({revenue > 0 ? Math.round(otherCents / revenue * 100) : 0}%)</Text>
-                      )}
-                    </View>
-                    <View style={{ height: 8, backgroundColor: BG, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' }}>
-                      <View style={{ flex: eftposCents || 0.0001, backgroundColor: BLUE }} />
-                      <View style={{ flex: cashCents || 0.0001, backgroundColor: GREEN }} />
-                      {otherCents > 0 && <View style={{ flex: otherCents, backgroundColor: AMBER }} />}
-                    </View>
-                  </View>
-                )}
-              </>
+              </View>
             );
           })()}
 

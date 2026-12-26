@@ -125,7 +125,6 @@ export function OptionsTab() {
   const qc = useQueryClient();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const SEL_COLORS: Record<string, string> = { single: BLUE, multi: PURPLE, text: GREEN };
-  const SEL_ICONS: Record<string, string>  = { single: 'check-circle', multi: 'list', text: 'message-square' };
 
   const [groupModal, setGroupModal]   = useState(false);
   const [editGroup, setEditGroup]     = useState<any>(null);
@@ -347,8 +346,6 @@ export function OptionsTab() {
         }
         renderItem={({ item: g, index: gIndex }) => {
           const isExp          = expanded[g.id] ?? false;
-          const selCol         = SEL_COLORS[g.selectionType] ?? BLUE;
-          const selIcon        = SEL_ICONS[g.selectionType] ?? 'check-circle';
           const activeOpts     = (g.options ?? []).filter((o: any) => o.isActive !== false);
           const typeLabel      = g.selectionType === 'single' ? 'Single Select' : g.selectionType === 'multi' ? 'Multi Select' : 'Free Text';
           const linkedCatNames = categories.filter(c => (g.appliesToCategoryIds ?? []).includes(c.id)).map(c => c.name);
@@ -362,65 +359,41 @@ export function OptionsTab() {
 
           return (
             <Card style={{ padding: 0, overflow: 'hidden' }}>
-              <Pressable
-                onPress={() => { Haptics.selectionAsync(); openEditGroup(g); }}
-                style={({ pressed }) => ({
-                  flexDirection: 'row', alignItems: 'center', gap: 14,
-                  paddingVertical: 16, paddingHorizontal: 16, opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                {/* Reorder arrows for group */}
-                <View style={{ gap: 2 }}>
-                  <Pressable onPress={() => moveGroup(gIndex, -1)} hitSlop={4}
-                    style={{ padding: 3, opacity: gIndex === 0 ? 0.2 : 1 }} disabled={gIndex === 0}>
-                    <Feather name="chevron-up" size={16} color={MUTED} />
-                  </Pressable>
-                  <Pressable onPress={() => moveGroup(gIndex, 1)} hitSlop={4}
-                    style={{ padding: 3, opacity: gIndex === groups.length - 1 ? 0.2 : 1 }} disabled={gIndex === groups.length - 1}>
-                    <Feather name="chevron-down" size={16} color={MUTED} />
-                  </Pressable>
-                </View>
-                <View style={{ width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, backgroundColor: selCol + '33', borderColor: selCol + '55', flexShrink: 0 }}>
-                  <Feather name={selIcon as any} size={22} color={selCol} />
-                </View>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '700', color: TEXT }}>{g.name}</Text>
-                  <Text style={{ fontSize: 12, color: MUTED }} numberOfLines={1}>{scopeLabel}</Text>
-                  <View style={{ flexDirection: 'row', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: selCol + '18' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '600', color: selCol }}>{typeLabel}</Text>
-                    </View>
-                    {g.selectionType !== 'text' && (
-                      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: MUTED + '18' }}>
-                        <Text style={{ fontSize: 11, fontWeight: '600', color: MUTED }}>{activeOpts.length} option{activeOpts.length !== 1 ? 's' : ''}</Text>
-                      </View>
-                    )}
-                    {!!(g.isRequired) && (
-                      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: AMBER + '22' }}>
-                        <Text style={{ fontSize: 11, fontWeight: '600', color: AMBER }}>Required</Text>
-                      </View>
-                    )}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12 }}>
+                <Pressable
+                  accessibilityRole="button" accessibilityState={{ expanded: isExp }} accessibilityLabel={g.name}
+                  onPress={() => { Haptics.selectionAsync(); toggleExpand(g.id); }}
+                  style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingLeft: 14, opacity: pressed ? 0.7 : 1 })}
+                >
+                  <Feather name={isExp ? 'chevron-up' : 'chevron-down'} size={17} color={MUTED} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }} numberOfLines={1}>{g.name}</Text>
+                    <Text style={{ fontSize: 12, color: MUTED }} numberOfLines={1}>
+                      {[typeLabel, g.selectionType !== 'text' ? `${activeOpts.length} option${activeOpts.length !== 1 ? 's' : ''}` : null, g.isRequired ? 'Required' : null].filter(Boolean).join(' · ')}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: MUTED }} numberOfLines={1}>{scopeLabel}</Text>
                   </View>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                  <Switch value={g.isActive ?? true} onValueChange={() => toggleGroupActive(g)}
-                    trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
-                  <Pressable onPress={() => deleteGroup(g)} style={{ padding: 8 }} hitSlop={4}>
-                    <Feather name="trash-2" size={15} color={RED} />
-                  </Pressable>
-                  {g.selectionType !== 'text' && (
-                    <Pressable onPress={() => { Haptics.selectionAsync(); toggleExpand(g.id); }} style={{ padding: 8 }} hitSlop={4}>
-                      <Feather name={isExp ? 'chevron-up' : 'chevron-down'} size={18} color={MUTED} />
-                    </Pressable>
-                  )}
-                  {g.selectionType === 'text' && (
-                    <Feather name="chevron-right" size={18} color={MUTED} style={{ marginLeft: 4 }} />
-                  )}
-                </View>
-              </Pressable>
+                </Pressable>
+                <Switch accessibilityLabel={`${g.name} active`} value={g.isActive ?? true} onValueChange={() => toggleGroupActive(g)}
+                  trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
+              </View>
 
-              {isExp && g.selectionType !== 'text' && (
+              {isExp && (
                 <View style={{ borderTopWidth: 1, borderTopColor: BORDER, padding: 12, gap: 8 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {([
+                      { label: 'Edit group', icon: 'edit-2', color: BLUE, run: () => openEditGroup(g), off: false, grow: 1 },
+                      { label: 'Move up', icon: 'arrow-up', color: MUTED, run: () => moveGroup(gIndex, -1), off: gIndex === 0, grow: 0 },
+                      { label: 'Move down', icon: 'arrow-down', color: MUTED, run: () => moveGroup(gIndex, 1), off: gIndex === groups.length - 1, grow: 0 },
+                      { label: 'Delete group', icon: 'trash-2', color: RED, run: () => deleteGroup(g), off: false, grow: 0 },
+                    ] as const).map(a => (
+                      <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} disabled={a.off} onPress={a.run}
+                        style={{ flexGrow: a.grow, minWidth: 44, height: 40, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: BORDER, opacity: a.off ? 0.3 : 1 }}>
+                        <Feather name={a.icon} size={15} color={a.color} />
+                        {a.grow ? <Text style={{ fontSize: 13, fontWeight: '600', color: a.color }}>{a.label}</Text> : null}
+                      </Pressable>
+                    ))}
+                  </View>
                   {(g.options ?? []).map((opt: any, oIndex: number) => (
                     <View key={opt.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: opt.isDefault ? T.GREEN_SOFT : BG, borderRadius: 10, borderWidth: 1, borderColor: opt.isDefault ? T.GREEN_ON : BORDER }}>
                       {/* Reorder arrows for option */}
@@ -451,6 +424,7 @@ export function OptionsTab() {
                       </Pressable>
                     </View>
                   ))}
+                  {g.selectionType !== 'text' && (<>
                   {(g.options ?? []).length === 0 && (
                     <Text style={{ color: MUTED, fontWeight: '400', fontSize: 13, fontStyle: 'italic' }}>No options yet — tap Add Option below.</Text>
                   )}
@@ -459,6 +433,7 @@ export function OptionsTab() {
                     <Feather name="plus" size={14} color={BLUE} />
                     <Text style={{ fontSize: 13, fontWeight: '600', color: BLUE }}>Add Option</Text>
                   </Pressable>
+                  </>)}
                 </View>
               )}
             </Card>

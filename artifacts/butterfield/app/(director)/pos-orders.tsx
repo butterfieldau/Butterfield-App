@@ -18,7 +18,8 @@ import { api } from '@/lib/api';
 import type { PosTransaction } from '@/lib/api';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { Badge, Card, Empty, ErrorState, Hero, Loading, Notice, Stats } from '@/components/director/kit';
+import PosTransactionCard from '@/components/director/PosTransactionCard';
+import { Empty, ErrorState, Loading, Notice, Stats } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 
 
@@ -56,104 +57,8 @@ function formatDayLabel(dateStr: string): string {
   });
 }
 
-function fmtTime(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-AU', {
-      timeZone: 'Australia/Sydney',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    }).format(new Date(iso));
-  } catch { return ''; }
-}
-
 function fmtCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
-}
-
-function getPaymentLabel(tx: PosTransaction): { label: string; tone: 'blue' | 'green' | 'amber' } {
-  if (tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1) {
-    return { label: 'Split', tone: 'blue' };
-  }
-  const pm = (tx.paymentMethod ?? 'eftpos').toLowerCase();
-  return { label: pm.toUpperCase(), tone: pm === 'cash' ? 'green' : pm === 'other' ? 'amber' : 'blue' };
-}
-
-function summariseItems(items: any[]): string {
-  if (!items || items.length === 0) return 'No items';
-  const names = items.map((i: any) => {
-    const qty = i.quantity ?? i.qty ?? 1;
-    const name = i.name ?? i.productName ?? 'Item';
-    return qty > 1 ? `${qty}× ${name}` : name;
-  });
-  if (names.length <= 3) return names.join(', ');
-  return names.slice(0, 2).join(', ') + ` & ${names.length - 2} more`;
-}
-
-// ── Card component ────────────────────────────────────────────────────────────
-
-function PosCard({ tx }: { tx: PosTransaction }) {
-  const statusTone = tx.status === 'completed' ? 'green' : ['refunded', 'voided', 'cancelled'].includes(tx.status) ? 'red' : 'blue';
-  const payMethod = getPaymentLabel(tx);
-  const hasExtras = tx.tipCents > 0 || tx.surchargeCents > 0 || tx.discountCents > 0;
-
-  return (
-    <Card style={{ padding: 14, gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: T.NAVY }}>{tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase()}</Text>
-            <Badge label={tx.status.charAt(0).toUpperCase() + tx.status.slice(1)} tone={statusTone} />
-          </View>
-          <Text style={{ fontSize: 12, color: T.MUTED }}>{fmtTime(tx.createdAt)}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={{ fontSize: 17, fontWeight: '700', color: T.NAVY }}>{fmtCents(tx.totalCents)}</Text>
-          <Badge label={payMethod.label} tone={payMethod.tone} />
-        </View>
-      </View>
-
-      <View style={{ height: 1, backgroundColor: T.DIVIDER }} />
-
-      <Text style={{ fontSize: 13, color: T.MUTED, lineHeight: 18 }} numberOfLines={2}>
-        {summariseItems(tx.items)}
-      </Text>
-
-      {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
-        <Text style={{ fontSize: 11, color: T.BLUE, fontWeight: '600' }}>
-          {tx.splitPayments.map((sp: any) => `${sp?.method === 'cash' ? 'Cash' : sp?.method === 'other' ? 'Other' : 'EFTPOS'} ${fmtCents(Number(sp?.amountCents ?? 0))}`).join(' · ')}
-        </Text>
-      )}
-
-      {hasExtras && (
-        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-          {tx.discountCents > 0 && (
-            <Text style={{ fontSize: 12, color: T.GREEN }}>−{fmtCents(tx.discountCents)} disc</Text>
-          )}
-          {tx.surchargeCents > 0 && (
-            <Text style={{ fontSize: 12, color: T.MUTED }}>+{fmtCents(tx.surchargeCents)} surcharge</Text>
-          )}
-          {tx.tipCents > 0 && (
-            <Text style={{ fontSize: 12, color: T.AMBER }}>+{fmtCents(tx.tipCents)} tip</Text>
-          )}
-        </View>
-      )}
-
-      {tx.operatorName || tx.notes ? (
-        <View style={{ gap: 4 }}>
-          {tx.operatorName ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Feather name="user" size={11} color={T.MUTED} />
-              <Text style={{ fontSize: 12, color: T.MUTED }}>{tx.operatorName}</Text>
-            </View>
-          ) : null}
-          {tx.notes ? (
-            <Text style={{ fontSize: 12, color: T.MUTED, fontStyle: 'italic' }} numberOfLines={1}>"{tx.notes}"</Text>
-          ) : null}
-        </View>
-      ) : null}
-    </Card>
-  );
 }
 
 // ── Screen ────────────────────────────────────────────────────────────────────
@@ -290,16 +195,15 @@ export default function PosOrdersScreen() {
         <FlatList
           data={transactions}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <PosCard tx={item} />}
-          contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 32 }}
+          renderItem={({ item }) => <PosTransactionCard tx={item} />}
+          contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.BLUE} />
           }
           ListHeaderComponent={
             <View style={{ gap: 12 }}>
-              <Hero label="Sales" value={fmtCents(dailyRevenue)} note={formatDayLabel(selectedDate)} />
-              <Stats items={[{ label: 'Transactions', value: transactions.length }]} />
+              <Stats items={[{ label: 'Sales', value: fmtCents(dailyRevenue) }, { label: 'Transactions', value: transactions.length }]} />
             </View>
           }
         />

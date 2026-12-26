@@ -5,7 +5,7 @@ import * as Sharing from 'expo-sharing';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { getFreshAccessToken as getToken } from '@/lib/api';
-import { Badge, Button, Card, Row, Section } from './kit';
+import { Button, Card, Row, Section } from './kit';
 import * as T from './kit/theme';
 import { toYMD, fmtDisplayDate } from './reportHelpers';
 import ReportDateRangePicker, {
@@ -191,11 +191,11 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
 
       {/* Export rows */}
       <Section title="Available exports">
-        <Card style={{ paddingHorizontal: 16 }}>
+        <Card>
           {EXPORTS.map((exp, i) => (
             <Row key={exp.title} first={i === 0} title={exp.title} subtitle={exp.desc} icon={exp.icon}
               tone={exp.tone} onPress={() => handleExport(exp)}
-              right={<Badge label={downloading && exp.action === 'excel' ? '…' : exp.format} tone={exp.tone} />} />
+              badge={{ label: downloading && exp.action === 'excel' ? '…' : exp.format, tone: exp.tone }} />
           ))}
         </Card>
       </Section>

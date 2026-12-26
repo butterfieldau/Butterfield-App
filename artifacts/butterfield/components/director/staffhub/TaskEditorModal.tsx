@@ -3,7 +3,7 @@ import { Alert, Modal, ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api, type StaffTask } from '@/lib/api';
 import { BG, MUTED, NAVY } from '@/components/director/kit/theme';
-import { Button, Chips, FormCard } from '@/components/director/kit';
+import { Button, Dropdown, FormCard } from '@/components/director/kit';
 import { StaffHubChoices, StaffHubField } from './StaffHubFields';
 
 type TaskCadence = 'daily' | 'weekly' | 'one_off';
@@ -110,7 +110,7 @@ export default function TaskEditorModal({
           </FormCard>
           <FormCard title="Assignment">
             <Text style={{ color: MUTED, fontSize: 13 }}>Leave as All staff so everyone can see this task.</Text>
-            <Chips
+            <Dropdown
               items={[
                 { key: 'all', label: 'All staff' },
                 ...staffMembers.map(member => ({ key: member.id, label: member.name ?? 'Staff member' })),

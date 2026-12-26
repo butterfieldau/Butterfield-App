@@ -15,11 +15,11 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): st
 }
 import { styles } from './settingsStyles';
 
-const BLUE   = '#1493FF';
+const BLUE   = '#00ADEE';
 const BORDER = '#E5E7EB';
 const MUTED  = '#8E8E93';
 const TEXT   = '#1C1C1E';
-const RED    = '#EF4444';
+const RED    = '#D2000D';
 
 export function StoreTab() {
   const qc = useQueryClient();

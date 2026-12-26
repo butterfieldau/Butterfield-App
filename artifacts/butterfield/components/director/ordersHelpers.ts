@@ -118,10 +118,10 @@ export function getOrderSectionKey(o: ApiOrder): string {
 
 export const ORDER_STATUS_SECTIONS = [
   { key: 'pending',   label: 'Pending',   accentColor: '#F59E0B' },
-  { key: 'preparing', label: 'Preparing', accentColor: '#1493FF' },
+  { key: 'preparing', label: 'Preparing', accentColor: '#00ADEE' },
   { key: 'ready',     label: 'Ready',     accentColor: '#22C55E' },
   { key: 'done',      label: 'Completed', accentColor: '#8B5CF6' },
-  { key: 'cancelled', label: 'Cancelled', accentColor: '#EF4444' },
+  { key: 'cancelled', label: 'Cancelled', accentColor: '#D2000D' },
 ] as const;
 
 export function getWholesaleInvoiceUrl(orderId: string): string {

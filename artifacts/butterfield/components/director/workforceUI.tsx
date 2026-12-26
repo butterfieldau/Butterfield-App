@@ -26,7 +26,7 @@ export function Segmented<K extends string>({ options, value, onChange }: {
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <KitCard style={style}>{children}</KitCard>;
+  return <KitCard style={[{ padding: 16 }, style]}>{children}</KitCard>;
 }
 
 /** White rounded list card; retains existing row separators and accessibility. */

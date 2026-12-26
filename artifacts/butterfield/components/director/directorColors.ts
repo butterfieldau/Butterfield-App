@@ -1,15 +1,15 @@
 // Values mirror ./kit/theme.ts (the single Director palette).
 export const BG          = '#F4F6F9';
 export const CARD        = '#FFFFFF';
-export const BLUE        = '#087EA8';
+export const BLUE        = '#00ADEE';
 export const NAVY        = '#10253F';
 export const TEXT        = '#14273B';
 export const MUTED       = '#657387';
 export const BORDER      = '#E5EAF0';
 export const BORD        = '#E5EAF0';
-export const GREEN       = '#067647';
-export const AMBER       = '#B54708';
-export const RED         = '#B42318';
+export const GREEN       = '#00945A';
+export const AMBER       = '#E86F00';
+export const RED         = '#D2000D';
 export const PURPLE      = '#8B5CF6';
 export const PINK        = '#EC4899';
 export const TEAL        = '#06B6D4';

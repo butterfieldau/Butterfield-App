@@ -8,9 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type DirectorFeedback } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
-import {
-  Badge, Button, Card, Chips, Empty, ErrorState, Loading, Row, SearchBox, Section, Stats,
-} from '@/components/director/kit';
+import { Badge, Button, Card, Dropdown, Empty, ErrorState, Loading, Row, SearchBox, Section, Stats, Toolbar } from '@/components/director/kit';
 import { AMBER, BORDER, BLUE, MUTED, TEXT } from '@/components/director/kit/theme';
 
 type Filter = 'all' | 'unread' | '5' | '4' | '3' | '2' | '1';
@@ -121,17 +119,19 @@ export default function FeedbackInbox() {
       ListHeaderComponent={
         <View style={{ gap: 14 }}>
           <Stats items={[
-            { label: 'Average rating', value: average, note: rated.length ? `${rated.length} rated` : 'No ratings yet' },
+            { label: 'Rating', value: average, note: rated.length ? `${rated.length} rated` : 'No ratings yet' },
             { label: 'Unresolved', value: unreadCount },
             { label: 'This week', value: weekCount },
           ]} />
+          <Toolbar>
           <SearchBox value={search} onChangeText={setSearch} placeholder="Search comments" />
-          <Chips items={FILTERS.map(filter => {
+          <Dropdown items={FILTERS.map(filter => {
             const count = filter.key === 'unread'
               ? unreadCount
               : filter.key === 'all' ? null : ratingCounts[Number(filter.key)];
             return { ...filter, label: count == null ? filter.label : `${filter.label} (${count})` };
           })} value={activeFilter} onChange={setActiveFilter} />
+          </Toolbar>
           <Section title="Customer feedback"><View /></Section>
         </View>
       }

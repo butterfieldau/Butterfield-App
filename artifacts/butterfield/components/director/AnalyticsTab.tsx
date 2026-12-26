@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { Body, Button, Chips, Stats } from './kit';
+import { Body, Button, Dropdown, Stats } from './kit';
 import { fmtAUD, toYMD } from './reportHelpers';
 import ReportDateRangePicker, {
   type DateRange, type RangePreset, getPresetRange,
@@ -98,12 +98,10 @@ export default function AnalyticsTab({ onDownloadPress }: { onDownloadPress: () 
   return (
     <Body contentStyle={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 40, gap: 14 }}>
       {/* Date range picker */}
-      <ReportDateRangePicker
-        preset={preset}
-        range={range}
-        onPreset={handlePreset}
-        onCustomChange={setCustomRange}
-      />
+      <ReportDateRangePicker preset={preset} range={range} onPreset={handlePreset} onCustomChange={setCustomRange}>
+        <Dropdown label="Report" items={SUB_SECTIONS.map(sec => ({ key: sec.id, label: sec.label }))} value={section}
+          onChange={value => { setSection(value); Haptics.selectionAsync(); }} />
+      </ReportDateRangePicker>
 
       {/* KPI strip */}
       <Stats items={kpis.map(kpi => ({
@@ -111,10 +109,6 @@ export default function AnalyticsTab({ onDownloadPress }: { onDownloadPress: () 
         value: kpi.value,
         note: kpi.delta ? `${kpi.delta.up ? '↑' : '↓'} ${kpi.delta.pct} vs last` : undefined,
       }))} />
-
-      {/* Section sub-nav */}
-      <Chips items={SUB_SECTIONS.map(sec => ({ key: sec.id, label: sec.label }))} value={section}
-        onChange={value => { setSection(value); Haptics.selectionAsync(); }} />
 
       {/* Section content */}
       {section === 'sales' && (

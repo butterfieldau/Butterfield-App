@@ -7,7 +7,7 @@ const require = createRequire(path.join(portal, '../butterfield/package.json'));
 const ts = require('typescript');
 const palette = new Map([
   ['#F2F2F7', '#F5F8FD'], ['#EFF6FF', '#F5F8FD'], ['#F4F6F9', '#F5F8FD'],
-  ['#007AFF', '#1493FF'], ['#0A84FF', '#1493FF'],
+  ['#007AFF', '#00ADEE'], ['#0A84FF', '#00ADEE'],
   ['#E5E7EB', '#E6EBF2'],
 ]);
 

@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 
-const BLUE  = '#1493FF';
+const BLUE  = '#00ADEE';
 const NAVY  = '#1A2B4A';
 const TEXT  = '#1C1C1E';
 const MUTED = '#8E8E93';

@@ -22,7 +22,7 @@ import ReportSectionHeader from './ReportSectionHeader';
 import EmptyState from './EmptyState';
 import SectionLoader from './SectionLoader';
 import { fmtAUD } from './reportHelpers';
-import { Chips, SearchBox, Button } from './kit';
+import { Dropdown, SearchBox, Button } from './kit';
 
 function RegisterReportDetailModal({
   reportId,
@@ -251,35 +251,22 @@ export default function RegisterReportsTab() {
     <View style={{ flex: 1 }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 48 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 48, gap: 12 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
       >
-        <ReportDateRangePicker preset={preset} range={range} onPreset={handlePreset} onCustomChange={setCustomRange} />
-
-        <View style={s.section}>
-          <ReportSectionHeader title="DAILY REGISTER REPORTS" icon="archive" />
-          <View style={s.card}>
-            <SearchBox value={registerFilter} onChangeText={setRegisterFilter} placeholder="Filter by register" />
-
-            <Text style={s.filterLabel}>Staff</Text>
-            <Chips items={[{ key: 'all', label: 'All staff' }, ...staffMembers.map(member => ({ key: member.id, label: member.name }))]}
-              value={staffUserId} onChange={setStaffUserId} />
-
-            <Text style={s.filterLabel}>Close Method</Text>
-            <Chips items={[{ key: 'all', label: 'All' }, { key: 'manual', label: 'Manual close' }, { key: 'auto', label: 'Auto close' }]}
-              value={closeMethod} onChange={value => setCloseMethod(value as 'all' | 'manual' | 'auto')} />
-
-            <Text style={s.filterLabel}>Cash Variance</Text>
-            <Chips items={[{ key: 'all', label: 'All' }, { key: 'with_variance', label: 'With variance' }, { key: 'without_variance', label: 'No variance' }]}
-              value={variance} onChange={value => setVariance(value as 'all' | 'with_variance' | 'without_variance')} />
-
-            <Text style={s.filterLabel}>Session Activity</Text>
-            <Chips items={[{ key: 'meaningful', label: 'Active only' }, { key: 'all', label: 'All' }, { key: 'empty', label: 'Empty only' }]}
-              value={activity} onChange={value => { Haptics.selectionAsync(); setActivity(value); }} />
-          </View>
-        </View>
+        <ReportDateRangePicker preset={preset} range={range} onPreset={handlePreset} onCustomChange={setCustomRange}>
+          <SearchBox value={registerFilter} onChangeText={setRegisterFilter} placeholder="Filter by register" />
+          <Dropdown label="Staff" items={[{ key: 'all', label: 'All' }, ...staffMembers.map(member => ({ key: member.id, label: member.name }))]}
+            value={staffUserId} onChange={setStaffUserId} />
+          <Dropdown label="Close" items={[{ key: 'all', label: 'All' }, { key: 'manual', label: 'Manual' }, { key: 'auto', label: 'Auto' }]}
+            value={closeMethod} onChange={value => setCloseMethod(value as 'all' | 'manual' | 'auto')} />
+          <Dropdown label="Cash" items={[{ key: 'all', label: 'All' }, { key: 'with_variance', label: 'With variance' }, { key: 'without_variance', label: 'No variance' }]}
+            value={variance} onChange={value => setVariance(value as 'all' | 'with_variance' | 'without_variance')} />
+          <Dropdown label="Sessions" items={[{ key: 'meaningful', label: 'Active only' }, { key: 'all', label: 'All' }, { key: 'empty', label: 'Empty only' }]}
+            value={activity} onChange={value => { Haptics.selectionAsync(); setActivity(value); }} />
+        </ReportDateRangePicker>
 
         <View style={s.section}>
           <ReportSectionHeader title="SESSIONS" icon="file-text" />

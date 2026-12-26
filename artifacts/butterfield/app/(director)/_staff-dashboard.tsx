@@ -78,7 +78,7 @@ function getTaskStatus(task: any): { label: string; bg: string; text: string } {
 
 function getCategoryColor(cat: string): string {
   const c = cat?.toLowerCase() ?? '';
-  if (c === 'opening')  return '#3B82F6';
+  if (c === 'opening')  return '#00ADEE';
   if (c === 'closing')  return '#F59E0B';
   if (c === 'prep')     return '#8B5CF6';
   if (c === 'cleaning') return '#10B981';
@@ -494,8 +494,8 @@ export function StaffDashboard() {
                   disabled={breakActiveType === 'paid'}
                   style={[styles.breakBtn, breakActiveType === 'unpaid' && styles.breakBtnUnpaid, breakActiveType === 'paid' && { opacity: 0.4 }]}
                 >
-                  <Feather name="pause" size={13} color={breakActiveType === 'unpaid' ? '#EF4444' : 'rgba(255,255,255,0.9)'} />
-                  <Text style={[styles.breakBtnText, breakActiveType === 'unpaid' && { color: '#EF4444' }]}>
+                  <Feather name="pause" size={13} color={breakActiveType === 'unpaid' ? '#D2000D' : 'rgba(255,255,255,0.9)'} />
+                  <Text style={[styles.breakBtnText, breakActiveType === 'unpaid' && { color: '#D2000D' }]}>
                     {breakActiveType === 'unpaid' ? 'End break' : 'Unpaid break'}
                   </Text>
                 </Pressable>
@@ -592,10 +592,10 @@ export function StaffDashboard() {
                   {group.orders.map((order: any) => {
                     const items = Array.isArray(order.items) ? order.items : [];
                     const statusColors: Record<string, string> = {
-                      received: '#3B82F6', being_prepared: '#F59E0B', ready_for_pickup: '#22C55E',
-                      completed: '#6B7280', cancelled: '#EF4444',
+                      received: '#00ADEE', being_prepared: '#F59E0B', ready_for_pickup: '#22C55E',
+                      completed: '#6B7280', cancelled: '#D2000D',
                     };
-                    const sc = statusColors[order.status] ?? '#3B82F6';
+                    const sc = statusColors[order.status] ?? '#00ADEE';
                     return (
                       <Pressable key={order.id} onPress={() => router.push('/(director)/orders' as any)}
                         style={[styles.scheduleCard, { borderLeftColor: sc }]}>

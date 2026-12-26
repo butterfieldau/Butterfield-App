@@ -24,7 +24,7 @@ import { DirectorTabScreen } from '@/components/DirectorTabScreen';
 import { BG, CARD, BLUE, NAVY, MUTED, BORDER, GREEN, AMBER, RED } from '@/components/director/directorColors';
 import {
   Actions as KitActions, Body as KitBody, Button as KitButton, Card as KitCard,
-  Chips as KitChips, Empty as KitEmpty, FormCard as KitFormCard, Loading as KitLoading,
+  Dropdown as KitDropdown, Empty as KitEmpty, FormCard as KitFormCard, Loading as KitLoading,
   Notice as KitNotice, Row as KitRow, Section as KitSection, Stats as KitStats, Tabs as KitTabs,
 } from '@/components/director/kit';
 import { IssueCard, LeaveCard, WastageCard } from '@/components/director/staffhub/HubDataCards';
@@ -748,7 +748,7 @@ function ManagerWastageTab() {
           ]} />
           {weekFilters.length > 0 ? (
             <KitSection title="Week">
-              <KitChips items={weekFilters} value={selectedWeek?.key ?? ''} onChange={setSelectedWeekKey} />
+              <KitDropdown label="Week" items={weekFilters} value={selectedWeek?.key ?? ''} onChange={setSelectedWeekKey} />
             </KitSection>
           ) : null}
           {selectedWeek ? <KitSection title={`${selectedWeek.start.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – ${selectedWeek.end.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`}><View /></KitSection> : null}
@@ -1038,7 +1038,7 @@ export default function StaffHubScreen() {
       }
       headerBottom={isManager ? (
         <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
-          <KitChips
+          <KitTabs
             items={[{ key: 'shift', label: 'My Shift' }, { key: 'manage', label: 'Manage' }]}
             value={manageMode ? 'manage' : 'shift'}
             onChange={value => setManageMode(value === 'manage')}

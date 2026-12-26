@@ -20,6 +20,7 @@ import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApp
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import { ShiftTimes, TimeSheet } from '@/components/director/ShiftTimes';
 import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, DIVIDER, TRACK, GREEN, GREEN_SOFT, AMBER, AMBER_SOFT, RED, RED_SOFT } from '@/components/director/kit/theme';
+import { Dropdown, Toolbar } from '@/components/director/kit';
 import { Avatar, Button, Card, EmptyCard, Group, PAGE, Pill, SectionTitle, Segmented, StatTiles } from '@/components/director/workforceUI';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
@@ -895,7 +896,7 @@ const rs = StyleSheet.create({
   bigValue:        { fontSize: 38, fontWeight: '800', letterSpacing: -1.4, color: TEXT },
   bigUnit:         { fontSize: 14, fontWeight: '600', letterSpacing: 0, color: MUTED },
   navBtn:          { width: 36, height: 36, borderRadius: 12, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
-  page:            { padding: 16, paddingBottom: 48, gap: 12 },
+  page:            { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 48, gap: 12 },
   dayStrip:        { flexDirection: 'row', gap: 2 },
   dayPill:         { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 14 },
   dayPillSelected: { backgroundColor: BLUE },
@@ -1190,7 +1191,7 @@ function PayRunTab({
 
 const pr = StyleSheet.create({
   heroCard:    { backgroundColor: NAVY, borderRadius: 22, padding: 20, gap: 6 },
-  heroLabel:   { flex: 1, fontSize: 12, fontWeight: '600', color: BLUE_SOFT },
+  heroLabel:   { fontSize: 12, fontWeight: '600', color: BLUE_SOFT },
   heroAmount:  { fontSize: 42, fontWeight: '800', color: CARD, letterSpacing: -1.4 },
   heroMeta:    { fontSize: 13, color: BLUE_SOFT },
   cardTitle:   { fontSize: 16, fontWeight: '800', color: TEXT },
@@ -2623,7 +2624,7 @@ export default function DirectorTimesheetsScreen() {
         </Pressable>
       }
     >
-      <View style={[PAGE, { paddingHorizontal: 16, paddingVertical: 8, gap: 8 }]}>
+      <View style={[PAGE, { paddingVertical: 8, gap: 8 }]}>
         <TimesheetTabBar active={activeTab} onChange={tab => { setPayMenuOpen(false); setActiveTab(tab); }} />
         {payMenuOpen && activeTab === 'payrun' && (
           <Button variant="plain" icon="refresh-cw" label="Refresh payroll"
@@ -2664,7 +2665,7 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Timesheets tab ───────────────────────────────────────────────── */}
       {activeTab === 'timesheets' && (
       <ScrollView
-        contentContainerStyle={[PAGE, { paddingTop: 16, paddingBottom: 48 }]}
+        contentContainerStyle={[PAGE, { paddingTop: 8, paddingBottom: 48 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
       >
@@ -2751,7 +2752,7 @@ export default function DirectorTimesheetsScreen() {
           </View>
         )}
 
-        <View style={{ paddingHorizontal: 16, gap: 12 }}>
+        <View style={{ gap: 12 }}>
           {weekSelector}
 
           <StatTiles items={[
@@ -2768,27 +2769,14 @@ export default function DirectorTimesheetsScreen() {
             />
           )}
 
-          <Segmented
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[{ key: 'all', label: 'All' }, { key: 'pending', label: 'Pending' }, { key: 'approved', label: 'Approved' }]}
-          />
-
-          {/* ── Person filter pills ──────────────────────────────────────────── */}
-          {(people.length > 1 || personFilter !== 'all') && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {[{ id: 'all', name: 'All staff' }, ...people].map(p => {
-                const active = personFilter === p.id;
-                return (
-                  <Pressable key={p.id} accessibilityRole="button" accessibilityState={{ selected: active }}
-                    onPress={() => { setPersonFilter(p.id); Haptics.selectionAsync(); }}
-                    style={[sc.personPill, active && { backgroundColor: NAVY }]}>
-                    <Text style={[sc.personPillText, { color: active ? CARD : TEXT }]}>{p.id === 'all' ? p.name : p.name.split(' ')[0]}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
+          <Toolbar>
+            <Dropdown label="Status" value={statusFilter} onChange={setStatusFilter}
+              items={[{ key: 'all', label: 'All' }, { key: 'pending', label: 'Pending' }, { key: 'approved', label: 'Approved' }]} />
+            {(people.length > 1 || personFilter !== 'all') && (
+              <Dropdown label="Staff" value={personFilter} onChange={setPersonFilter}
+                items={[{ id: 'all', name: 'All' }, ...people].map(p => ({ key: p.id, label: p.name }))} />
+            )}
+          </Toolbar>
 
           {/* ── Desktop bulk-delete notice / selection toolbar ────────────────── */}
           {!!(canBulkDelete && bulkDeleteNotice && !selectMode) && (

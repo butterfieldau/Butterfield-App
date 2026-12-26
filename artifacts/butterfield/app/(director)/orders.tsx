@@ -32,7 +32,7 @@ import {
 } from '@/components/director/ordersHelpers';
 import { styles } from '@/components/director/directorOrdersStyles';
 import { normalizeOrderItems } from '@/lib/orderItems';
-import { Chips, Stats, Tabs } from '@/components/director/kit';
+import { Dropdown, Stats, Tabs, Toolbar } from '@/components/director/kit';
 import * as Theme from '@/components/director/kit/theme';
 
 const BG = Theme.BG, SURFACE = Theme.CARD, SURFACE_RAISED = Theme.RAISED, BORDER = Theme.BORDER;
@@ -544,20 +544,8 @@ export default function DirectorOrdersScreen() {
           <View style={ios.section}>
             <View style={ios.sectionRow}>
               <Text style={ios.sectionLabel}>LIVE QUEUE</Text>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                {LIVE_FILTER_TABS.map((t) => {
-                  const a = liveFilter === t.key;
-                  return (
-                    <Pressable
-                      key={t.key}
-                      onPress={() => { setLiveFilter(t.key); Haptics.selectionAsync(); }}
-                      style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: a ? Theme.NAVY : Theme.CARD, borderWidth: 1, borderColor: a ? Theme.NAVY : Theme.BORDER }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: a ? Theme.CARD : Theme.NAVY }}>{t.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Dropdown label="Queue" value={liveFilter} onChange={setLiveFilter}
+                items={LIVE_FILTER_TABS.map((t) => ({ key: t.key, label: t.label }))} />
             </View>
             {filteredLiveOrders.length > 0 ? (
               <View style={ios.listCard}>
@@ -685,38 +673,20 @@ export default function DirectorOrdersScreen() {
             </View>
           )}
 
-          {/* Status filter chips */}
-          <View style={{ backgroundColor: Theme.BG, paddingHorizontal: 18, paddingVertical: 10 }}>
-            <Chips
-              items={APP_FILTER_TABS.map((t) => ({ key: t.key, label: t.label }))}
-              value={filter}
-              onChange={(value) => { setFilter(value); Haptics.selectionAsync(); }}
-            />
-          </View>
-
-          {/* Date view selector */}
-          <View style={[styles.dateBar, { backgroundColor: BG, borderBottomColor: BORDER }]}>
-            {([
-              { key: 'all',   label: 'All' },
-              { key: 'today', label: `Today (${totalToday})` },
-              { key: 'week',  label: 'This Week' },
-              { key: 'month', label: 'Month' },
-              { key: 'date',  label: 'Pick Date' },
-            ] as const).map((m) => {
-              const active = viewMode === m.key;
-              return (
-                <Pressable
-                  key={m.key}
-                  onPress={() => { setViewMode(m.key); if (m.key === 'date') setShowCalendar(true); Haptics.selectionAsync(); }}
-                  style={[styles.dateTab, { borderBottomWidth: 2, borderBottomColor: active ? BRAND : 'transparent' }]}
-                >
-                  <Text style={{ fontWeight: active ? '700' : '400', fontSize: 13, color: active ? BRAND : TEXT_MUTED }}>
-                    {m.key === 'date' && viewMode === 'date' ? fmtDateChip(selectedDate) : m.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* Status and date filters */}
+          <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 8 }}>
+            <Dropdown label="Status" items={APP_FILTER_TABS.map((t) => ({ key: t.key, label: t.label }))} value={filter}
+              onChange={(value) => { setFilter(value); Haptics.selectionAsync(); }} />
+            <Dropdown label="Date" value={viewMode}
+              onChange={(key) => { setViewMode(key); if (key === 'date') setShowCalendar(true); }}
+              items={[
+                { key: 'all', label: 'All' },
+                { key: 'today', label: `Today (${totalToday})` },
+                { key: 'week', label: 'This Week' },
+                { key: 'month', label: 'Month' },
+                { key: 'date', label: viewMode === 'date' ? fmtDateChip(selectedDate) : 'Pick date' },
+              ]} />
+          </Toolbar>
 
           {/* Date picker row */}
           {viewMode === 'date' && (

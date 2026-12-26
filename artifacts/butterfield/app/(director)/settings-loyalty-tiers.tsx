@@ -56,8 +56,8 @@ function buildPayload(state: Record<LoyaltyTierKey, EditableTierState>): Loyalty
       key,
       label: tier.label.trim() || tier.key[0].toUpperCase() + tier.key.slice(1),
       spendThresholdCents: threshold,
-      gradient: [tier.gradient[0].trim() || '#1493FF', tier.gradient[1].trim() || '#0C63D8'],
-      accent: tier.accent.trim() || '#1493FF',
+      gradient: [tier.gradient[0].trim() || '#00ADEE', tier.gradient[1].trim() || '#0088BD'],
+      accent: tier.accent.trim() || '#00ADEE',
       progressColor: tier.progressColor.trim() || '#7FD3FF',
       benefits: tier.benefitsText
         .split('\n')

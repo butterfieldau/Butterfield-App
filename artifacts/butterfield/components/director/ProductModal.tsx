@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { Dropdown } from './kit';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -428,19 +429,14 @@ function ProductModal({
                 <Text style={{ color: MUTED, fontSize: 13, fontWeight: '400' }}>No categories yet — add one in the Categories tab first.</Text>
               </View>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {categories.map((c: any) => (
-                    <TagChip key={c.id} label={c.name} active={f.category === c.slug}
-                      color={CAT_COLORS[c.slug] ?? BLUE}
-                      onPress={() => setF(p => ({ ...p, category: c.slug, categoryId: c.id }))} />
-                  ))}
-                </View>
-              </ScrollView>
+              <Dropdown placeholder="Choose a category" style={{ alignSelf: 'stretch' }} value={f.category}
+                items={categories.map((c: any) => ({ key: c.slug as string, label: c.name as string }))}
+                onChange={slug => setF(p => ({ ...p, category: slug, categoryId: categories.find((c: any) => c.slug === slug)?.id }))} />
             )}
           </Field>
           <Field label="Product Type">
-            <Segment options={PRODUCT_TYPES} value={f.productType} onChange={v => upd('productType', v)} />
+            <Dropdown style={{ alignSelf: 'stretch' }} value={f.productType} onChange={v => upd('productType', v)}
+              items={PRODUCT_TYPES.map((t: any) => (typeof t === 'string' ? { key: t, label: t } : { key: t.value ?? t.key, label: t.label }))} />
           </Field>
 
           {/* ── Section 2: Pricing ───────────────────────────────────── */}

@@ -16,7 +16,7 @@ import {
 import { CrmCustomerDetailModal } from './CrmCustomerDetailModal';
 import { PeopleDirectoryRow, PeopleSearchBar, PeopleDirectoryState } from './PeopleDirectoryComponents';
 import { AMBER, AMBER_SOFT, BG, BLUE, BLUE_SOFT, BORDER, CARD, GREEN, MUTED, NAVY, NAVY_SOFT, RED, TEXT, TRACK } from './kit/theme';
-import { Button, FormCard, TextField } from './kit';
+import { Button, Dropdown, FormCard, HeaderButton, TextField, Toolbar } from './kit';
 
 const TIER_CFG: Record<string, { label: string; color: string; bg: string }> = {
   blue:     { label: 'Blue',     color: BLUE, bg: BLUE_SOFT },
@@ -168,17 +168,10 @@ function FilterPanel({ visible, onClose, onApply }: {
 
   const clear = () => { setDatePreset(''); setSpendPreset(''); setOrderPreset(''); setLastOrderPreset(''); setSearchOrders(''); };
 
-  const chipRow = (label: string, options: { key: string; label: string }[], value: string, set: (v: any) => void) => (
-    <View style={{ marginBottom: 18 }}>
+  const filterRow = (label: string, options: { key: string; label: string }[], value: string, set: (v: any) => void) => (
+    <View style={{ marginBottom: 14, gap: 6 }}>
       <Text style={fp.filterLabel}>{label}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
-        {options.map(o => (
-          <Pressable key={o.key} onPress={() => { Haptics.selectionAsync(); set(value === o.key ? '' : o.key as any); }}
-            style={[fp.chip, value === o.key && fp.chipActive]}>
-            <Text style={[fp.chipText, value === o.key && fp.chipTextActive]}>{o.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Dropdown items={[{ key: '', label: 'Any' }, ...options]} value={value} onChange={set} style={{ alignSelf: 'stretch' }} />
     </View>
   );
 
@@ -195,22 +188,22 @@ function FilterPanel({ visible, onClose, onApply }: {
           </Pressable>
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-          {chipRow('Joined', [
+          {filterRow('Joined', [
             { key: '7d', label: 'Last 7 days' },
             { key: '30d', label: 'Last 30 days' },
             { key: '90d', label: 'Last 90 days' },
           ], datePreset, setDatePreset)}
-          {chipRow('Min Total Spend', [
+          {filterRow('Min Total Spend', [
             { key: '50',  label: '$50+' },
             { key: '200', label: '$200+' },
             { key: '500', label: '$500+' },
           ], spendPreset, setSpendPreset)}
-          {chipRow('Min Order Count', [
+          {filterRow('Min Order Count', [
             { key: '1',  label: '1+ orders' },
             { key: '5',  label: '5+ orders' },
             { key: '10', label: '10+ orders' },
           ], orderPreset, setOrderPreset)}
-          {chipRow('Last Order', [
+          {filterRow('Last Order', [
             { key: 'active7',    label: 'Active in 7d' },
             { key: 'active30',   label: 'Active in 30d' },
             { key: 'inactive30', label: 'No order 30d+' },
@@ -246,7 +239,6 @@ function InsightsStrip({ insights }: { insights: CrmInsights | null }) {
     { label: 'Repeat',   value: insights.repeatCustomers ?? 0, color: BLUE },
     { label: 'Inactive', value: insights.inactiveCount ?? 0,   color: RED    },
   ];
-  const topSpenders = (insights.topSpenders ?? []).slice(0, 5);
   return (
     <View style={{ backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }}>
       <View style={{ flexDirection: 'row' }}>
@@ -257,23 +249,6 @@ function InsightsStrip({ insights }: { insights: CrmInsights | null }) {
           </View>
         ))}
       </View>
-      {topSpenders.length > 0 && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: BORDER }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingVertical: 8, gap: 6 }}>
-            <Feather name="trending-up" size={13} color={AMBER} />
-            <Text style={{ fontSize: 11, fontWeight: '700', color: AMBER, textTransform: 'uppercase', letterSpacing: 0.4 }}>Top spenders:</Text>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 8 }}>
-            {topSpenders.map((s, i) => (
-              <View key={s.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                {i > 0 && <Text style={{ color: BORDER, fontSize: 11 }}>·</Text>}
-                <Text style={{ fontSize: 11, color: TEXT, fontWeight: '600' }}>{s.name}</Text>
-                <Text style={{ fontSize: 11, color: MUTED }}>({fmtAUD(s.totalSpentCents)})</Text>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-      )}
     </View>
   );
 }
@@ -286,7 +261,6 @@ export function CrmCustomersTab() {
   const [refreshing, setRefreshing]     = useState(false);
   const [showFilters, setShowFilters]   = useState(false);
   const [filters, setFilters]           = useState<CrmFilterState>({});
-  const [showSegments, setShowSegments] = useState(false);
   const [showAddCustomer, setShowAddCustomer] = useState(false);
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [newCustomer, setNewCustomer] = useState({ name: '', email: '', phone: '', birthday: '' });
@@ -337,51 +311,16 @@ export function CrmCustomersTab() {
     <View style={{ flex: 1 }}>
       <InsightsStrip insights={insights} />
 
-      <View style={{ backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }}>
-        <View style={{ flexDirection: 'row', paddingHorizontal: 14, paddingVertical: 9, gap: 8 }}>
-          <View style={{ flex: 1 }} />
-          <Pressable onPress={() => { setCreateError(''); setShowAddCustomer(true); }} accessibilityRole="button" accessibilityLabel="Add customer"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 12, backgroundColor: NAVY }}>
-            <Feather name="user-plus" size={14} color={CARD} />
-            <Text style={{ color: CARD, fontSize: 12, fontWeight: '700' }}>Add customer</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => { Haptics.selectionAsync(); setShowSegments(s => !s); }}
-            style={[scr.toolBtn, (showSegments || !!segment) && scr.toolBtnActive]}
-          >
-            <Feather name="layers" size={14} color={(showSegments || !!segment) ? CARD : MUTED} />
-            <Text style={[scr.toolBtnText, (showSegments || !!segment) && scr.toolBtnTextActive]}>
-              {segment ? (SEGMENT_LABEL[segment] ?? 'Segment') : 'Segments'}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowFilters(true); }}
-            style={[scr.toolBtn, activeFilterCount > 0 && scr.toolBtnActive]}
-          >
-            <Feather name="sliders" size={14} color={activeFilterCount > 0 ? CARD : MUTED} />
-            <Text style={[scr.toolBtnText, activeFilterCount > 0 && scr.toolBtnTextActive]}>
-              {activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : 'Filter'}
-            </Text>
-          </Pressable>
-        </View>
-
+      <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 10 }}>
         <PeopleSearchBar value={search} onChangeText={setSearch} />
-
-        {showSegments && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 10, gap: 8, flexDirection: 'row' }}>
-            {SEGMENT_CHIPS.map(chip => (
-              <Pressable
-                key={chip.key}
-                onPress={() => { Haptics.selectionAsync(); setSegment(chip.key); if (chip.key) setShowSegments(false); }}
-                style={[scr.chip, segment === chip.key && scr.chipActive]}
-              >
-                <Text style={[scr.chipText, segment === chip.key && scr.chipTextActive]}>{chip.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+        <Dropdown items={SEGMENT_CHIPS} value={segment} onChange={setSegment} />
+        {(insights?.topSpenders?.length ?? 0) > 0 && (
+          <Dropdown placeholder="Top 5" value="" onChange={(id) => setSelectedId(id)}
+            items={insights!.topSpenders!.slice(0, 5).map(t => ({ key: t.userId, label: `${t.name} · ${fmtAUD(t.totalSpentCents)}` }))} />
         )}
-      </View>
+        <HeaderButton icon="sliders" label={activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : 'Filter'} onPress={() => setShowFilters(true)} />
+        <HeaderButton icon="user-plus" label="Add customer" onPress={() => { setCreateError(''); setShowAddCustomer(true); }} />
+      </Toolbar>
 
       {isLoading ? <PeopleDirectoryState title="Loading customers" loading /> : isError ? (
         <PeopleDirectoryState title="Customers could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />

@@ -180,8 +180,8 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
     .brand-name { font-size: 20px; font-weight: 800; color: #1A2B4A; letter-spacing: -0.5px; }
     .report-label { font-size: 11px; font-weight: 700; color: #64748B; letter-spacing: 1.5px; text-transform: uppercase; }
     .hero { background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 14px; padding: 20px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .hero-label { font-size: 10px; font-weight: 800; color: #1493FF; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 6px; }
-    .hero-value { font-size: 36px; font-weight: 800; color: #1493FF; }
+    .hero-label { font-size: 10px; font-weight: 800; color: #00ADEE; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 6px; }
+    .hero-value { font-size: 36px; font-weight: 800; color: #00ADEE; }
     .hero-breakdown { text-align: right; }
     .hero-breakdown-item { font-size: 14px; font-weight: 700; color: #0F172A; margin-bottom: 4px; }
     .hero-breakdown-dim { font-weight: 500; color: #64748B; }
@@ -198,7 +198,7 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
     .variance-value { font-size: 20px; font-weight: 800; color: ${varianceColor}; }
     .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .pill-manual { background: #ECFDF5; border: 1px solid #BBF7D0; color: #15803D; }
-    .pill-auto { background: #EFF6FF; border: 1px solid #BFDBFE; color: #1493FF; }
+    .pill-auto { background: #EFF6FF; border: 1px solid #BFDBFE; color: #00ADEE; }
     .identity-row { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
     .register-name { font-size: 16px; font-weight: 800; color: #0F172A; }
     .register-sub { font-size: 12px; color: #64748B; margin-top: 2px; }
@@ -270,7 +270,7 @@ export function buildZReportHtml(report: RegisterSessionReport): string {
           ${row('Discounts', fmtAudHtml(s.discountsCents))}
           ${row('Surcharges', fmtAudHtml(s.surchargesCents))}
           ${divider}
-          ${row('Total Sales', fmtAudHtml(s.totalSalesCents), true, '#1493FF')}
+          ${row('Total Sales', fmtAudHtml(s.totalSalesCents), true, '#00ADEE')}
         </table>
       </div>
     </div>

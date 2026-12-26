@@ -171,7 +171,7 @@ function DirectorDashboardInner() {
         </View>
         <View style={styles.kpiFooter}>
           {([
-            { label: 'new customers', value: s?.revenue.newCustomersToday, icon: 'users', tone: 'green', onPress: () => openPeople() },
+            { label: 'new', value: s?.revenue.newCustomersToday, icon: 'users', tone: 'green', onPress: () => openPeople() },
             { label: 'approvals', value: pendingApprovals, icon: 'check-square', tone: pendingApprovals > 0 ? 'red' : 'amber', onPress: () => (pendingStaff === 0 && pendingWholesale > 0 ? open('/director-wholesale-accounts') : openPeople({ tab: 'Staff' })) },
           ] as const).map((k, i) => (
             <Touch key={k.label} label={k.label} onPress={k.onPress} style={[styles.kpiSmall, i > 0 && styles.leftDivider]}>
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 14 },
   header: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginBottom: 18 },
   date: { fontSize: 13, fontWeight: '500', color: MUTED, marginBottom: 4 },
-  greeting: { fontSize: 30, lineHeight: 34, fontWeight: '800', letterSpacing: -1.1, color: NAVY },
+  greeting: { fontSize: 24, lineHeight: 29, fontWeight: '800', letterSpacing: -1.1, color: NAVY },
   roundButton: { width: 44, height: 44, borderRadius: 16, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' },
 
   hero: { backgroundColor: NAVY, borderRadius: 26, padding: 20, shadowColor: NAVY, shadowOpacity: 0.2, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 5 },

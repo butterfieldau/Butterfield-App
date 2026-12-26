@@ -23,7 +23,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVault } from '@/context/VaultContext';
 import { useAuth } from '@/context/AuthContext';
 import { api, ApiError } from '@/lib/api';
-import { Body, Card, Row, Stats, SearchBox, Chips, Tabs, Button, Empty, Loading, Section, TextField, Actions, Touch, HeaderButton, Badge } from '@/components/director/kit';
+import { Body, Card, Row, Stats, SearchBox, Dropdown, Tabs, Button, Empty, Loading, Section, TextField, Actions, Touch, HeaderButton, Badge, Toolbar } from '@/components/director/kit';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import * as T from '@/components/director/kit/theme';
 
@@ -578,9 +578,11 @@ export default function VaultScreen() {
               { label: 'Avg batch cost', value: `$${(avgCost / 100).toFixed(2)}` },
               { label: 'Categories', value: categories.length },
             ]} />
+            <Toolbar>
             <SearchBox value={search} onChangeText={setSearch} placeholder="Search recipes" />
-            <Chips items={[{ key: 'all', label: 'All' }, ...categories.map(category => ({ key: category, label: category[0].toUpperCase() + category.slice(1) }))]}
+            <Dropdown items={[{ key: 'all', label: 'All' }, ...categories.map(category => ({ key: category, label: category[0].toUpperCase() + category.slice(1) }))]}
               value={catFilter} onChange={setCatFilter} />
+            </Toolbar>
           </View>}
           renderItem={({ item: recipe }) => (
             <Card>

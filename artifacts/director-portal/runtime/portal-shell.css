@@ -1,7 +1,7 @@
 .bf-portal-shell {
   --bf-portal-ink: #1a2b4a;
   --bf-portal-muted: #7b8797;
-  --bf-portal-blue: #168cff;
+  --bf-portal-blue: #00adee;
   --bf-portal-line: #e7edf4;
   --bf-portal-canvas: #f5f8fc;
   --bf-portal-card: #fff;
@@ -118,7 +118,7 @@
 
 .bf-portal-group-toggle:hover,
 .bf-portal-category-toggle:hover {
-  color: #197fd3;
+  color: #0095cc;
 }
 
 .bf-portal-group-items {
@@ -158,16 +158,16 @@
 
 .bf-portal-link:hover {
   background: #f1f6fb;
-  color: #197fd3;
+  color: #0095cc;
 }
 
 .bf-portal-link.is-active {
   background: #eaf4ff;
-  color: #1183e7;
+  color: #00adee;
 }
 
 .bf-portal-link.is-active > span {
-  color: #087ce0;
+  color: #0095cc;
   font-weight: 680;
 }
 
@@ -536,7 +536,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #087ce0;
+  color: #0095cc;
   font: inherit;
   font-weight: 650;
   cursor: pointer;

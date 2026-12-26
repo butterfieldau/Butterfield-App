@@ -41,7 +41,7 @@ const BADGE_CFG: Record<string, { label: string; bg: string; text: string }> = {
   inactive:          { label: 'Inactive',       bg: '#FEE2E2', text: '#991B1B' },
   wholesale_partner: { label: 'Wholesale',      bg: '#D1FAE5', text: '#065F46' },
   needs_follow_up:   { label: 'Follow Up',      bg: '#FFF7ED', text: '#C2410C' },
-  flagged:           { label: 'Flagged',        bg: '#FEE2E2', text: '#B91C1C' },
+  flagged:           { label: 'Flagged',        bg: '#FEE2E2', text: '#D2000D' },
   at_risk:           { label: 'At Risk',        bg: '#FEF3C7', text: '#B45309' },
 };
 const MANUAL_BADGES = [
@@ -106,7 +106,7 @@ function autoFormatBdEdit(v: string): string {
   return `${digits.slice(0,2)}/${digits.slice(2,4)}/${digits.slice(4)}`;
 }
 const STATUS_ORDER_COLOR: Record<string, string> = {
-  received: '#3B82F6', being_prepared: '#F59E0B', ready_for_pickup: GREEN,
+  received: '#00ADEE', being_prepared: '#F59E0B', ready_for_pickup: GREEN,
   out_for_delivery: '#8B5CF6', completed: MUTED, cancelled: RED, refunded: RED,
 };
 function statusLabel(s: string) {

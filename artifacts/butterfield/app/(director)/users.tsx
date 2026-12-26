@@ -23,7 +23,7 @@ import { StaffProfileModal, WholesaleDetailModal, CreateUserModal, ShopDisplayDe
 import { styles, modal, wdl } from '@/components/director/usersStyles';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
 import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, BLUE_SOFT, GREEN_SOFT, AMBER_SOFT, NAVY_SOFT, RED_SOFT, TRACK } from '@/components/director/kit/theme';
-import { Button, Card, FormCard, Row, TextField } from '@/components/director/kit';
+import { Button, Card, FormCard, Row, TextField, Dropdown, HeaderButton, Toolbar } from '@/components/director/kit';
 
 type FeatherIconName = ComponentProps<typeof Feather>['name'];
 type InputKeyboardType = ComponentProps<typeof TextInput>['keyboardType'];
@@ -229,70 +229,19 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     >
       {/* Add strip — only shown for Staff/Wholesale/POS, not Customers or Deleted */}
       {!deletedMode && (dedicatedMode || tab !== 'Customers') && (
-      <View style={{ backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }}>
+      <Toolbar style={{ paddingHorizontal: 18, paddingVertical: 8 }}>
         <PeopleSearchBar value={search} onChangeText={setSearch} />
-        {!showTerminated && (
-          <View style={[styles.addStrip, { borderTopColor: BORDER }]}>
-            <Text style={[styles.addStripLabel, { color: MUTED }]}>Add new:</Text>
-            {wholesaleMode && (
-              <Pressable onPress={() => openCreate('wholesale')} style={[styles.addBtn, { backgroundColor: GREEN_SOFT }]}>
-                <Feather name="briefcase" size={13} color={GREEN} />
-                <Text style={[styles.addBtnText, { color: GREEN }]}>Wholesale Account</Text>
-              </Pressable>
-            )}
-            {(staffMode || (!dedicatedMode && tab === 'Staff')) && (
-              <>
-                <Pressable onPress={() => openCreate('staff')} style={[styles.addBtn, { backgroundColor: NAVY_SOFT }]}>
-                  <Feather name="user-plus" size={13} color={NAVY} />
-                  <Text style={[styles.addBtnText, { color: NAVY }]}>Staff Member</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => { setShowInviteModal(true); setGeneratedInvite(null); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
-                  style={[styles.addBtn, { backgroundColor: BLUE_SOFT }]}
-                >
-                  <Feather name="link" size={13} color={BLUE} />
-                  <Text style={[styles.addBtnText, { color: BLUE }]}>Invite Link</Text>
-                </Pressable>
-              </>
-            )}
-            {posMode && (
-              <Pressable onPress={() => openCreate('shop_display')} style={[styles.addBtn, { backgroundColor: BLUE_SOFT }]}>
-                <Feather name="monitor" size={13} color={BLUE} />
-                <Text style={[styles.addBtnText, { color: BLUE }]}>POS Screen</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-        {/* Active / Terminated filter chips — only on Staff tab */}
         {isStaffView && !posMode && (
-          <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}>
-            <Pressable
-              onPress={() => { setShowTerminated(false); Haptics.selectionAsync(); }}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 5,
-                paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-                backgroundColor: !showTerminated ? NAVY_SOFT : TRACK,
-                borderWidth: 1, borderColor: !showTerminated ? NAVY : BORDER,
-              }}
-            >
-              <Feather name="check-circle" size={12} color={!showTerminated ? NAVY : MUTED} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: !showTerminated ? NAVY : MUTED }}>Active</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { setShowTerminated(true); Haptics.selectionAsync(); }}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: 5,
-                paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-                backgroundColor: showTerminated ? RED_SOFT : TRACK,
-                borderWidth: 1, borderColor: showTerminated ? RED : BORDER,
-              }}
-            >
-              <Feather name="user-x" size={12} color={showTerminated ? RED : MUTED} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: showTerminated ? RED : MUTED }}>Terminated</Text>
-            </Pressable>
-          </View>
+          <Dropdown label="Status" value={showTerminated ? 'terminated' : 'active'} onChange={(v) => setShowTerminated(v === 'terminated')}
+            items={[{ key: 'active', label: 'Active' }, { key: 'terminated', label: 'Terminated' }]} />
         )}
-      </View>
+        {!showTerminated && isStaffView && !posMode && (
+          <Dropdown placeholder="Add new" value="" items={[{ key: 'staff', label: 'Staff member' }, { key: 'invite', label: 'Invite link' }]}
+            onChange={(v) => { if (v === 'staff') openCreate('staff'); else { setShowInviteModal(true); setGeneratedInvite(null); } }} />
+        )}
+        {wholesaleMode && <HeaderButton icon="plus" label="Wholesale Account" onPress={() => openCreate('wholesale')} />}
+        {posMode && <HeaderButton icon="plus" label="POS Screen" onPress={() => openCreate('shop_display')} />}
+      </Toolbar>
       )}
       {deletedMode ? (
         deletedLoading ? (

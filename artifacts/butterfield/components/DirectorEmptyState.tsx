@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 const TEXT  = '#1C1C1E';
 const MUTED = '#8E8E93';
-const BLUE  = '#1493FF';
+const BLUE  = '#00ADEE';
 const BORD  = '#D1D5DB';
 
 interface Action {

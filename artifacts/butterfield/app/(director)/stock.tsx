@@ -13,7 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { api, type StockCategory, type StockItem, type StockItemInput } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
-import { Card, Chips, HeaderButton, SearchBox, Stats } from '@/components/director/kit';
+import { Card, Dropdown, HeaderButton, SearchBox, Toolbar, Stats } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 
 const BG = T.BG, CARD = T.CARD, BLUE = T.BLUE, NAVY = T.NAVY, TEXT = T.TEXT, MUTED = T.MUTED, BORDER = T.BORDER;
@@ -308,13 +308,8 @@ function EditModal({ item, onClose, onSave, categories }: {
           />
 
           <Label>Unit</Label>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
-            {COMMON_UNITS.map((u) => (
-              <Pressable key={u} onPress={() => setUnit(u)} style={[em.unitChip, unit === u && { backgroundColor: T.NAVY, borderColor: T.NAVY }]}>
-                <Text style={[em.unitLabel, unit === u && { color: T.CARD }]}>{u}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          <Dropdown placeholder="Custom" style={{ alignSelf: 'stretch' }} value={unit} onChange={setUnit}
+            items={COMMON_UNITS.map((u) => ({ key: u as string, label: u as string }))} />
           <TextInput style={[em.input, { marginTop: 8 }]} value={unit} onChangeText={setUnit} placeholder="Custom unit" placeholderTextColor={MUTED} />
 
           <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -540,7 +535,7 @@ export default function StockScreen() {
 
   return (
     <DirectorStandaloneScreen
-      title="Stock & Inventory"
+      title="Inventory"
       subtitle={lowCount > 0 ? `⚠ ${lowCount} item${lowCount > 1 ? 's' : ''} need attention` : undefined}
       headerRight={isDirector ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -549,19 +544,20 @@ export default function StockScreen() {
         </View>
       ) : undefined}
       headerBottom={
-        <View style={{ paddingHorizontal: 18, paddingBottom: 8, gap: 10 }}>
+        <Toolbar style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
           <SearchBox value={search} onChangeText={setSearch} placeholder="Search items or supplier…" />
-          {(activeCatIds.length > 0 || items.length > 0) && <Chips
+          {(activeCatIds.length > 0 || items.length > 0) && <Dropdown
             items={[{ key: 'all', label: `All · ${items.length}` }, ...activeCatIds.map((catId) => ({
               key: catId, label: `${catLabel(catId)} · ${items.filter((i) => i.category === catId).length}`,
             }))]}
-            value={catFilter} onChange={(key) => { Haptics.selectionAsync(); setCatFilter(key); }} />}
-        </View>
+            label="Category" value={catFilter} onChange={(key) => { Haptics.selectionAsync(); setCatFilter(key); }} />}
+        </Toolbar>
       }
     >
 
       {/* ── Stats strip ── */}
       {items.length > 0 && (
+        <View style={{ paddingHorizontal: 18 }}>
         <Stats items={[
           { label: 'Stock items', value: items.length },
           ...(lowCount > 0 ? [{ label: 'Low / out', value: lowCount }] : []),
@@ -570,6 +566,7 @@ export default function StockScreen() {
             return isDirector && costed.length ? [{ label: 'Stock value', value: centsToAud(Math.round(costed.reduce((acc, i) => acc + i.costCents! * i.currentQuantity, 0))) ?? '$0.00' }] : [];
           })(),
         ]} />
+        </View>
       )}
 
       {/* ── List ── */}

@@ -1,75 +1,82 @@
-import React from 'react';
-import { Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import React, { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import type { PosTransaction } from '@/lib/api';
 import { fmtTime } from './ordersHelpers';
-import { Badge, Card } from './kit';
+import { Card } from './kit';
 import * as T from './kit/theme';
-import { Feather } from '@expo/vector-icons';
 
-function fmtCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
-}
-function summarisePosItems(items: any[]): string {
-  if (!items || items.length === 0) return 'No items';
-  const names = items.map((i: any) => {
-    const qty = i.quantity ?? i.qty ?? 1;
-    const name = i.name ?? i.productName ?? 'Item';
-    return qty > 1 ? `${qty}× ${name}` : name;
-  });
-  if (names.length <= 3) return names.join(', ');
-  return names.slice(0, 2).join(', ') + ` & ${names.length - 2} more`;
-}
-function getPosPaymentLabel(tx: PosTransaction): { label: string; tone: 'blue' | 'green' | 'amber' } {
-  if (tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1) {
-    return { label: 'Split', tone: 'blue' };
-  }
-  const pm = (tx.paymentMethod ?? 'eftpos').toLowerCase();
-  return { label: pm.toUpperCase(), tone: pm === 'cash' ? 'green' : pm === 'other' ? 'amber' : 'blue' };
-}
+const fmtCents = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+const methodLabel = (method?: string | null) => {
+  const m = String(method ?? 'eftpos').toLowerCase();
+  return m === 'cash' ? 'Cash' : m === 'other' ? 'Other' : m === 'split' ? 'Split' : 'EFTPOS';
+};
 
-export default function PosTransactionCard({ tx }: { tx: PosTransaction }) {
-  const statusTone = tx.status === 'completed' ? 'green' : ['refunded', 'voided', 'cancelled'].includes(tx.status) ? 'red' : 'blue';
-  const payMethod = getPosPaymentLabel(tx);
-  const hasExtras = tx.tipCents > 0 || tx.surchargeCents > 0 || tx.discountCents > 0;
+/** A compact POS sale: what was bought is shown when the row is tapped. */
+export default function PosTransactionCard({ tx, onVoid, onRefund, onReprint, onRestore }: {
+  tx: PosTransaction; onVoid?: () => void; onRefund?: () => void; onReprint?: () => void; onRestore?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const orderLabel = tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase();
+  const items: any[] = Array.isArray(tx.items) ? tx.items : [];
+  const splits: any[] = Array.isArray(tx.splitPayments) ? tx.splitPayments : [];
+  const method = splits.length > 1 ? 'Split' : methodLabel(tx.paymentMethod);
+  const statusColor = ['refunded', 'voided', 'cancelled'].includes(tx.status) ? T.RED : T.BLUE;
+  // Void is for unsettled sales; completed sales are refunded so they reconcile.
+  const actions = [
+    onReprint && tx.status !== 'cancelled' ? { label: 'Reprint', icon: 'printer' as const, color: T.NAVY, run: onReprint } : null,
+    onRefund && tx.status === 'completed' ? { label: 'Refund', icon: 'rotate-ccw' as const, color: T.BLUE, run: onRefund } : null,
+    onVoid && !['voided', 'cancelled', 'refunded', 'completed'].includes(tx.status) ? { label: 'Void', icon: 'x-circle' as const, color: T.RED, run: onVoid } : null,
+    onRestore && tx.status === 'voided' ? { label: 'Restore', icon: 'rotate-ccw' as const, color: T.GREEN, run: onRestore } : null,
+  ].filter(a => a !== null);
+  const extras = [
+    tx.discountCents > 0 ? `−${fmtCents(tx.discountCents)} discount` : null,
+    tx.surchargeCents > 0 ? `+${fmtCents(tx.surchargeCents)} surcharge` : null,
+    tx.tipCents > 0 ? `+${fmtCents(tx.tipCents)} tip` : null,
+  ].filter(Boolean).join(' · ');
   return (
-    <Card style={{ padding: 14, gap: 8, marginBottom: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: T.NAVY }}>
-              {tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase()}
+    <Card style={{ marginBottom: 8, overflow: 'hidden' }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${orderLabel}, ${fmtCents(tx.totalCents)}, ${method}`}
+        onPress={() => { Haptics.selectionAsync(); setOpen(v => !v); }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: T.TEXT }} numberOfLines={1}>{orderLabel}</Text>
+          <Text style={{ fontSize: 12, color: T.MUTED }} numberOfLines={1}>
+            {fmtTime(tx.createdAt)} · {method}
+            {tx.status !== 'completed' ? <Text style={{ color: statusColor, fontWeight: '700' }}> · {tx.status.replace(/_/g, ' ')}</Text> : null}
+          </Text>
+        </View>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: T.TEXT }}>{fmtCents(tx.totalCents)}</Text>
+        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={16} color={T.MUTED} />
+      </Pressable>
+      {open && (
+        <View style={{ borderTopWidth: 1, borderTopColor: T.DIVIDER, paddingHorizontal: 14, paddingVertical: 12, gap: 6 }}>
+          {items.length === 0 && <Text style={{ fontSize: 13, color: T.MUTED }}>No items recorded.</Text>}
+          {items.map((item, i) => (
+            <Text key={i} style={{ fontSize: 13, color: T.TEXT }}>
+              {item.quantity ?? item.qty ?? 1}× {item.name ?? item.productName ?? 'Item'}
             </Text>
-            <Badge label={tx.status.charAt(0).toUpperCase() + tx.status.slice(1)} tone={statusTone} />
-          </View>
-          <Text style={{ fontSize: 12, color: T.MUTED }}>{fmtTime(tx.createdAt)}</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={{ fontSize: 17, fontWeight: '700', color: T.NAVY }}>{fmtCents(tx.totalCents)}</Text>
-          <Badge label={payMethod.label} tone={payMethod.tone} />
-        </View>
-      </View>
-      <View style={{ height: 1, backgroundColor: T.DIVIDER }} />
-      <Text style={{ fontSize: 13, color: T.MUTED, lineHeight: 18 }} numberOfLines={2}>
-        {summarisePosItems(tx.items)}
-      </Text>
-      {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
-        <Text style={{ fontSize: 11, color: T.BLUE, fontWeight: '600' }}>
-          {tx.splitPayments.map((sp: any) => `${sp?.method === 'cash' ? 'Cash' : sp?.method === 'other' ? 'Other' : 'EFTPOS'} ${fmtCents(Number(sp?.amountCents ?? 0))}`).join(' · ')}
-        </Text>
-      )}
-      {hasExtras && (
-        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-          {tx.discountCents > 0 && <Text style={{ fontSize: 12, color: T.GREEN }}>−{fmtCents(tx.discountCents)} disc</Text>}
-          {tx.surchargeCents > 0 && <Text style={{ fontSize: 12, color: T.MUTED }}>+{fmtCents(tx.surchargeCents)} surcharge</Text>}
-          {tx.tipCents > 0 && <Text style={{ fontSize: 12, color: T.AMBER }}>+{fmtCents(tx.tipCents)} tip</Text>}
+          ))}
+          {splits.length > 0 && <Text style={{ fontSize: 12, color: T.MUTED }}>{splits.map(sp => `${methodLabel(sp?.method)} ${fmtCents(Number(sp?.amountCents ?? 0))}`).join(' · ')}</Text>}
+          {extras ? <Text style={{ fontSize: 12, color: T.MUTED }}>{extras}</Text> : null}
+          {tx.operatorName ? <Text style={{ fontSize: 12, color: T.MUTED }}>Served by {tx.operatorName}</Text> : null}
+          {tx.notes ? <Text style={{ fontSize: 12, color: T.MUTED }}>Note: {tx.notes}</Text> : null}
+          {actions.length > 0 && (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+              {actions.map(a => (
+                <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); a.run(); }}
+                  style={{ flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, borderWidth: 1, borderColor: T.BORDER }}>
+                  <Feather name={a.icon} size={14} color={a.color} />
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: a.color }}>{a.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       )}
-      {tx.operatorName ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Feather name="user" size={11} color={T.MUTED} />
-          <Text style={{ fontSize: 12, color: T.MUTED }}>{tx.operatorName}</Text>
-        </View>
-      ) : null}
     </Card>
   );
 }

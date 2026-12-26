@@ -8,7 +8,7 @@ import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 
 const BG     = '#EFF6FF';
 const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
+const BLUE   = '#00ADEE';
 const TEXT   = '#1C1C1E';
 const MUTED  = '#8E8E93';
 const BORDER = '#E5E7EB';

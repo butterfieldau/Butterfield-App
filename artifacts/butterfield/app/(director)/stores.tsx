@@ -16,7 +16,7 @@ import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { sendTestPrint, sendOpenDrawer } from '@/lib/printer';
-import { Badge, Card, Chips, Empty, HeaderButton, Loading } from '@/components/director/kit';
+import { Badge, Card, Dropdown, Empty, HeaderButton, Loading } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 import { TableQrModal } from './table-qr';
 
@@ -514,7 +514,7 @@ function StoreEditorModal({
 
         <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
           <View style={{ paddingHorizontal: 18, paddingTop: 14 }}>
-            <Chips items={STORE_EDITOR_TABS.map(tab => ({ key: tab, label: tab }))} value={activeTab}
+            <Dropdown label="Section" items={STORE_EDITOR_TABS.map(tab => ({ key: tab, label: tab }))} value={activeTab}
               onChange={(tab) => { setActiveTab(tab); Haptics.selectionAsync(); }} />
           </View>
 

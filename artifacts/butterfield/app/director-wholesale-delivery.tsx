@@ -7,7 +7,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { api, type WholesaleDeliverySlot } from '@/lib/api';
-import { Body, Button, Chips, FormCard, HeaderButton, Notice, Tabs, TextField, ToggleField } from '@/components/director/kit';
+import { Body, Button, Dropdown, FormCard, HeaderButton, Notice, Tabs, TextField, ToggleField } from '@/components/director/kit';
 import * as T from '@/components/director/kit/theme';
 import { useAuth } from '@/context/AuthContext';
 
@@ -32,10 +32,10 @@ function SlotCard({
   return (
     <FormCard title={`${slot.deliveryLabel} delivery window`}>
       <Text style={{ fontSize: 12, fontWeight: '600', color: T.MUTED }}>Cutoff day</Text>
-      <Chips items={DAY_LABELS.map((label, key) => ({ key: String(key), label }))} value={String(slot.cutoffDow)}
+      <Dropdown items={DAY_LABELS.map((label, key) => ({ key: String(key), label }))} value={String(slot.cutoffDow)}
         onChange={(key) => { const cutoffDow = Number(key); onChange({ ...slot, cutoffDow, cutoffDayLabel: DAY_FULL[cutoffDow] }); }} />
       <Text style={{ fontSize: 12, fontWeight: '600', color: T.MUTED }}>Cutoff time</Text>
-      <Chips items={CUTOFF_HOURS.map((hour) => ({ key: String(hour), label: formatHour(hour) }))} value={String(slot.cutoffHour)}
+      <Dropdown items={CUTOFF_HOURS.map((hour) => ({ key: String(hour), label: formatHour(hour) }))} value={String(slot.cutoffHour)}
         onChange={(key) => onChange({ ...slot, cutoffHour: Number(key) })} />
       <TextField label="Delivery opens" value={slot.windowOpen} onChangeText={(windowOpen) => onChange({ ...slot, windowOpen })} placeholder="8:00am" autoCapitalize="none" />
       <TextField label="Delivery closes" value={slot.windowClose} onChangeText={(windowClose) => onChange({ ...slot, windowClose })} placeholder="5:00pm" autoCapitalize="none" />

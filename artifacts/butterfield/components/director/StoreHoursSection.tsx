@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { Dropdown } from './kit';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import {
@@ -10,13 +11,13 @@ import { api, type StoreHour, type StoreSummary } from '@/lib/api';
 import TimeWheelPicker from '@/components/TimeWheelPicker';
 import { styles } from './settingsStyles';
 
-const BLUE   = '#1493FF';
+const BLUE   = '#00ADEE';
 const CARD   = '#FFFFFF';
 const TEXT   = '#1C1C1E';
 const MUTED  = '#8E8E93';
 const BORDER = '#E5E7EB';
 const GREEN  = '#22C55E';
-const RED    = '#EF4444';
+const RED    = '#D2000D';
 
 const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_SHORT  = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -182,27 +183,8 @@ export function StoreHoursSection() {
 
       {stores.length > 1 && (
         <>
-          <Text style={[styles.fieldLabel, { marginBottom: 4 }]}>Select store</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4, alignItems: 'flex-start' }}>
-            {stores.map((s) => (
-              <Pressable
-                key={s.id}
-                onPress={() => { setSelectedStoreId(s.id); Haptics.selectionAsync(); }}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: activeStoreId === s.id ? BLUE : CARD,
-                    borderColor:     activeStoreId === s.id ? BLUE : BORDER,
-                    paddingHorizontal: 14, paddingVertical: 8,
-                  },
-                ]}
-              >
-                <Text style={[styles.chipText, { color: activeStoreId === s.id ? '#fff' : TEXT, fontSize: 13 }]}>
-                  {s.name}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          <Dropdown label="Store" items={stores.map((s) => ({ key: s.id, label: s.name }))} value={activeStoreId ?? ''}
+            onChange={(id) => setSelectedStoreId(id)} />
         </>
       )}
 

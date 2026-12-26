@@ -10,7 +10,7 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { api, type DirectorReward, type DirectorProduct, type DirectorRewardClaim } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { styles } from './settingsStyles';
-import { Badge, Button, Card, Chips, Empty, Notice, BLUE, TEXT, MUTED, BORDER, GREEN, RED, AMBER, CARD, RED_SOFT, GREEN_SOFT, AMBER_SOFT, BLUE_SOFT, TRACK, RAISED } from './kit';
+import { Badge, Button, Card, Dropdown, Empty, Notice, BLUE, TEXT, MUTED, BORDER, GREEN, RED, AMBER, CARD, RED_SOFT, GREEN_SOFT, AMBER_SOFT, BLUE_SOFT, TRACK, RAISED } from './kit';
 
 
 const REWARD_CATEGORIES = ['food', 'drink', 'discount', 'experience', 'merchandise'];
@@ -254,14 +254,8 @@ function RewardModal({ visible, reward, onClose, onSuccess }: {
           </View>
           <View style={{ gap: 6 }}>
             <Text style={styles.fieldLabel}>Category</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {REWARD_CATEGORIES.map(c => (
-                <Pressable key={c} onPress={() => setCategory(c)}
-                  style={[styles.chip, { backgroundColor: category === c ? BLUE : TRACK, borderColor: category === c ? BLUE : BORDER }]}>
-                  <Text style={[styles.chipText, { color: category === c ? CARD : TEXT }]}>{c}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <Dropdown value={category} onChange={setCategory} style={{ alignSelf: 'stretch' }}
+              items={REWARD_CATEGORIES.map(c => ({ key: c, label: c }))} />
           </View>
           <View style={{ gap: 6 }}>
             <Text style={styles.fieldLabel}>Stock limit (leave blank for unlimited)</Text>
@@ -558,7 +552,7 @@ export function RewardsTab() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
-            <Chips
+            <Dropdown
               items={REWARD_TABS.map((key) => ({ key, label: `${key} · ${tabCounts[key]}` }))}
               value={rTab}
               onChange={setRTab}
@@ -579,6 +573,7 @@ export function RewardsTab() {
           return (
             <Card style={{
               backgroundColor: isDeleted ? RED_SOFT : CARD,
+              padding: 14, gap: 8,
               borderColor: isDeleted ? RED : !r.isActive ? AMBER_SOFT : BORDER,
               opacity: isDeleted ? 0.9 : 1,
             }}>

@@ -21,7 +21,7 @@ import { api } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
 import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, RED } from '@/components/director/kit';
-import { Badge, Body, Button, Card, Chips, HeaderButton, Loading, TextField, ToggleField } from '@/components/director/kit';
+import { Badge, Body, Button, Card, Dropdown, HeaderButton, Loading, TextField, ToggleField } from '@/components/director/kit';
 
 // ── Date helpers (Australian format DD/MM/YYYY ↔ ISO) ──────────────────────
 function isoToAU(iso: string | null | undefined): string {
@@ -276,7 +276,7 @@ export default function DirectorDiscountsScreen() {
       }
       headerBottom={
         <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
-          <Chips
+          <Dropdown
             items={[
               { key: 'all', label: 'All' },
               { key: 'active', label: 'Active' },

@@ -3,11 +3,12 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import React, { type ComponentProps, type ReactNode } from 'react';
+import React, { useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
   useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as T from './theme';
 
 export * from './theme';
@@ -121,36 +122,85 @@ export function Tabs<K extends string>({ items, value, onChange }: {
       {items.map(t => (
         <Touch key={t.key} role="tab" selected={t.key === value} label={t.label} onPress={() => onChange(t.key)}
           style={[s.tab, t.key === value && s.tabOn]}>
-          <Text numberOfLines={1} style={[s.tabText, t.key === value && { color: T.NAVY }]}>{t.label}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[s.tabText, t.key === value && { color: T.NAVY }]}>{t.label}</Text>
         </Touch>
       ))}
     </View>
   );
 }
 
-/** Wrapping filter pills. */
-export function Chips<K extends string>({ items, value, onChange }: {
+/** A row of compact filters: search icon, dropdowns and small actions side by side. */
+export function Toolbar({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[s.toolbar, style]}>{children}</View>;
+}
+
+/** Single-choice filter: shows the current value and opens a list to change it. */
+export function Dropdown<K extends string>({ items, value, onChange, label, placeholder = 'Choose', style }: {
   items: ReadonlyArray<{ key: K; label: string }>; value: K; onChange: (key: K) => void;
+  label?: string; placeholder?: string; style?: StyleProp<ViewStyle>;
 }) {
+  const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const current = items.find(item => item.key === value)?.label ?? placeholder;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-      {items.map(c => (
-        <Touch key={c.key} selected={c.key === value} label={c.label} onPress={() => onChange(c.key)}
-          style={[s.chip, c.key === value && { backgroundColor: T.NAVY, borderColor: T.NAVY }]}>
-          <Text style={[s.chipText, c.key === value && { color: '#FFFFFF' }]}>{c.label}</Text>
-        </Touch>
-      ))}
-    </View>
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={label ? `${label}: ${current}` : current}
+        accessibilityState={{ expanded: open }} onPress={() => { Haptics.selectionAsync(); setOpen(true); }}
+        style={({ pressed }) => [s.dropdown, style, pressed && { opacity: 0.65 }]}>
+        <Text style={s.dropdownText} numberOfLines={1}>
+          {label ? <Text style={s.dropdownLabel}>{label}: </Text> : null}{current}
+        </Text>
+        <Feather name="chevron-down" size={15} color={T.BLUE} />
+      </Pressable>
+      {open ? (
+        <Modal transparent visible animationType="fade" onRequestClose={() => setOpen(false)}>
+          <View style={s.sheetWrap}>
+            <Pressable accessibilityLabel="Close list" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+            <View style={[s.sheet, { paddingBottom: insets.bottom + 10 }]}>
+              {label ? <Text style={s.sheetTitle}>{label}</Text> : null}
+              <ScrollView style={{ flexGrow: 0 }}>
+                {items.map(item => {
+                  const on = item.key === value;
+                  return (
+                    <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: on }}
+                      onPress={() => { Haptics.selectionAsync(); setOpen(false); onChange(item.key); }}
+                      style={({ pressed }) => [s.option, pressed && { opacity: 0.6 }]}>
+                      <Text style={[s.optionText, on && { color: T.BLUE, fontWeight: '700' }]}>{item.label}</Text>
+                      {on ? <Feather name="check" size={18} color={T.BLUE} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
-export function SearchBox({ value, onChangeText, placeholder }: { value: string; onChangeText: (v: string) => void; placeholder: string }) {
+/** A search icon that opens into a search field; it stays open while there is text. */
+export function SearchBox({ value, onChangeText, placeholder, testID }: {
+  value: string; onChangeText: (v: string) => void; placeholder: string; testID?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!open && !value) {
+    return (
+      <Pressable testID={testID ? `${testID}-toggle` : undefined} accessibilityRole="button" accessibilityLabel={placeholder}
+        onPress={() => { Haptics.selectionAsync(); setOpen(true); }} style={({ pressed }) => [s.searchIcon, pressed && { opacity: 0.65 }]}>
+        <Feather name="search" size={18} color={T.BLUE} />
+      </Pressable>
+    );
+  }
   return (
     <View style={s.search}>
       <Feather name="search" size={17} color={T.FAINT} />
-      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={T.FAINT}
-        accessibilityLabel={placeholder} autoCorrect={false} autoCapitalize="none" style={s.searchInput} />
-      {value ? <Touch onPress={() => onChangeText('')} label="Clear search"><Feather name="x" size={16} color={T.FAINT} /></Touch> : null}
+      <TextInput autoFocus={!value} testID={testID} value={value} onChangeText={onChangeText} placeholder={placeholder}
+        placeholderTextColor={T.FAINT} accessibilityLabel={placeholder} autoCorrect={false} autoCapitalize="none"
+        returnKeyType="search" style={s.searchInput} />
+      <Touch onPress={() => { onChangeText(''); setOpen(false); }} label="Close search" style={{ padding: 4 }}>
+        <Feather name="x" size={17} color={T.MUTED} />
+      </Touch>
     </View>
   );
 }
@@ -321,16 +371,24 @@ const s = StyleSheet.create({
   badge: { borderRadius: T.RADIUS.pill, paddingHorizontal: 9, paddingVertical: 4, alignSelf: 'flex-end' },
   badgeText: { fontSize: 11, fontWeight: '700' },
   tabs: { flexDirection: 'row', gap: 4, backgroundColor: T.TRACK, borderRadius: 16, padding: 4 },
-  tab: { flex: 1, minWidth: 0, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 4, alignItems: 'center' },
+  tab: { flex: 1, minWidth: 0, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 1, alignItems: 'center' },
   tabOn: { backgroundColor: T.CARD, ...T.SHADOW },
   tabText: { fontSize: 12, fontWeight: '600', color: T.MUTED },
-  chip: { borderRadius: T.RADIUS.pill, borderWidth: 1, borderColor: '#DCE3EB', backgroundColor: T.CARD, paddingHorizontal: 14, paddingVertical: 8 },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#4D5D70' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.CARD, borderRadius: 16, paddingHorizontal: 16, minHeight: 46, ...T.SHADOW },
-  searchInput: { flex: 1, fontSize: 14, color: T.TEXT, paddingVertical: 10 },
-  stat: { paddingHorizontal: 14, paddingVertical: 12, borderRightWidth: 1, borderBottomWidth: 1, borderColor: T.DIVIDER, marginRight: -1, marginBottom: -1 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  dropdown: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44, maxWidth: '100%', alignSelf: 'flex-start', borderRadius: 14, borderWidth: 1, borderColor: '#DCE3EB', backgroundColor: T.CARD, paddingHorizontal: 12 },
+  dropdownText: { fontSize: 13, fontWeight: '700', color: T.NAVY, flexShrink: 1 },
+  dropdownLabel: { fontWeight: '500', color: T.MUTED },
+  sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16,37,63,0.35)' },
+  sheet: { backgroundColor: T.CARD, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, paddingHorizontal: 8, maxHeight: '70%', width: '100%', maxWidth: 560, alignSelf: 'center' },
+  sheetTitle: { fontSize: 12, fontWeight: '700', color: T.MUTED, paddingHorizontal: 14, paddingVertical: 8 },
+  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 48, paddingHorizontal: 14 },
+  optionText: { fontSize: 15, fontWeight: '500', color: T.TEXT, flex: 1 },
+  searchIcon: { width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: '#DCE3EB', backgroundColor: T.CARD, alignItems: 'center', justifyContent: 'center' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, flexBasis: '100%', flexGrow: 1, backgroundColor: T.CARD, borderRadius: 14, borderWidth: 1, borderColor: T.BLUE, paddingHorizontal: 12, minHeight: 44 },
+  searchInput: { flex: 1, minWidth: 0, fontSize: 14, color: T.TEXT, paddingVertical: 10 },
+  stat: { paddingHorizontal: 10, paddingVertical: 12, borderRightWidth: 1, borderBottomWidth: 1, borderColor: T.DIVIDER, marginRight: -1, marginBottom: -1 },
   statLabel: { fontSize: 11, fontWeight: '600', color: '#66768A' },
-  statValue: { fontSize: 22, fontWeight: '700', color: T.NAVY, letterSpacing: -0.8, marginTop: 4 },
+  statValue: { fontSize: 19, fontWeight: '700', color: T.NAVY, letterSpacing: -0.8, marginTop: 4 },
   statNote: { fontSize: 11, color: T.FAINT, marginTop: 2 },
   hero: { backgroundColor: T.NAVY, borderRadius: T.RADIUS.hero, paddingHorizontal: 20, paddingVertical: 18 },
   heroLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, color: '#C1D2E3' },
