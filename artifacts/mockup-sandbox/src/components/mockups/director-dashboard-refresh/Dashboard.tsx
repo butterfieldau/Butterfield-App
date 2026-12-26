@@ -1,5 +1,5 @@
 import {
-  ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Box, BriefcaseBusiness,
+  ArrowDownRight, ArrowUpRight, Bell, Box, BriefcaseBusiness,
   CalendarDays, ChartNoAxesCombined, CheckSquare, ChevronRight, CircleAlert, ClipboardList,
   Clock3, Coffee, Home, MoreHorizontal, Package, Settings2, ShoppingBag,
   Smartphone, Trash2, Users, Wallet,
@@ -38,10 +38,10 @@ const HOURS = [
 
 function SectionTitle({ title, meta, onAction }: { title: string; meta?: string; onAction?: () => void }) {
   return (
-    <div className="mb-2.5 mt-6 flex items-center justify-between">
-      <h2 className="text-[17px] font-extrabold tracking-[-0.025em] text-[#101828]">{title}</h2>
+    <div className="mb-3 mt-8 flex items-end justify-between">
+      <h2 className="text-[19px] font-bold tracking-[-0.04em] text-[#17283A]">{title}</h2>
       {meta && (
-        <button onClick={onAction} className="flex items-center gap-1 text-[12px] font-bold text-[#00A2DD]">
+        <button onClick={onAction} className="flex items-center gap-1 pb-0.5 text-[12px] font-semibold text-[#087EA8] transition-opacity active:opacity-60">
           {meta}<ChevronRight size={14} />
         </button>
       )}
@@ -71,209 +71,270 @@ export function Dashboard() {
   ];
 
   return (
-    <div className="mx-auto flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[#F4F6F9] text-[#101828] antialiased" style={{ fontFamily: '"Aptos", "SF Pro Display", system-ui, sans-serif' }}>
-      <main className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 [scrollbar-width:none]">
-        <header className="flex items-start justify-between pt-6">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-[#00ADEE] text-[13px] font-black tracking-[-0.08em] text-white">B</span>
-              <span className="text-[11px] font-extrabold uppercase tracking-[0.13em] text-[#5F6B7C]">Butterfield · Director</span>
+    <div className="mx-auto flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[#F2F4F7] text-[#14273B] antialiased" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif' }}>
+      <main className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-7 [scrollbar-width:none]">
+        <header className="flex items-center justify-between pb-4 pt-[22px]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[11px] bg-[#10253F] text-[13px] font-black tracking-[-0.08em] text-white shadow-[0_4px_12px_rgba(16,37,63,0.16)]">B</span>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#657387]">Butterfield</p>
+              <p className="mt-0.5 text-[11px] font-semibold text-[#10253F]">Director overview</p>
             </div>
-            <h1 className="text-[29px] font-extrabold leading-[1.05] tracking-[-0.045em]">Good morning,<br />Alex</h1>
-            <p className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-[#5F6B7C]">
-              <CalendarDays size={14} className="text-[#00ADEE]" /> Thursday, 14 March
-            </p>
           </div>
-          <button onClick={() => notify('Dashboard options')} aria-label="Dashboard options" className="mt-1 flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#10253F] shadow-[0_5px_16px_rgba(16,37,63,0.08)]">
-            <MoreHorizontal size={21} />
+          <button onClick={() => notify('Dashboard options')} aria-label="Dashboard options" className="flex h-10 w-10 items-center justify-center rounded-full border border-white/80 bg-white/80 text-[#10253F] shadow-[0_4px_16px_rgba(16,37,63,0.07)] transition-transform active:scale-95">
+            <MoreHorizontal size={20} />
           </button>
         </header>
 
-        <section className="mt-5 overflow-hidden rounded-[20px] border border-[#E9EDF2] bg-white shadow-[0_5px_18px_rgba(16,37,63,0.035)]">
-          <div className="grid grid-cols-3 divide-x divide-[#E9EDF2] px-1 py-4">
-            {revenue.map((item) => {
+        <section className="mb-5 flex items-end justify-between">
+          <div>
+            <p className="mb-1 text-[12px] font-medium text-[#69788B]">Thursday, 14 March</p>
+            <h1 className="text-[34px] font-bold leading-[0.98] tracking-[-0.055em] text-[#10253F]">Good morning,<br />Alex.</h1>
+          </div>
+          <button onClick={() => notify('Calendar')} aria-label="Open calendar" className="mb-1 flex h-11 w-11 items-center justify-center rounded-[16px] bg-white text-[#087EA8] shadow-[0_4px_16px_rgba(16,37,63,0.06)] transition-transform active:scale-95">
+            <CalendarDays size={19} />
+          </button>
+        </section>
+
+        <section className="relative overflow-hidden rounded-[26px] bg-[#10253F] px-5 pb-4 pt-[18px] text-white shadow-[0_14px_30px_rgba(16,37,63,0.16)]">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full border-[26px] border-white/[0.035]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-14 right-10 h-36 w-36 rounded-full bg-[#00ADEE]/[0.09] blur-2xl" />
+          <div className="relative z-10 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#52D5B1]" />
+              <span className="text-[10px] font-bold uppercase tracking-[0.13em] text-[#C1D2E3]">Today’s revenue</span>
+            </div>
+            <span className="rounded-full bg-white/[0.10] px-2.5 py-1 text-[10px] font-semibold text-[#E0EAF2]">Sydney · Live</span>
+          </div>
+          <div className="relative z-10 mt-3 flex items-end justify-between gap-3">
+            <div>
+              <p className="text-[37px] font-semibold leading-none tracking-[-0.065em]">$4,286<span className="text-[23px] tracking-[-0.04em]">.40</span></p>
+              <div className="mt-2 flex items-center gap-1.5">
+                <span className="flex items-center gap-0.5 rounded-full bg-[#D9F8EC] px-2 py-1 text-[10px] font-bold text-[#067647]"><ArrowUpRight size={12} />8.4%</span>
+                <span className="text-[10px] font-medium text-[#C1D2E3]">vs same time last week</span>
+              </div>
+            </div>
+            <div className="mb-1 flex h-[42px] w-[104px] items-end gap-[4px]" aria-label="Revenue trend">
+              {[20, 29, 25, 38, 31, 34, 42, 37, 48, 44, 57, 52].map((height, i) => (
+                <span key={i} className={`flex-1 rounded-t-[3px] ${i === 11 ? 'bg-[#7CE0FA]' : 'bg-[#7CE0FA]/30'}`} style={{ height: `${height}px` }} />
+              ))}
+            </div>
+          </div>
+          <div className="relative z-10 mt-5 grid grid-cols-2 divide-x divide-white/15 border-t border-white/15 pt-3.5">
+            {revenue.slice(1).map((item) => {
               const DeltaIcon = item.positive ? ArrowUpRight : ArrowDownRight;
               return (
-                <button key={item.label} onClick={() => notify(`${item.label} revenue`)} className="min-w-0 px-2 text-left">
-                  <div className="truncate text-[10px] font-extrabold uppercase tracking-[0.11em] text-[#7A8697]">{item.label}</div>
-                  <div className="mt-1.5 whitespace-nowrap text-[18px] font-extrabold leading-none tracking-[-0.04em]">{item.amount}</div>
-                  <div className={`mt-2 flex items-center gap-0.5 text-[11px] font-bold ${item.positive ? 'text-[#067647]' : 'text-[#B54708]'}`}>
-                    <DeltaIcon size={13} strokeWidth={2.5} />{item.delta}
-                  </div>
+                <button key={item.label} onClick={() => notify(`${item.label} revenue`)} className="group flex items-center justify-between px-1 text-left first:pr-4 last:pl-4">
+                  <span>
+                    <span className="block text-[9px] font-semibold uppercase tracking-[0.11em] text-[#B9C9D9]">{item.label}</span>
+                    <span className="mt-1 block text-[17px] font-semibold tracking-[-0.035em] text-white">{item.amount}</span>
+                  </span>
+                  <span className={`flex items-center gap-0.5 text-[10px] font-semibold ${item.positive ? 'text-[#7CE0B9]' : 'text-[#F7C984]'}`}>
+                    <DeltaIcon size={12} />{item.delta}
+                  </span>
                 </button>
               );
             })}
           </div>
-          <div className="flex items-center gap-2 border-t border-[#EDF0F4] bg-[#FBFCFD] px-4 py-2.5 text-[11px] text-[#5F6B7C]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#067647]" />
-            Compared with the same period last week
+        </section>
+
+        <SectionTitle title="At a glance" meta="Today" />
+        <section className="overflow-hidden rounded-[23px] border border-white/80 bg-white shadow-[0_7px_20px_rgba(16,37,63,0.045)]">
+          <div className="grid grid-cols-2 divide-x divide-[#E9EDF2]">
+            <button onClick={() => notify('Active orders')} className="px-4 pb-4 pt-[15px] text-left transition-colors active:bg-[#F8FBFC]">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-[#66768A]">Active orders</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-[10px] bg-[#E0F5FD] text-[#008BBC]"><ShoppingBag size={14} /></span>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <b className="text-[31px] font-semibold leading-none tracking-[-0.055em] text-[#10253F]">18</b>
+                <span className="text-[10px] font-semibold text-[#B54708]">6 to watch</span>
+              </div>
+            </button>
+            <button onClick={() => notify('Staff on shift')} className="px-4 pb-4 pt-[15px] text-left transition-colors active:bg-[#F8FBFC]">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-[#66768A]">Staff on shift</span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-[10px] bg-[#E3F7EC] text-[#067647]"><Clock3 size={14} /></span>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <b className="text-[31px] font-semibold leading-none tracking-[-0.055em] text-[#10253F]">7</b>
+                <span className="text-[10px] font-medium text-[#7A8697]">across 2 stores</span>
+              </div>
+            </button>
+          </div>
+          <div className="flex items-center justify-between border-t border-[#E9EDF2] bg-[#FBFCFD] px-4 py-3">
+            <button onClick={() => notify('New customers')} className="flex items-center gap-2.5 text-left">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E3F7EC] text-[#067647]"><Users size={14} /></span>
+              <span className="text-[11px] font-medium text-[#657387]"><b className="mr-1 text-[14px] font-semibold text-[#10253F]">12</b>new customers</span>
+            </button>
+            <span className="mx-2 h-5 w-px bg-[#E2E8EE]" />
+            <button onClick={() => notify('Pending approvals')} className="flex items-center gap-2.5 text-left">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FEF3E2] text-[#B54708]"><CheckSquare size={14} /></span>
+              <span className="text-[11px] font-medium text-[#657387]"><b className="mr-1 text-[14px] font-semibold text-[#10253F]">4</b>approvals</span>
+            </button>
           </div>
         </section>
 
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
+        <SectionTitle title="Needs your attention" meta="Review all" onAction={() => notify('Approval queue')} />
+        <section className="overflow-hidden rounded-[22px] border border-[#F1D8D2] bg-[#FFFCFA] shadow-[0_6px_18px_rgba(89,43,29,0.035)]">
+          <div className="flex items-center justify-between border-b border-[#F4E8E3] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FCEBE7] text-[#C34D3E]"><CircleAlert size={15} /></span>
+              <span className="text-[12px] font-semibold text-[#7D3B30]">A few things need a look</span>
+            </div>
+            <span className="rounded-full bg-[#FCEBE7] px-2 py-1 text-[10px] font-bold text-[#B5474B]">4 items</span>
+          </div>
           {[
-            { value: '18', label: 'Active orders', icon: ShoppingBag, tone: 'text-[#00ADEE]', note: '6 need attention' },
-            { value: '12', label: 'New customers', icon: Users, tone: 'text-[#067647]', note: 'Today so far' },
-            { value: '7', label: 'Staff on shift', icon: Clock3, tone: 'text-[#B54708]', note: 'Across 2 locations' },
-            { value: '4', label: 'Pending approvals', icon: CheckSquare, tone: 'text-[#C4262E]', note: 'Review today' },
-          ].map(({ value, label, icon: Icon, tone, note }) => (
-            <button key={label} onClick={() => notify(label)} className="relative rounded-[17px] border border-[#E9EDF2] bg-white p-3.5 text-left shadow-[0_3px_12px_rgba(16,37,63,0.025)]">
-              <div className="flex items-start justify-between">
-                <span className={`text-[27px] font-extrabold leading-none tracking-[-0.04em] ${tone}`}>{value}</span>
-                <Icon size={17} className={tone} strokeWidth={1.9} />
-              </div>
-              <div className="mt-2 text-[12px] font-bold text-[#253449]">{label}</div>
-              <div className="mt-0.5 text-[10px] text-[#7A8697]">{note}</div>
+            { title: 'Staff application', detail: 'Lucas Bennett · Barista', icon: Users },
+            { title: 'Wholesale account', detail: 'Juniper & Rye · Review access', icon: BriefcaseBusiness },
+            { title: 'High-priority issue', detail: 'Cold-room temperature check · 1 open', icon: CircleAlert },
+          ].map(({ title, detail, icon: Icon }, i) => (
+            <button key={title} onClick={() => notify(title)} className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-[#FFF5F1] ${i ? 'border-t border-[#F4E8E3]' : ''}`}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px] bg-white text-[#9C594B] shadow-[0_2px_8px_rgba(89,43,29,0.06)]"><Icon size={16} /></span>
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-[12px] font-semibold text-[#243246]">{title}</b>
+                <span className="mt-0.5 block truncate text-[10px] text-[#7A8697]">{detail}</span>
+              </span>
+              <ChevronRight size={15} className="shrink-0 text-[#B78C82]" />
             </button>
           ))}
-        </div>
+          <div className="flex items-center gap-2 border-t border-[#F4E8E3] bg-[#FFF8F5] px-4 py-2 text-[10px] font-semibold text-[#9F5346]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#C34D3E]" />1 high-priority issue open
+          </div>
+        </section>
 
-        <SectionTitle title="Live orders" meta="See all" onAction={() => setShowAllOrders(!showAllOrders)} />
-        <div className="overflow-hidden rounded-[18px] border border-[#E9EDF2] bg-white">
+        <SectionTitle title="Live orders" meta={showAllOrders ? 'Show less' : 'See all'} onAction={() => setShowAllOrders(!showAllOrders)} />
+        <section className="overflow-hidden rounded-[22px] border border-white/80 bg-white shadow-[0_7px_20px_rgba(16,37,63,0.045)]">
           {ORDERS.slice(0, showAllOrders ? ORDERS.length : 2).map((order, i) => (
-            <button key={order.id} onClick={() => notify(`Order ${order.id}`)} className={`flex w-full items-center gap-3 px-3.5 py-3 text-left ${i > 0 ? 'border-t border-[#EDF0F4]' : ''}`}>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#F1F6F9] text-[#00A2DD]"><ShoppingBag size={17} /></span>
+            <button key={order.id} onClick={() => notify(`Order ${order.id}`)} className={`flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-[#F8FBFC] ${i ? 'border-t border-[#EDF0F4]' : ''}`}>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#F0F7FA] text-[#087EA8]"><ShoppingBag size={17} /></span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
-                  <b className="text-[13px] font-extrabold">{order.id}</b>
-                  <span className="text-[10px] font-medium text-[#7A8697]">{order.time} ago</span>
+                  <b className="text-[13px] font-semibold tracking-[-0.015em] text-[#14273B]">{order.id}</b>
+                  <span className="text-[10px] font-medium text-[#8390A0]">{order.time} ago</span>
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-[#5F6B7C]">{order.name}</span>
+                <span className="mt-1 block truncate text-[11px] text-[#657387]">{order.name}</span>
               </span>
-              <span className={`rounded-full px-2 py-1 text-[9px] font-extrabold ${order.tone}`}>{order.status}</span>
+              <span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold ${order.tone}`}>{order.status}</span>
             </button>
           ))}
-          <div className="flex items-center gap-1.5 border-t border-[#EDF0F4] px-3.5 py-2 text-[10px] font-semibold text-[#5F6B7C]">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#067647]" />
-            Updated just now
+          <div className="flex items-center justify-between border-t border-[#EDF0F4] bg-[#FBFCFD] px-4 py-2.5">
+            <span className="flex items-center gap-1.5 text-[10px] font-medium text-[#718095]"><span className="h-1.5 w-1.5 rounded-full bg-[#12A97A]" />Orders just updated</span>
+            <span className="text-[10px] font-semibold text-[#087EA8]">18 in progress</span>
           </div>
-        </div>
+        </section>
 
-        <SectionTitle title="Today’s revenue" meta="Hourly view" onAction={() => notify('Hourly revenue details')} />
-        <div className="rounded-[19px] border border-[#E9EDF2] bg-white p-4">
-          <div className="flex items-end justify-between">
+        <SectionTitle title="Today, hour by hour" meta="Revenue" onAction={() => notify('Hourly revenue details')} />
+        <section className="rounded-[23px] border border-white/80 bg-white px-4 pb-4 pt-[17px] shadow-[0_7px_20px_rgba(16,37,63,0.045)]">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#7A8697]">So far today</p>
-              <p className="mt-1 text-[23px] font-extrabold leading-none tracking-[-0.04em]">$4,286.40</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[#718095]">Revenue so far</p>
+              <p className="mt-1 text-[25px] font-semibold leading-none tracking-[-0.055em] text-[#10253F]">$4,286.40</p>
             </div>
-            <div className="rounded-full bg-[#E3F7EC] px-2.5 py-1 text-[10px] font-extrabold text-[#067647]">+8.4% vs last week</div>
+            <span className="flex items-center gap-1 rounded-full bg-[#E3F7EC] px-2.5 py-1.5 text-[10px] font-semibold text-[#067647]"><ArrowUpRight size={12} />8.4%</span>
           </div>
-          <div className="mt-5 flex h-[93px] items-end gap-1.5">
-            {HOURS.map((hour) => (
-              <div key={hour.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                <div className="flex h-[72px] w-full items-end justify-center gap-[2px]">
-                  <span className="w-[38%] rounded-t-[3px] bg-[#C9D5E0]" style={{ height: `${hour.prev}%` }} />
-                  <span className="w-[38%] rounded-t-[3px] bg-[#00ADEE]" style={{ height: `${hour.now}%` }} />
+          <div className="relative mt-5 h-[116px]">
+            <div className="absolute inset-0 flex flex-col justify-between pb-5">
+              <span className="border-t border-dashed border-[#E8EDF2]" />
+              <span className="border-t border-dashed border-[#E8EDF2]" />
+              <span className="border-t border-dashed border-[#E8EDF2]" />
+            </div>
+            <div className="relative z-[1] flex h-full items-end gap-1.5 pb-5">
+              {HOURS.map((hour, i) => (
+                <div key={hour.label} className="relative flex h-full flex-1 items-end justify-center gap-[2px]">
+                  <span className="w-[35%] rounded-t-[3px] bg-[#CFD9E2]" style={{ height: `${hour.prev}%` }} />
+                  <span className={`w-[35%] rounded-t-[3px] ${i === 4 ? 'bg-[#068FBD]' : 'bg-[#00ADEE]'}`} style={{ height: `${hour.now}%` }} />
                 </div>
-                <span className="text-[8px] font-semibold text-[#7A8697]">{hour.label}</span>
-              </div>
-            ))}
+              ))}
+            </div>
+            <div className="absolute bottom-0 left-0 right-0 flex justify-between text-[9px] font-medium text-[#8894A2]">
+              {HOURS.filter((_, i) => i % 2 === 0).map((hour) => <span key={hour.label}>{hour.label}</span>)}
+            </div>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#EDF0F4] pt-3">
-            <div className="flex items-center gap-3 text-[10px] font-semibold text-[#5F6B7C]">
+            <div className="flex items-center gap-3 text-[10px] font-medium text-[#657387]">
               <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-[#00ADEE]" />Today</span>
-              <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-[#C9D5E0]" />Last week</span>
+              <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-[#CFD9E2]" />Last week</span>
             </div>
-            <span className="text-[10px] font-bold text-[#067647]">Peak 11 am</span>
+            <span className="text-[10px] font-semibold text-[#067647]">Peak 11 am</span>
           </div>
-        </div>
+        </section>
 
         <SectionTitle title="Sales channels" meta="Today" />
-        <div className="grid grid-cols-3 gap-2">
+        <section className="grid grid-cols-3 gap-2.5">
           {[
-            { label: 'App', count: '42', desc: 'orders', total: '$1,248', icon: Smartphone, accent: 'text-[#00ADEE]', tile: 'bg-[#E0F5FD]' },
+            { label: 'App', count: '42', desc: 'orders', total: '$1,248', icon: Smartphone, accent: 'text-[#087EA8]', tile: 'bg-[#E2F5FB]' },
             { label: 'POS', count: '86', desc: 'transactions', total: '$2,614', icon: Coffee, accent: 'text-[#067647]', tile: 'bg-[#E3F7EC]' },
-            { label: 'Wholesale', count: '6', desc: 'active orders', total: '$1,920', icon: Package, accent: 'text-[#B54708]', tile: 'bg-[#FEF3E2]' },
+            { label: 'Wholesale', count: '6', desc: 'active orders', total: '$1,920', icon: Package, accent: 'text-[#9A590D]', tile: 'bg-[#FEF3E2]' },
           ].map(({ label, count, desc, total, icon: Icon, accent, tile }) => (
-            <button key={label} onClick={() => notify(`${label} channel`)} className="rounded-[16px] border border-[#E9EDF2] bg-white p-3 text-left">
-              <span className={`mb-2 flex h-7 w-7 items-center justify-center rounded-[9px] ${tile} ${accent}`}><Icon size={14} /></span>
-              <span className="block text-[11px] font-extrabold">{label}</span>
-              <span className="mt-1 block text-[19px] font-extrabold leading-none tracking-[-0.04em]">{count}</span>
+            <button key={label} onClick={() => notify(`${label} channel`)} className="rounded-[19px] border border-white/80 bg-white p-3 text-left shadow-[0_5px_14px_rgba(16,37,63,0.035)] transition-transform active:scale-[0.98]">
+              <span className={`mb-2.5 flex h-8 w-8 items-center justify-center rounded-[11px] ${tile} ${accent}`}><Icon size={15} /></span>
+              <span className="block text-[11px] font-semibold text-[#394B60]">{label}</span>
+              <span className="mt-1 block text-[20px] font-semibold leading-none tracking-[-0.05em] text-[#14273B]">{count}</span>
               <span className="mt-1 block truncate text-[9px] text-[#7A8697]">{desc}</span>
-              <span className={`mt-2 block text-[12px] font-extrabold ${accent}`}>{total}</span>
+              <span className={`mt-2.5 block text-[12px] font-semibold ${accent}`}>{total}</span>
             </button>
           ))}
-        </div>
+        </section>
 
         <SectionTitle title="Customer snapshot" meta="Today" />
-        <div className="rounded-[18px] border border-[#E9EDF2] bg-white p-4">
-          <div className="flex items-end justify-between border-b border-[#EDF0F4] pb-3">
+        <section className="rounded-[22px] border border-white/80 bg-white px-4 pb-4 pt-4 shadow-[0_7px_20px_rgba(16,37,63,0.045)]">
+          <div className="flex items-center justify-between border-b border-[#EDF0F4] pb-3.5">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#7A8697]">Average order value</p>
-              <p className="mt-1 text-[24px] font-extrabold leading-none tracking-[-0.04em]">$31.45 <span className="text-[11px] font-bold text-[#067647]">↑ 2.6%</span></p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[#718095]">Average order value</p>
+              <p className="mt-1 text-[27px] font-semibold leading-none tracking-[-0.055em] text-[#10253F]">$31.45 <span className="text-[11px] font-semibold tracking-normal text-[#067647]">↑ 2.6%</span></p>
             </div>
-            <Wallet size={19} className="mb-1 text-[#00ADEE]" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#E0F5FD] text-[#087EA8]"><Wallet size={18} /></span>
           </div>
-          <div className="grid grid-cols-3 gap-2 pt-3">
-            <div><b className="block text-[18px] font-extrabold">12</b><span className="text-[10px] text-[#5F6B7C]">New</span></div>
-            <div><b className="block text-[18px] font-extrabold">94</b><span className="text-[10px] text-[#5F6B7C]">Returning</span></div>
-            <div><b className="block text-[18px] font-extrabold">218</b><span className="text-[10px] text-[#5F6B7C]">Sessions</span></div>
+          <div className="grid grid-cols-3 pt-3.5">
+            <div><b className="block text-[20px] font-semibold leading-none text-[#14273B]">12</b><span className="mt-1 block text-[10px] text-[#718095]">New</span></div>
+            <div className="border-l border-[#EDF0F4] pl-4"><b className="block text-[20px] font-semibold leading-none text-[#14273B]">94</b><span className="mt-1 block text-[10px] text-[#718095]">Returning</span></div>
+            <div className="border-l border-[#EDF0F4] pl-4"><b className="block text-[20px] font-semibold leading-none text-[#14273B]">218</b><span className="mt-1 block text-[10px] text-[#718095]">Sessions</span></div>
           </div>
-        </div>
-
-        <SectionTitle title="Needs your attention" meta="4 items" onAction={() => notify('Approval queue')} />
-        <div className="overflow-hidden rounded-[18px] border border-[#F1D6D5] bg-[#FFFDFC]">
-          {[
-            { title: 'Staff account awaiting approval', detail: 'Lucas Bennett · Barista application', icon: Users },
-            { title: 'Wholesale application pending', detail: 'Juniper & Rye · Account review', icon: BriefcaseBusiness },
-            { title: 'High-priority staff issue', detail: 'Cold-room temperature check · 1 open', icon: CircleAlert },
-          ].map(({ title, detail, icon: Icon }, i) => (
-            <button key={title} onClick={() => notify(title)} className={`flex w-full items-center gap-3 px-3.5 py-3 text-left ${i ? 'border-t border-[#F5E8E7]' : ''}`}>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-[#FDECEC] text-[#C4262E]"><Icon size={15} /></span>
-              <span className="min-w-0 flex-1">
-                <b className="block truncate text-[12px] font-extrabold text-[#243246]">{title}</b>
-                <span className="mt-0.5 block truncate text-[10px] text-[#7A8697]">{detail}</span>
-              </span>
-              <ArrowRight size={15} className="shrink-0 text-[#B5474D]" />
-            </button>
-          ))}
-          <div className="flex items-center gap-2 border-t border-[#F5E8E7] bg-[#FFF7F6] px-3.5 py-2.5 text-[10px] font-bold text-[#B5474D]">
-            <CircleAlert size={13} /> 1 high-priority issue open
-          </div>
-        </div>
+        </section>
 
         <SectionTitle title="Recent activity" meta="View all" onAction={() => notify('Activity history')} />
-        <div className="overflow-hidden rounded-[18px] border border-[#E9EDF2] bg-white">
+        <section className="overflow-hidden rounded-[22px] border border-white/80 bg-white shadow-[0_7px_20px_rgba(16,37,63,0.045)]">
           {ACTIVITY.map(({ icon: Icon, title, detail, when, tint }, i) => (
-            <div key={title} className={`flex items-center gap-3 px-3.5 py-3 ${i ? 'border-t border-[#EDF0F4]' : ''}`}>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] ${tint}`}><Icon size={16} /></span>
-              <div className="min-w-0 flex-1">
-                <b className="block truncate text-[12px] font-extrabold">{title}</b>
+            <button key={title} onClick={() => notify(title)} className={`flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors active:bg-[#F8FBFC] ${i ? 'border-t border-[#EDF0F4]' : ''}`}>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px] ${tint}`}><Icon size={16} /></span>
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-[12px] font-semibold text-[#243246]">{title}</b>
                 <span className="mt-0.5 block truncate text-[10px] text-[#7A8697]">{detail}</span>
-              </div>
-              <span className="shrink-0 text-[10px] text-[#7A8697]">{when}</span>
-            </div>
-          ))}
-        </div>
-
-        <SectionTitle title="Quick actions" />
-        <div className="grid grid-cols-4 gap-x-2 gap-y-3 rounded-[18px] border border-[#E9EDF2] bg-white p-3">
-          {ACTIONS.map(({ label, icon: Icon, tint }) => (
-            <button key={label} onClick={() => notify(label)} className="flex flex-col items-center gap-1.5 rounded-xl py-1 transition-transform active:scale-95">
-              <span className={`flex h-10 w-10 items-center justify-center rounded-[13px] ${tint}`}><Icon size={18} strokeWidth={1.9} /></span>
-              <span className="text-[10px] font-bold text-[#344054]">{label}</span>
+              </span>
+              <span className="shrink-0 text-[10px] font-medium text-[#8390A0]">{when}</span>
             </button>
           ))}
-        </div>
+        </section>
 
-        <button onClick={() => notify('Weekly wastage')} className="mt-4 flex w-full items-center gap-3 rounded-[17px] border border-[#E9EDF2] bg-white px-3.5 py-3 text-left">
-          <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#E8EDF5] text-[#43556D]"><Trash2 size={16} /></span>
+        <SectionTitle title="Quick actions" />
+        <section className="grid grid-cols-4 gap-x-1 gap-y-3 rounded-[22px] border border-white/80 bg-white px-2.5 py-4 shadow-[0_7px_20px_rgba(16,37,63,0.045)]">
+          {ACTIONS.map(({ label, icon: Icon, tint }) => (
+            <button key={label} onClick={() => notify(label)} className="flex flex-col items-center gap-2 rounded-xl py-1 transition-transform active:scale-95">
+              <span className={`flex h-11 w-11 items-center justify-center rounded-[15px] ${tint}`}><Icon size={19} strokeWidth={1.8} /></span>
+              <span className="text-[10px] font-semibold text-[#46576A]">{label}</span>
+            </button>
+          ))}
+        </section>
+
+        <button onClick={() => notify('Weekly wastage')} className="mt-4 flex w-full items-center gap-3.5 rounded-[21px] border border-white/80 bg-white px-4 py-3.5 text-left shadow-[0_7px_20px_rgba(16,37,63,0.045)] transition-colors active:bg-[#F8FBFC]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#EDF0F4] text-[#42576D]"><Trash2 size={17} /></span>
           <span className="min-w-0 flex-1">
-            <b className="block text-[12px] font-extrabold">This week’s wastage</b>
-            <span className="mt-0.5 block text-[10px] text-[#7A8697]">8 items logged · estimated cost</span>
+            <b className="block text-[12px] font-semibold text-[#243246]">This week’s wastage</b>
+            <span className="mt-1 block text-[10px] text-[#7A8697]">8 items logged · estimated cost</span>
           </span>
-          <b className="text-[14px] font-extrabold text-[#253449]">$146.80</b>
+          <b className="text-[15px] font-semibold tracking-[-0.03em] text-[#14273B]">$146.80</b>
           <ChevronRight size={15} className="text-[#98A2B3]" />
         </button>
 
         <div className="pb-2 pt-5 text-center text-[10px] font-medium text-[#98A2B3]">Sample dashboard data · Sydney, NSW</div>
       </main>
 
-      <nav className="grid shrink-0 grid-cols-5 border-t border-[#E5E7EB] bg-white pb-[max(10px,env(safe-area-inset-bottom))] pt-2 text-[#5F6B7C]">
+      <nav className="grid shrink-0 grid-cols-5 border-t border-[#E3E8EE] bg-white/95 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 text-[#718095] backdrop-blur-xl">
         {nav.map(({ label, icon: Icon }) => (
-          <button key={label} onClick={() => { setActiveTab(label); if (label !== 'Home') notify(`${label} navigation`); }} className={`flex flex-col items-center gap-1 ${activeTab === label ? 'text-[#00A2DD]' : ''}`}>
-            <Icon size={20} strokeWidth={activeTab === label ? 2.3 : 1.8} />
-            <span className={`text-[10px] ${activeTab === label ? 'font-extrabold' : 'font-semibold'}`}>{label}</span>
+          <button key={label} onClick={() => { setActiveTab(label); if (label !== 'Home') notify(`${label} navigation`); }} className={`flex flex-col items-center gap-1 transition-colors ${activeTab === label ? 'text-[#087EA8]' : ''}`}>
+            <Icon size={20} strokeWidth={activeTab === label ? 2.2 : 1.7} />
+            <span className={`text-[10px] ${activeTab === label ? 'font-semibold' : 'font-medium'}`}>{label}</span>
           </button>
         ))}
       </nav>
