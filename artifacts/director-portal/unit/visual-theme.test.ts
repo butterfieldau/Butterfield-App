@@ -64,6 +64,41 @@ const text = "Unknown colour #EFF6FF";`;
     expect(dashboard).toContain("tab: 'app'");
     expect(dashboard).toContain("tab: 'pos'");
   });
+  it('keeps the approved mobile palette in browser-only dashboard styling', () => {
+    const theme = read(path.join(workspace, 'artifacts/director-portal/runtime/portal-theme.css'));
+    const mobileTokens = read(path.join(workspace, 'artifacts/butterfield/components/director/kit/theme.ts'));
+    for (const token of [
+      "BG = '#F4F6F9'", "CARD = '#FFFFFF'", "NAVY = '#10253F'",
+      "TEXT = '#14273B'", "MUTED = '#657387'", "BLUE = '#00ADEE'",
+      "BLUE_SOFT = '#DDF4FD'", "GREEN = '#00945A'", "AMBER = '#E86F00'",
+      "RED = '#D2000D'", "RADIUS = { control: 13, button: 16, card: 22, hero: 26",
+    ]) expect(mobileTokens).toContain(token);
+    for (const value of [
+      '--bf-blue: #00adee', '--bf-navy: #10253f', '--bf-canvas: #f4f6f9',
+      '--bf-line: #e5eaf0', '--bf-card-radius: 22px', '--bf-hero-radius: 26px',
+      '--bf-blue-soft: #ddf4fd', '--bf-green: #00945a', '--bf-amber: #e86f00',
+      '--bf-red: #d2000d', '[data-portal-dashboard-content]', '[data-portal-card]',
+      '[data-portal-dashboard-content] [data-portal-card]', 'border-radius: 16px !important;',
+      '[data-portal-page]:has([data-portal-dashboard-content])',
+      '@media (min-width: 701px) and (max-width: 1100px)',
+      ':focus-visible', 'prefers-reduced-motion',
+    ]) expect(theme).toContain(value);
+    expect(theme).toContain('html[data-butterfield-portal]');
+    expect(theme).not.toContain('html:not([data-butterfield-portal])');
+  });
+  it('retains dashboard data hooks and interactive destinations in the browser assembly', () => {
+    const dashboard = read(path.join(runtime, 'app/(director)/index.tsx'));
+    for (const action of [
+      "openOrders({ drillMode: 'today' })", "openOrders({ drillMode: r.mode })",
+      "openTimesheets('roster')", "openProducts", "open('/director-reports')",
+      "openPeople({ tab: 'Staff' })", "openStaffHub('tasks')",
+    ]) expect(dashboard).toContain(action);
+    for (const hook of [
+      "queryKey: ['director-stats']", "queryKey: ['director-activity']",
+      "queryKey: ['director-insights']", "queryKey: ['director-sparklines']",
+      "queryKey: ['director-live-orders']",
+    ]) expect(dashboard).toContain(hook);
+  });
   it('never replaces statements or transaction screens with prototype content', () => {
     const statement = read(path.join(runtime, 'components/director/WholesaleStatementModal.tsx'));
     const orders = read(path.join(runtime, 'app/(director)/orders.tsx'));
