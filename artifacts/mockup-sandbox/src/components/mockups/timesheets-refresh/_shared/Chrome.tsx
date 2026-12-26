@@ -13,26 +13,47 @@ export function Screen({ title, subtitle, action, active, children }: {
 }) {
   return (
     <div className="flex h-screen flex-col bg-[#F4F6F9] text-[#101828] antialiased" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <div className="flex-1 overflow-y-auto px-5 pb-5 [scrollbar-width:none]">
-        <div className="flex justify-end pt-10">
-          <button aria-label="More" className="flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-[0_6px_18px_rgba(16,37,63,0.10)]">
+      <header className="px-5 pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.03em]">{title}</h1>
+          <button aria-label="More" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_6px_18px_rgba(16,37,63,0.10)]">
             {action}
           </button>
         </div>
-        <h1 className="mt-1 text-[32px] font-extrabold leading-tight tracking-[-0.03em]">{title}</h1>
-        <p className="mb-4 text-[14px] text-[#5F6B7C]">{subtitle}</p>
+        <p className="text-[14px] text-[#5F6B7C]">{subtitle}</p>
+        <div className="my-3 grid grid-cols-3 rounded-2xl bg-[#E9EDF3] p-1">
+          {TABS.map(({ label, icon: Icon }) => (
+            <div key={label} aria-current={label === active ? 'page' : undefined}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13px] font-semibold ${label === active ? 'bg-white text-[#101828] shadow-sm' : 'text-[#5F6B7C]'}`}>
+              <Icon size={15} className={label === active ? 'text-[#00ADEE]' : ''} />
+              {label}
+            </div>
+          ))}
+        </div>
+      </header>
+      <div className="flex-1 overflow-y-auto px-5 pb-5 [scrollbar-width:none]">
         {children}
         <p className="pt-4 text-center text-[11px] text-[#98A2B3]">Sample data for design review</p>
       </div>
-      <nav className="mx-3 mb-3 grid grid-cols-3 rounded-[26px] bg-white p-1.5 shadow-[0_8px_28px_rgba(16,37,63,0.12)]">
-        {TABS.map(({ label, icon: Icon }) => (
-          <div key={label} className={`flex flex-col items-center gap-1 rounded-[20px] py-2 text-[11px] font-semibold ${label === active ? 'bg-[#E0F5FD] text-[#00ADEE]' : 'text-[#667085]'}`}>
-            <Icon size={20} strokeWidth={2} />
-            {label}
-          </div>
-        ))}
-      </nav>
+      <DirectorTabBar />
     </div>
+  );
+}
+
+// Copy of the app's director tab bar (app/(director)/_layout.tsx), using the same Ionicons glyphs.
+// Timesheets is not one of its tabs, so none is highlighted, as in the app.
+function DirectorTabBar() {
+  const items = [['Home', 62338], ['Orders', 61783], ['People', 62623], ['Products', 62104], ['More', 62293]] as const;
+  return (
+    <nav className="grid shrink-0 grid-cols-5 border-t border-[#E5E7EB] bg-white pb-5 pt-1.5 text-[#111111]">
+      <style>{"@font-face{font-family:'Ionicons';src:url('/__mockup/fonts/Ionicons.ttf')}"}</style>
+      {items.map(([label, glyph]) => (
+        <div key={label} className="flex flex-col items-center gap-0.5">
+          <span aria-hidden="true" className="text-[24px] leading-7" style={{ fontFamily: 'Ionicons' }}>{String.fromCharCode(glyph)}</span>
+          <span className="text-[10px] font-medium">{label}</span>
+        </div>
+      ))}
+    </nav>
   );
 }
 
