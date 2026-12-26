@@ -6,17 +6,18 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { type RegisterSessionReport } from '@/lib/api';
+import * as T from '@/components/director/kit/theme';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
 const WHITE  = '#FFFFFF';
-const DARK   = '#0F172A';
-const MID    = '#475569';
-const MUTED  = '#94A3B8';
-const BORDER = '#E2E8F0';
-const BG     = '#F8FAFC';
-const BLUE   = '#1493FF';
-const GREEN  = '#16A34A';
-const RED    = '#D20001';
+const DARK   = T.TEXT;
+const MID    = T.MUTED;
+const MUTED  = T.FAINT;
+const BORDER = T.BORDER;
+const BG     = T.RAISED;
+const BLUE   = T.BLUE;
+const GREEN  = T.GREEN;
+const RED    = T.RED;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmtAUD(cents: number) {
@@ -339,7 +340,7 @@ export default function ZReportModal({
         ) : (
           <ScrollView
             style={{ flex: 1 }}
-            contentContainerStyle={{ paddingBottom: 32 }}
+            contentContainerStyle={{ paddingBottom: 24 }}
             showsVerticalScrollIndicator={false}
           >
             <ZReportContent
@@ -350,67 +351,37 @@ export default function ZReportModal({
               onCloseNoteChange={onCloseNoteChange}
               onVarianceNoteChange={onVarianceNoteChange}
             />
+            {!!report && (
+              <View style={z.actions}>
+                {!!onExportPdf && (
+                  <Pressable accessibilityRole="button" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onExportPdf(); }} disabled={exportingPdf}
+                    style={[z.action, exportingPdf && { opacity: 0.6 }]}>
+                    {exportingPdf ? <ActivityIndicator color={BLUE} size="small" /> : <Feather name="download" size={15} color={BLUE} />}
+                    <Text style={z.actionText}>{exportingPdf ? 'Exporting…' : 'Export PDF'}</Text>
+                  </Pressable>
+                )}
+                {!!onPrint && (
+                  <Pressable accessibilityRole="button" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onPrint(); }} disabled={printing}
+                    style={[z.action, printing && { opacity: 0.6 }]}>
+                    {printing ? <ActivityIndicator color={BLUE} size="small" /> : <Feather name="printer" size={15} color={BLUE} />}
+                    <Text style={z.actionText}>{printing ? 'Printing…' : 'Print Z-Report'}</Text>
+                  </Pressable>
+                )}
+                {editableNotes && !!onSaveNotes && (
+                  <Pressable accessibilityRole="button" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onSaveNotes(); }} disabled={savingNotes}
+                    style={[z.action, savingNotes && { opacity: 0.6 }]}>
+                    {savingNotes ? <ActivityIndicator color={BLUE} size="small" /> : <Feather name="save" size={15} color={BLUE} />}
+                    <Text style={z.actionText}>{savingNotes ? 'Saving…' : 'Save Notes'}</Text>
+                  </Pressable>
+                )}
+                <Pressable accessibilityRole="button"
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onDone(); }}
+                  style={[z.action, z.actionDone]}>
+                  <Text style={z.actionDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            )}
           </ScrollView>
-        )}
-
-        {/* Footer */}
-        {!!report && (
-          <View style={z.footer}>
-            {!!onExportPdf && (
-              <Pressable
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  onExportPdf();
-                }}
-                style={[z.footerSecondary, exportingPdf && { opacity: 0.65 }]}
-                disabled={exportingPdf}
-              >
-                {exportingPdf
-                  ? <ActivityIndicator color={BLUE} size="small" />
-                  : <Feather name="download" size={15} color={BLUE} />}
-                <Text style={z.footerSecondaryText}>{exportingPdf ? 'Exporting…' : 'Export PDF'}</Text>
-              </Pressable>
-            )}
-            {!!onPrint && (
-              <Pressable
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  onPrint();
-                }}
-                style={[z.footerSecondary, printing && { opacity: 0.65 }]}
-                disabled={printing}
-              >
-                {printing
-                  ? <ActivityIndicator color={BLUE} size="small" />
-                  : <Feather name="printer" size={15} color={BLUE} />}
-                <Text style={z.footerSecondaryText}>{printing ? 'Printing…' : 'Print Z-Report'}</Text>
-              </Pressable>
-            )}
-            {editableNotes && !!onSaveNotes && (
-              <Pressable
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  onSaveNotes();
-                }}
-                style={[z.footerSecondary, savingNotes && { opacity: 0.65 }]}
-                disabled={savingNotes}
-              >
-                {savingNotes
-                  ? <ActivityIndicator color={BLUE} size="small" />
-                  : <Feather name="save" size={15} color={BLUE} />}
-                <Text style={z.footerSecondaryText}>{savingNotes ? 'Saving…' : 'Save Notes'}</Text>
-              </Pressable>
-            )}
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                onDone();
-              }}
-              style={z.footerDone}
-            >
-              <Text style={z.footerDoneText}>Done</Text>
-            </Pressable>
-          </View>
         )}
       </View>
     </Modal>
@@ -419,7 +390,7 @@ export default function ZReportModal({
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 const z = StyleSheet.create({
-  root:               { flex: 1, backgroundColor: '#F5F6FA' },
+  root:               { flex: 1, backgroundColor: T.BG },
   header:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER, backgroundColor: WHITE },
   headerTitle:        { fontSize: 17, fontWeight: '800', color: DARK },
   closeBtn:           { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
@@ -427,7 +398,7 @@ const z = StyleSheet.create({
 
   heroRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#EFF6FF', borderBottomWidth: 1, borderBottomColor: '#BFDBFE',
+    backgroundColor: T.BLUE_SOFT, borderBottomWidth: 1, borderBottomColor: T.BLUE_SOFT,
     paddingHorizontal: 20, paddingVertical: 18,
   },
   heroLabel:         { fontSize: 10, fontWeight: '800', color: BLUE, letterSpacing: 1.2, marginBottom: 4 },
@@ -440,7 +411,7 @@ const z = StyleSheet.create({
   sectionLabel:       { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 8 },
   sectionLabelText:   { fontSize: 10, fontWeight: '800', color: MUTED, letterSpacing: 1.4, textTransform: 'uppercase' },
 
-  card:               { backgroundColor: WHITE, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: BORDER },
+  card:               { backgroundColor: WHITE, borderRadius: T.RADIUS.card, padding: 14, borderWidth: 1, borderColor: BORDER },
   divider:            { height: StyleSheet.hairlineWidth, backgroundColor: BORDER, marginVertical: 6 },
 
   identityRow:        { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 },
@@ -464,16 +435,16 @@ const z = StyleSheet.create({
   metricLabel:        { fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 0.8, marginBottom: 4 },
   metricValue:        { fontSize: 16, fontWeight: '800', color: DARK },
 
-  varianceRow:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, padding: 12, borderRadius: 10 },
+  varianceRow:        { minHeight: 44, height: 44, flexGrow: 0, flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingHorizontal: 12, borderRadius: 10 },
 
   noteLabel:          { fontSize: 10, fontWeight: '800', color: MUTED, letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 6 },
   noteValue:          { fontSize: 13, color: DARK, lineHeight: 19 },
   noteInput:          { backgroundColor: BG, borderRadius: 10, borderWidth: 1, borderColor: BORDER, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: DARK, minHeight: 80, textAlignVertical: 'top' },
   emptyNotes:         { fontSize: 13, color: MUTED, fontStyle: 'italic' },
 
-  footer:             { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, backgroundColor: WHITE },
-  footerSecondary:    { flex: 1, minWidth: 140, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' },
-  footerSecondaryText: { fontSize: 14, fontWeight: '700', color: BLUE },
-  footerDone:         { flex: 1, minWidth: 100, alignItems: 'center', justifyContent: 'center', paddingVertical: 13, borderRadius: 12, backgroundColor: '#1A2B4A' },
-  footerDoneText:     { fontSize: 14, fontWeight: '800', color: WHITE },
+  actions:            { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 16 },
+  action:             { flexGrow: 1, flexBasis: '45%', minWidth: 145, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10, borderRadius: T.RADIUS.button, borderWidth: 1, borderColor: T.BLUE_SOFT, backgroundColor: T.BLUE_SOFT },
+  actionText:         { fontSize: 13, fontWeight: '700', color: BLUE, textAlign: 'center' },
+  actionDone:         { backgroundColor: T.NAVY, borderColor: T.NAVY },
+  actionDoneText:     { fontSize: 13, fontWeight: '700', color: WHITE },
 });

@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { PosTransaction, PosSummary } from '@/lib/api';
 import PosTransactionCard from './PosTransactionCard';
-import { Card, Dropdown, SearchBox, Toolbar, Stats } from './kit';
+import { Card, Stats } from './kit';
 import * as T from './kit/theme';
 const BG = T.BG, HEADER_BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
 const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT;
@@ -54,7 +54,7 @@ const POS_SECTIONS = [
   { key: 'done',     label: 'History',     statuses: ['completed'],                        accentColor: GREEN, countSuffix: null },
 ] as const;
 
-const POS_CHIP_FILTERS = [
+export const POS_CHIP_FILTERS = [
   { key: 'all',      label: 'All' },
   { key: 'eftpos',   label: 'EFTPOS' },
   { key: 'cash',     label: 'Cash' },
@@ -63,7 +63,7 @@ const POS_CHIP_FILTERS = [
   { key: 'refunded', label: 'Refunded' },
   { key: 'voided',   label: 'Voided' },
 ] as const;
-type PosChipKey = (typeof POS_CHIP_FILTERS)[number]['key'];
+export type PosChipKey = (typeof POS_CHIP_FILTERS)[number]['key'];
 
 function applyPosChipFilter(tx: PosTransaction, chip: PosChipKey): boolean {
   if (chip === 'all') return true;
@@ -79,10 +79,14 @@ function applyPosChipFilter(tx: PosTransaction, chip: PosChipKey): boolean {
 }
 
 export function PosTabContent({
-  dayStr, onSetDay,
+  dayStr, onSetDay, searchQuery, onSearchQueryChange, chipFilter, onChipFilterChange,
 }: {
   dayStr: string;
   onSetDay: (d: string) => void;
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
+  chipFilter: PosChipKey;
+  onChipFilterChange: (value: PosChipKey) => void;
 }) {
   const todayStr = sydneyDateStr();
   const isToday  = dayStr === todayStr;
@@ -179,12 +183,9 @@ export function PosTabContent({
     setRefreshing(false);
   }, [txRefetch, summaryRefetch]);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [chipFilter, setChipFilter]   = useState<PosChipKey>('all');
-
   useEffect(() => {
-    setSearchQuery('');
-    setChipFilter('all');
+    onSearchQueryChange('');
+    onChipFilterChange('all');
   }, [dayStr]);
 
   const filteredOrders = useMemo(() => {
@@ -294,10 +295,6 @@ export function PosTabContent({
             </Pressable>
           </View>
         </View>
-        <Toolbar>
-          <SearchBox value={searchQuery} onChangeText={setSearchQuery} placeholder="Search receipt #, item, or amount…" />
-          <Dropdown label="Show" items={POS_CHIP_FILTERS.map((chip) => ({ key: chip.key, label: chip.label }))} value={chipFilter} onChange={setChipFilter} />
-        </Toolbar>
       </View>
 
       {isLoading && !refreshing ? (
@@ -387,7 +384,7 @@ export function PosTabContent({
               </Text>
               {hasActiveFilters && (
                 <Pressable
-                  onPress={() => { setSearchQuery(''); setChipFilter('all'); }}
+                  onPress={() => { onSearchQueryChange(''); onChipFilterChange('all'); }}
                   style={{ marginTop: 14, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: BRAND, borderRadius: 20 }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: '600', color: BRAND_TEXT_ON }}>Clear filters</Text>

@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useContext, type ReactNode } from 'react';
-import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayoutHandledSafeArea } from '@/context/LayoutSafeAreaContext';
 import { DrillDownContext } from '@/context/DrillDownContext';
@@ -44,6 +44,7 @@ export function DirectorTabScreen({
   hideHeader = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const compactHeader = useWindowDimensions().width < 360;
   const layoutHandledSA = useLayoutHandledSafeArea();
   useFocusStatusBar(statusBarStyle);
   const isDrillDown = useContext(DrillDownContext);
@@ -68,7 +69,7 @@ export function DirectorTabScreen({
         <View style={[ss.header, { backgroundColor: headerBackgroundColor }]}>
           {headerLeft ?? backButton}
           <View style={ss.center}>
-            <Text accessibilityRole="header" style={[ss.title, !!(headerLeft || isDrillDown) && ss.titlePushed, { color: titleColor }]} numberOfLines={1}>{title}</Text>
+            <Text accessibilityRole="header" style={[ss.title, compactHeader && { fontSize: 22 }, !!(headerLeft || isDrillDown) && ss.titlePushed, { color: titleColor }]} numberOfLines={1}>{title}</Text>
             {subtitle ? <Text style={[ss.subtitle, { color: subtitleColor }]} numberOfLines={2}>{subtitle}</Text> : null}
           </View>
           {headerRight ?? null}

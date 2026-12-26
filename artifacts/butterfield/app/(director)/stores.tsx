@@ -88,7 +88,7 @@ function StoreCard({ store, onPress }: { store: StoreSummary; onPress: () => voi
   return (
     <Card style={s.card}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${store.name}`} onPress={onPress} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={[s.storeIcon, { backgroundColor: sc + '33', borderColor: sc + '55' }]}>
           <Feather name="map-pin" size={18} color={sc} />
         </View>
@@ -102,7 +102,7 @@ function StoreCard({ store, onPress }: { store: StoreSummary; onPress: () => voi
           tone={isPendingDeletion ? 'red' : store.status === 'open' ? 'green' : store.status === 'coming_soon' ? 'blue' : store.status === 'temporarily_closed' ? 'amber' : 'navy'} />
         <Feather name="chevron-right" size={16} color={MUTED} />
       </View>
-      <View style={{ flexDirection: 'row', gap: 12, marginTop: 10, paddingLeft: 50 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, paddingLeft: 50 }}>
         {isPendingDeletion && <View style={[s.chip, { backgroundColor: T.RED_SOFT }]}><Feather name="trash-2" size={11} color={RED} /><Text style={[s.chipText, { color: RED }]}>{deletionTimeLabel(store.purgeAt)}</Text></View>}
         {store.pickupAvailable   && <View style={s.chip}><Feather name="shopping-bag" size={11} color={BLUE} /><Text style={s.chipText}>Pickup</Text></View>}
         {store.deliveryAvailable && <View style={s.chip}><Feather name="truck"        size={11} color={PURPLE} /><Text style={[s.chipText, { color: PURPLE }]}>Delivery</Text></View>}
@@ -1247,7 +1247,7 @@ export default function DirectorStoresScreen() {
 }
 
 const s = StyleSheet.create({
-  card:           { backgroundColor: CARD, borderRadius: T.RADIUS.card, padding: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: T.NAVY, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  card:           { backgroundColor: CARD, borderRadius: T.RADIUS.card, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: T.NAVY, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
   storeIcon:      { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   storeName:      { fontWeight: '600', fontSize: 15, color: TEXT },
   storeSub:       { fontWeight: '400', fontSize: 12, color: MUTED, marginTop: 2 },

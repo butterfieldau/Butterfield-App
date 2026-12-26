@@ -134,12 +134,26 @@ function StaffTimesheetHistory({ userId, onLayout }: { userId: string; onLayout?
       setLoadingMore(false);
     }
   };
-  if (isError) return <PeopleDirectoryState title="Timesheet history could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />;
+  if (isError) return (
+    <View style={{ marginTop: 8, marginBottom: 16 }}>
+      <View style={[sp_s.infoCard, { alignItems: 'center', padding: 16, gap: 6 }]}>
+        <Feather name="alert-circle" size={22} color={RED} />
+        <Text style={{ color: TEXT, fontSize: 14, fontWeight: '700', textAlign: 'center' }}>Timesheet history could not be loaded</Text>
+        <Text style={{ color: MUTED, fontSize: 12, textAlign: 'center' }}>Check the connection and try again.</Text>
+        <Pressable testID="people-retry" onPress={() => { void refetch(); }} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+          <Text style={{ color: BLUE, fontSize: 13, fontWeight: '700' }}>Try again</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
   return (
-    <View onLayout={(event) => onLayout?.(event.nativeEvent.layout.y)} style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }}>
+    <View onLayout={(event) => onLayout?.(event.nativeEvent.layout.y)} style={{ marginTop: 8, marginBottom: 16 }}>
       <Text style={[sp_s.sectionLabel, { marginBottom: 10 }]}>TIMESHEETS & PAYROLL HISTORY</Text>
       {isLoading ? <ActivityIndicator color={BLUE} /> : rows.length === 0 ? (
-        <PeopleDirectoryState title="No timesheets recorded" />
+        <View style={[sp_s.infoCard, { width: '100%', alignSelf: 'stretch', alignItems: 'center', padding: 16, gap: 6 }]}>
+          <Feather name="users" size={22} color={BLUE} />
+          <Text style={{ color: TEXT, fontSize: 14, fontWeight: '700', textAlign: 'center' }}>No timesheets recorded</Text>
+        </View>
       ) : (
         <View style={sp_s.infoCard}>
           <Text style={{ color: MUTED, fontSize: 11, paddingHorizontal: 14, paddingTop: 12 }}>
@@ -876,7 +890,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                 </View>
               )}
               {/* ── Existing rostered shifts ─────────────────────────── */}
-              <View style={{ marginHorizontal: 16, marginTop: 8, marginBottom: 16 }} onLayout={(event) => { sectionOffsets.current.history = event.nativeEvent.layout.y; }}>
+              <View style={{ marginTop: 8, marginBottom: 16 }} onLayout={(event) => { sectionOffsets.current.history = event.nativeEvent.layout.y; }}>
                 <Text style={[sp_s.sectionLabel, { marginBottom: 10 }]}>ROSTERED SHIFTS</Text>
                 {(u?.rosteredShifts ?? []).length === 0 ? (
                   <View style={[sp_s.infoCard, { padding: 16 }]}>
@@ -896,7 +910,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                   </View>
                 )}
               </View>
-              <View style={{ marginHorizontal: 16, marginBottom: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <View style={{ marginBottom: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <Pressable onPress={() => openWorkforceView('roster')} style={{ paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, backgroundColor: BLUE + '12' }}>
                   <Text style={{ color: BLUE, fontSize: 11, fontWeight: '700' }}>Open roster</Text>
                 </Pressable>
@@ -1052,7 +1066,7 @@ const sp_s = StyleSheet.create({
   actionBtn:     { flex: 1, backgroundColor: CARD, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, paddingVertical: 16, alignItems: 'center', gap: 8, shadowColor: NAVY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 14, elevation: 1 },
   actionLabel:   { color: TEXT, fontSize: 12, fontWeight: '500' },
   sectionLabel:  { color: MUTED, fontSize: 11, fontWeight: '600', letterSpacing: 1.2, marginBottom: 8 },
-  infoCard:      { backgroundColor: CARD, borderRadius: 22, marginHorizontal: 0, marginBottom: 0, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', shadowColor: NAVY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 14, elevation: 1 },
+  infoCard:      { width: '100%', backgroundColor: CARD, borderRadius: 22, marginHorizontal: 0, marginBottom: 0, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', shadowColor: NAVY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 14, elevation: 1 },
   infoRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: BORDER },
   infoLabel:     { color: MUTED, fontSize: 13, fontWeight: '400', flex: 1 },
   infoValue:     { color: TEXT, fontSize: 13, fontWeight: '500', flex: 2, textAlign: 'right' },

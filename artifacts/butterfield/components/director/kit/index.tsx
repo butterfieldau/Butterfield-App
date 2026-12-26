@@ -282,7 +282,11 @@ export function Row({ title, subtitle, value, badge, icon, tone = 'blue', avatar
         </Pressable>
       ) : <View style={s.rowMain}>{inner}</View>}
       {right}
-      {toggle ? <Switch accessibilityLabel={title} value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: T.GREEN_ON, false: '#D5DCE5' }} /> : null}
+      {toggle ? (
+        <View style={s.switchCenter}>
+          <Switch accessibilityLabel={title} value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: T.GREEN_ON, false: '#D5DCE5' }} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -398,6 +402,7 @@ const s = StyleSheet.create({
   heroPairLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 1, color: '#B9C9D9' },
   heroPairValue: { fontSize: 17, fontWeight: '700', color: '#FFFFFF', marginTop: 3 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 16 },
+  switchCenter: { alignSelf: 'stretch', justifyContent: 'center' },
   rowDivider: { borderTopWidth: 1, borderTopColor: T.DIVIDER },
   rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingVertical: 12 },
   rowIcon: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

@@ -374,8 +374,10 @@ export function OptionsTab() {
                     <Text style={{ fontSize: 12, color: MUTED }} numberOfLines={1}>{scopeLabel}</Text>
                   </View>
                 </Pressable>
-                <Switch accessibilityLabel={`${g.name} active`} value={g.isActive ?? true} onValueChange={() => toggleGroupActive(g)}
-                  trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
+                <View style={{ alignSelf: 'stretch', justifyContent: 'center' }}>
+                  <Switch accessibilityLabel={`${g.name} active`} value={g.isActive ?? true} onValueChange={() => toggleGroupActive(g)}
+                    trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
+                </View>
               </View>
 
               {isExp && (

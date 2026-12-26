@@ -33,6 +33,7 @@ import {
 import { styles } from '@/components/director/directorOrdersStyles';
 import { normalizeOrderItems } from '@/lib/orderItems';
 import { Dropdown, Stats, Tabs, Toolbar } from '@/components/director/kit';
+import { POS_CHIP_FILTERS, type PosChipKey } from '@/components/director/PosTabContent';
 import * as Theme from '@/components/director/kit/theme';
 
 const BG = Theme.BG, SURFACE = Theme.CARD, SURFACE_RAISED = Theme.RAISED, BORDER = Theme.BORDER;
@@ -224,6 +225,9 @@ export default function DirectorOrdersScreen() {
 
   const [channelTab, setChannelTab] = useState<'app' | 'wholesale' | 'pos'>('app');
   const [posDayStr, setPosDayStr]   = useState<string>(sydneyDateStr());
+  const [posSearchQuery, setPosSearchQuery] = useState('');
+  const [posSearchOpen, setPosSearchOpen] = useState(false);
+  const [posChipFilter, setPosChipFilter] = useState<PosChipKey>('all');
   const [filter, setFilter]         = useState('active');
   const [viewMode, setViewMode]     = useState<'today' | 'week' | 'month' | 'date' | 'all'>('today');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
@@ -541,7 +545,7 @@ export default function DirectorOrdersScreen() {
           <AnalyticsStrip orders={orders} />
           {/* Live Queue — vertical grouped card */}
         {liveActiveOrders.length > 0 && (
-          <View style={ios.section}>
+          <View style={[ios.section, { marginTop: 14 }]}>
             <View style={ios.sectionRow}>
               <Text style={ios.sectionLabel}>LIVE QUEUE</Text>
               <Dropdown label="Queue" value={liveFilter} onChange={setLiveFilter}
@@ -619,6 +623,41 @@ export default function DirectorOrdersScreen() {
       titleColor={TEXT}
       subtitleColor={TEXT_MUTED}
       statusBarStyle="dark-content"
+      headerRight={channelTab === 'pos' && !isStaff ? (
+        <View style={{
+          width: posSearchOpen ? 164 : 132, flexDirection: 'row', alignItems: 'center',
+          justifyContent: 'flex-end', gap: 6,
+        }}>
+          {posSearchOpen ? (
+            <View style={{
+              flex: 1, minWidth: 0, height: 40, flexDirection: 'row', alignItems: 'center',
+              gap: 6, paddingHorizontal: 9, borderRadius: 12, borderWidth: 1,
+              borderColor: BORDER, backgroundColor: SURFACE,
+            }}>
+              <Feather name="search" size={15} color={TEXT_MUTED} />
+              <TextInput autoFocus value={posSearchQuery} onChangeText={setPosSearchQuery}
+                placeholder="Search sales" placeholderTextColor={TEXT_FAINT} returnKeyType="search"
+                style={{ flex: 1, minWidth: 0, paddingVertical: 0, color: TEXT, fontSize: 13 }} />
+              <Pressable accessibilityLabel="Close POS search"
+                onPress={() => { setPosSearchQuery(''); setPosSearchOpen(false); }} hitSlop={8}>
+                <Feather name="x" size={15} color={TEXT_MUTED} />
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <Pressable accessibilityRole="button" accessibilityLabel="Search POS sales"
+                onPress={() => { Haptics.selectionAsync(); setPosSearchOpen(true); }}
+                style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center',
+                  borderRadius: 12, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER }}>
+                <Feather name="search" size={17} color={BRAND} />
+              </Pressable>
+              <Dropdown label="Show" items={POS_CHIP_FILTERS.map(chip => ({ key: chip.key, label: chip.label }))}
+                value={posChipFilter} onChange={setPosChipFilter}
+                style={{ minHeight: 40, paddingHorizontal: 6 }} />
+            </>
+          )}
+        </View>
+      ) : undefined}
     >
       {/* ── Channel tab bar (director/manager only) ── */}
       {!isStaff && (
@@ -640,6 +679,10 @@ export default function DirectorOrdersScreen() {
         <PosTabContent
           dayStr={posDayStr}
           onSetDay={setPosDayStr}
+          searchQuery={posSearchQuery}
+          onSearchQueryChange={setPosSearchQuery}
+          chipFilter={posChipFilter}
+          onChipFilterChange={setPosChipFilter}
         />
       ) : channelTab === 'wholesale' && !isStaff ? (
         /* ── Wholesale tab ───────────────────────────────────────── */
