@@ -27,4 +27,5 @@
 - [Shared router permissions](shared-router-permissions.md) — feature-specific guards must not intercept unrelated manager sales or order requests.
 - [Manual push semantics](manual-push-semantics.md) — confirmed one-time pushes stay separate from editable announcements; provider acceptance is not device delivery.
 - [Director portal separation](director-portal-separation.md) — separate web artifact and build; shared Director source, accounts, API and database, not a mobile-app feature.
+- [Director dashboard mockup first](director-dashboard-mockup-first.md) — show dashboard redesigns as mockups first; do not change the live dashboard until explicitly asked.
 - [Wholesale statement scope](wholesale-statement-scope.md) — current recorded receivables, not invented historical ledgers; due-date ageing and explicit unrecorded-payment limits.
