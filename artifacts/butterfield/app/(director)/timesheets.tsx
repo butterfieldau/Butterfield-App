@@ -18,10 +18,11 @@ import { useAuth } from '@/context/AuthContext';
 import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApprovalActions';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import TimeWheelPicker from '@/components/TimeWheelPicker';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, TRACK, GREEN, GREEN_SOFT, AMBER, AMBER_SOFT, RED, RED_SOFT } from '@/components/director/workforceTheme';
+import { Avatar, Button, Card, EmptyCard, Group, IconButton, PAGE, Pill, SectionTitle, Segmented, StatTiles } from '@/components/director/workforceUI';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
-const INDIGO     = '#4F46E5';
+const INDIGO     = BLUE; // form accent used by the add / edit sheets
 const GLASS_BDR  = 'rgba(255,255,255,0.9)';
 type FeatherName = ComponentProps<typeof Feather>['name'];
 
@@ -307,37 +308,25 @@ function buildPaySlipHtml(summary: StaffPaySummary, shifts: DirectorShift[], fro
 type TimesheetTab = 'roster' | 'timesheets' | 'payrun';
 
 function TimesheetTabBar({ active, onChange }: { active: TimesheetTab; onChange: (t: TimesheetTab) => void }) {
-  const tabs: Array<{ key: TimesheetTab; label: string; icon: string }> = [
-    { key: 'roster',     label: 'Rosters',    icon: 'calendar' },
-    { key: 'timesheets', label: 'Timesheets', icon: 'check-square' },
-    { key: 'payrun',     label: 'Payroll',    icon: 'dollar-sign' },
-  ];
   return (
-    <View style={tb.bar}>
-      {tabs.map(t => {
-        const isActive = active === t.key;
-        return (
-          <Pressable key={t.key} onPress={() => { onChange(t.key); Haptics.selectionAsync(); }}
-            style={[tb.tab, isActive && tb.tabActive]}>
-            <Feather name={t.icon as ComponentProps<typeof Feather>['name']} size={14}
-              color={isActive ? '#fff' : MUTED} />
-            <Text style={[tb.tabText, { color: isActive ? '#fff' : MUTED }]}>{t.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Segmented
+      value={active}
+      onChange={onChange}
+      options={[
+        { key: 'roster',     label: 'Rosters',    icon: 'calendar' },
+        { key: 'timesheets', label: 'Timesheets', icon: 'check-square' },
+        { key: 'payrun',     label: 'Payroll',    icon: 'dollar-sign' },
+      ]}
+    />
   );
 }
-const tb = StyleSheet.create({
-  bar:      { flexDirection: 'row', gap: 7, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  tab:      { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
-  tabActive:{ backgroundColor: TEXT, borderColor: TEXT },
-  tabText:  { fontSize: 11, fontWeight: '600' },
-});
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
-function RosterTab({ onAddShift, onEditShift, focusDate, weekOffset, onWeekOffsetChange, focusStaffId, profileRates, rosterEstimatesByUser }: {
+function RosterTab({ weekNavigator, onOpenPerson, onAddShift, onBulkAdd, onEditShift, focusDate, weekOffset, onWeekOffsetChange, focusStaffId, profileRates, rosterEstimatesByUser }: {
+  weekNavigator: React.ReactNode;
+  onOpenPerson?: (staffId: string) => void;
   onAddShift: () => void;
+  onBulkAdd?: () => void;
   onEditShift: (shift: RosterShift) => void;
   focusDate?: Date | null;
   weekOffset: number;
@@ -346,26 +335,10 @@ function RosterTab({ onAddShift, onEditShift, focusDate, weekOffset, onWeekOffse
   profileRates: Map<string, number>;
   rosterEstimatesByUser?: Record<string, number | null>;
 }) {
-  const qc = useQueryClient();
   const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
     const day = new Date(`${today}T00:00:00.000Z`).getUTCDay(); // 0=Sun
     return (day + 6) % 7; // Mon=0 … Sun=6
-  });
-  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-
-  const deleteRosterMutation = useMutation({
-    mutationFn: (id: string) => api.director.rosterDelete(id),
-    onSuccess: async () => {
-      setConfirmRemoveId(null);
-      setRemoveError(null);
-      await qc.invalidateQueries({ queryKey: ['director-roster'] });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    },
-    onError: (e: unknown) => {
-      setRemoveError(getErrorMessage(e, 'Could not remove shift.'));
-    },
   });
 
   // When a new roster shift is added for a specific date, jump straight to that week and day.
@@ -478,245 +451,132 @@ function RosterTab({ onAddShift, onEditShift, focusDate, weekOffset, onWeekOffse
     return { ...staff, shiftCount: shifts.length, hours, payCents };
   }).filter(s => s.shiftCount > 0), [staffRows, rosterShifts, profileRates, rosterEstimatesByUser, focusStaffId]);
 
-  const STAFF_COLORS = [BLUE, PURPLE, '#EC4899', AMBER, '#06B6D4', GREEN, '#F97316', '#8B5CF6', RED, '#0EA5E9'];
-  const staffColor = (idx: number) => STAFF_COLORS[idx % STAFF_COLORS.length]!;
   const weekLabel = `${formatDate(weekStart)} – ${formatDate(weekEnd)}`;
   const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const anyPay = weekSummary.some(s => s.payCents != null);
 
+  const totalShifts = weekSummary.reduce((a, s) => a + s.shiftCount, 0);
+  const totalHours = Math.round(weekSummary.reduce((a, s) => a + s.hours, 0));
+
+  const dayMinutes = selectedDayShifts.reduce((a, s) => a + rosterShiftMinutes(s.startTime, s.endTime), 0);
+  const dayPay = selectedDayShifts.map(shift => {
+    // Prefer the server's saved roster estimate (shared out by hours), then the profile rate.
+    const week = weekSummary.find(w => w.id === shift.userId);
+    const minutes = rosterShiftMinutes(shift.startTime, shift.endTime);
+    return week?.payCents != null && week.hours > 0 ? week.payCents * (minutes / 60) / week.hours : null;
+  });
+  const dayPayCents = dayPay.length && dayPay.every(v => v != null) ? Math.round(dayPay.reduce((a, v) => a! + v!, 0)!) : null;
+
   return (
     <ScrollView
-      contentContainerStyle={{ paddingBottom: 32 }}
+      contentContainerStyle={[PAGE, rs.page]}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
     >
-      {/* ── Day strip */}
-      <View style={rs.dayStrip}>
-        {DAY_NAMES.map((dayName, i) => {
-          const isToday    = i === todayDayIdx;
-          const isSelected = i === selectedDayIdx;
-          const hasShifts  = daysWithShifts.has(i);
-          return (
-            <Pressable
-              key={i}
-              onPress={() => { setSelectedDayIdx(i); Haptics.selectionAsync(); }}
-              style={[rs.dayPill, isSelected && rs.dayPillSelected, !isSelected && isToday && rs.dayPillToday]}
-            >
-              <Text style={[rs.dayPillLabel, {
-                color: isSelected ? 'rgba(255,255,255,0.7)' : isToday ? BLUE : MUTED,
-              }]}>{dayName}</Text>
-              <Text style={[rs.dayPillNum, {
-                color: isSelected ? '#fff' : isToday ? BLUE : TEXT,
-              }]}>{days[i]?.getDate()}</Text>
-              <View style={[rs.dayPillDot, {
-                backgroundColor: hasShifts
-                  ? (isSelected ? 'rgba(255,255,255,0.6)' : isToday ? BLUE : `${TEXT}40`)
-                  : 'transparent',
-              }]} />
-            </Pressable>
-          );
-        })}
-      </View>
+      {weekNavigator}
 
-      {/* ── Live banner (only when viewing today) */}
-      {liveShifts.length > 0 && selectedDayIdx === todayDayIdx && (
-        <View style={[rs.liveBanner, { margin: 12, marginBottom: 4 }]}>
-          <View style={rs.liveDot} />
-          <Text style={rs.liveText}>{liveShifts.length} staff clocked in now</Text>
-          <Text style={{ fontSize: 12, color: MUTED, marginLeft: 'auto', flexShrink: 1 }} numberOfLines={1}>
-            {liveShifts.map(s => s.name?.split(' ')[0] ?? '').join(' · ')}
+      {/* ── Day overview */}
+      <Card style={{ gap: 10 }}>
+        <View style={rs.between}>
+          <Text style={rs.cardLabel}>
+            {selectedDayIdx === todayDayIdx ? 'Today' : DAY_NAMES[selectedDayIdx]} · {selectedDayShifts.length} {selectedDayShifts.length === 1 ? 'shift' : 'shifts'}
           </Text>
+          {selectedDayIdx === todayDayIdx && liveShifts.length > 0 && <Pill label={`${liveShifts.length} clocked in`} tone="green" />}
         </View>
-      )}
-
-      {/* ── Day label */}
-      <View style={rs.dayLabel}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={rs.dayLabelText}>
-            {DAY_NAMES[selectedDayIdx]}, {days[selectedDayIdx]?.getDate()} {MONTH_NAMES[days[selectedDayIdx]?.getMonth() ?? 0]}
-          </Text>
-          {selectedDayIdx === todayDayIdx && (
-            <View style={rs.todayBadge}>
-              <Text style={rs.todayBadgeText}>Today</Text>
-            </View>
-          )}
+        <View style={[rs.between, { alignItems: 'flex-end' }]}>
+          <Text style={rs.bigValue}>{formatDecimalHours(dayMinutes)}<Text style={rs.bigUnit}> hours</Text></Text>
+          {dayPayCents != null && <Text style={rs.cardLabel}>Est. {fmtAUD(dayPayCents)}</Text>}
         </View>
-        <Text style={{ fontSize: 12, color: MUTED }}>
-          {selectedDayShifts.length} {selectedDayShifts.length === 1 ? 'shift' : 'shifts'}
-        </Text>
-      </View>
-
-      {/* ── Shift cards */}
-      {removeError && (
-        <View style={{ marginHorizontal: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}>
-          <Feather name="alert-circle" size={15} color="#DC2626" />
-          <Text style={{ fontSize: 13, fontWeight: '600', color: '#DC2626', flex: 1 }}>{removeError}</Text>
-        </View>
-      )}
-      {rosterLoading ? (
-        <View style={{ alignItems: 'center', paddingVertical: 32 }}>
-          <ActivityIndicator color={BLUE} />
-        </View>
-      ) : selectedDayShifts.length === 0 ? (
-        <View style={rs.emptyDay}>
-          <Feather name="calendar" size={28} color={BORDER} />
-          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT, marginTop: 8 }}>No shifts rostered</Text>
-          <Text style={{ fontSize: 13, color: MUTED }}>Tap + to add shifts</Text>
-        </View>
-      ) : (
-        <View style={{ paddingHorizontal: 16, gap: 10 }}>
-          {selectedDayShifts.map((shift) => {
-            const staffIdx = staffRows.findIndex(s => s.id === shift.userId);
-            const staff    = staffRows[staffIdx];
-            const color    = staffColor(staffIdx < 0 ? 0 : staffIdx);
-            const isLive   = selectedDayIdx === todayDayIdx && liveShifts.some(ls => ls.userId === shift.userId);
-            const name     = shift.userName ?? staff?.name ?? 'Unknown';
-            const position = staff?.position ?? shift.role ?? null;
-            const isConfirming = confirmRemoveId === shift.id;
-            const isDeletingThis = deleteRosterMutation.isPending && deleteRosterMutation.variables === shift.id;
+        <View style={rs.dayStrip}>
+          {DAY_NAMES.map((dayName, i) => {
+            const isToday    = i === todayDayIdx;
+            const isSelected = i === selectedDayIdx;
             return (
-              <View key={shift.id} style={rs.shiftCard}>
-                {/* Avatar + Name + position (tap to edit) */}
-                <Pressable
-                  onPress={() => onEditShift(shift)}
-                  style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-                >
-                  <View style={{ position: 'relative', flexShrink: 0 }}>
-                    <View style={[rs.shiftAvatar, { backgroundColor: color }]}>
-                      <Text style={rs.shiftAvatarText}>{initials(name)}</Text>
-                    </View>
-                    {isLive && <View style={rs.shiftLiveDot} />}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT }} numberOfLines={1}>{name}</Text>
-                      {isLive && (
-                        <View style={rs.liveBadge}>
-                          <Text style={rs.liveBadgeText}>LIVE</Text>
-                        </View>
-                      )}
-                    </View>
-                    {position && <Text style={{ fontSize: 12, color: MUTED }}>{capitalize(position)}</Text>}
-                  </View>
-                </Pressable>
-                {/* Time + status OR remove confirmation */}
-                {isConfirming ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                    <Pressable
-                      onPress={() => setConfirmRemoveId(null)}
-                      disabled={isDeletingThis}
-                      style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: BG, borderWidth: 1, borderColor: BORDER }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: TEXT }}>Cancel</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => deleteRosterMutation.mutate(shift.id)}
-                      disabled={isDeletingThis}
-                      style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8, backgroundColor: '#DC2626', minWidth: 68, alignItems: 'center', opacity: isDeletingThis ? 0.6 : 1 }}
-                    >
-                      {isDeletingThis
-                        ? <ActivityIndicator size="small" color="#fff" />
-                        : <Text style={{ fontSize: 12, fontWeight: '700', color: '#fff' }}>Remove</Text>}
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    <Pressable onPress={() => onEditShift(shift)} style={{ alignItems: 'flex-end', gap: 4 }}>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>
-                        {formatTime12h(shift.startTime)}–{formatTime12h(shift.endTime)}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={{ fontSize: 11, color: MUTED }}>{rosterShiftHours(shift.startTime, shift.endTime)}</Text>
-                        <View style={[rs.statusPill, { backgroundColor: shift.isConfirmed ? GREEN + '18' : BLUE + '18' }]}>
-                          <Text style={[rs.statusPillText, { color: shift.isConfirmed ? GREEN : BLUE }]}>
-                            {shift.isConfirmed ? 'Confirmed' : 'Rostered'}
-                          </Text>
-                        </View>
-                      </View>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => onEditShift(shift)}
-                      hitSlop={8}
-                      accessibilityLabel={`Edit ${name}'s shift`}
-                      style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', alignItems: 'center', justifyContent: 'center' }}
-                    >
-                      <Feather name="edit-2" size={14} color={BLUE} />
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setRemoveError(null);
-                        setConfirmRemoveId(shift.id);
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      }}
-                      hitSlop={8}
-                      accessibilityLabel={`Remove ${name} from shift`}
-                      style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', alignItems: 'center', justifyContent: 'center' }}
-                    >
-                      <Feather name="trash-2" size={14} color="#DC2626" />
-                    </Pressable>
-                  </View>
-                )}
-              </View>
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => { setSelectedDayIdx(i); Haptics.selectionAsync(); }}
+                style={[rs.dayPill, isSelected && rs.dayPillSelected, !isSelected && isToday && rs.dayPillToday]}
+              >
+                <Text style={[rs.dayPillLabel, { color: isSelected ? '#fff' : MUTED }]}>{dayName}</Text>
+                <Text style={[rs.dayPillNum, { color: isSelected ? '#fff' : TEXT }]}>{days[i]?.getDate()}</Text>
+                <View style={[rs.dayPillDot, { backgroundColor: daysWithShifts.has(i) ? (isSelected ? '#fff' : BLUE) : 'transparent' }]} />
+              </Pressable>
             );
           })}
         </View>
+      </Card>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button label="Add shift" icon="plus" onPress={onAddShift} style={{ flex: 1 }} />
+        {onBulkAdd && <Button variant="soft" icon="users" label="Bulk add" onPress={onBulkAdd} />}
+      </View>
+
+      <SectionTitle
+        title={selectedDayIdx === todayDayIdx ? 'Today’s shifts' : `${DAY_NAMES[selectedDayIdx]}, ${days[selectedDayIdx]?.getDate()} ${MONTH_NAMES[days[selectedDayIdx]?.getMonth() ?? 0]}`}
+        meta={`${selectedDayShifts.length} ${selectedDayShifts.length === 1 ? 'shift' : 'shifts'}`}
+      />
+
+      {rosterLoading ? (
+        <ActivityIndicator color={BLUE} style={{ paddingVertical: 32 }} />
+      ) : selectedDayShifts.length === 0 ? (
+        <EmptyCard icon="calendar" title="No shifts rostered" sub="Tap Add shift to build this day." />
+      ) : (
+        <Group>
+          {selectedDayShifts.map((shift) => {
+            const staffIdx = staffRows.findIndex(s => s.id === shift.userId);
+            const staff    = staffRows[staffIdx];
+            const isLive   = selectedDayIdx === todayDayIdx && liveShifts.some(ls => ls.userId === shift.userId);
+            const name     = shift.userName ?? staff?.name ?? 'Unknown';
+            const position = staff?.position ?? shift.role ?? null;
+            return (
+              <Pressable key={shift.id} accessibilityRole="button" accessibilityLabel={`Edit or remove ${name}'s shift`}
+                onPress={() => onEditShift(shift)} style={rs.shiftRow}>
+                <Avatar name={name} tint={staffIdx} live={isLive} />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={rs.name} numberOfLines={1}>{name}</Text>
+                  <Text style={rs.role} numberOfLines={2}>
+                    {formatTime12h(shift.startTime)} – {formatTime12h(shift.endTime)}{position ? ` · ${capitalize(position)}` : ''}
+                  </Text>
+                </View>
+                <Pill label={shift.isConfirmed ? 'Confirmed' : 'Rostered'} tone={shift.isConfirmed ? 'green' : 'blue'} />
+                <Feather name="chevron-right" size={17} color={MUTED} />
+              </Pressable>
+            );
+          })}
+        </Group>
       )}
 
       {/* ── Week Summary */}
       {weekSummary.length > 0 && (
-        <View style={[rs.summaryCard, { margin: 16 }]}>
-          <View style={rs.summaryHeader}>
-            <Text style={rs.summaryTitle}>Week Summary</Text>
-            <Text style={{ fontSize: 11, color: MUTED }}>{weekLabel}</Text>
-          </View>
-          {/* Stats grid */}
-          <View style={{ flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
+        <>
+          <SectionTitle title="Week summary" meta={`${totalHours} hour${totalHours === 1 ? '' : 's'}`} />
+          <Group>
             {[
-              { label: 'Shifts', value: String(weekSummary.reduce((a, s) => a + s.shiftCount, 0)) },
-              { label: 'Hours',  value: `${Math.round(weekSummary.reduce((a, s) => a + s.hours, 0))}h` },
-              { label: 'Staff',  value: String(weekSummary.length) },
-            ].map(({ label, value }, i) => (
-              <View key={label} style={[rs.statCell, i < 2 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: BORDER }]}>
-                <Text style={rs.statValue}>{value}</Text>
-                <Text style={rs.statLabel}>{label}</Text>
-              </View>
-            ))}
-          </View>
-          {/* Per-staff rows */}
-          {weekSummary.map((s, i) => {
-            const color = staffColor(staffRows.findIndex(r => r.id === s.id));
-            return (
-              <View key={s.id} style={[rs.summaryRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER }]}>
-                <View style={[rs.summaryAvatar, { backgroundColor: color }]}>
-                  <Text style={{ fontSize: 8, fontWeight: '700', color: '#fff' }}>{initials(s.name)}</Text>
-                </View>
-                <Text style={{ fontSize: 13, fontWeight: '500', color: TEXT, flex: 1 }} numberOfLines={1}>{s.name}</Text>
-                <Text style={{ fontSize: 12, color: MUTED }}>{s.shiftCount} shift{s.shiftCount !== 1 ? 's' : ''}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: NAVY, minWidth: 30, textAlign: 'right' }}>
-                  {Math.round(s.hours)}h
-                </Text>
-                {s.payCents != null && (
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: GREEN, minWidth: 62, textAlign: 'right' }}>
-                    ${(s.payCents / 100).toFixed(2)}
-                  </Text>
-                )}
-              </View>
-            );
-          })}
-          {/* Total row */}
-          <View style={[rs.summaryRow, { borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: NAVY + '08' }]}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: NAVY, flex: 1 }}>TOTAL</Text>
-            <Text style={{ fontSize: 11, color: MUTED }}>{weekSummary.reduce((a, s) => a + s.shiftCount, 0)} shifts</Text>
-            <Text style={{ fontSize: 14, fontWeight: '800', color: NAVY, minWidth: 30, textAlign: 'right' }}>
-              {Math.round(weekSummary.reduce((a, s) => a + s.hours, 0))}h
-            </Text>
-            {anyPay && (
-              <Text style={{ fontSize: 13, fontWeight: '800', color: GREEN, minWidth: 62, textAlign: 'right' }}>
-                {fmtAUD(weekSummary.reduce((a, s) => a + (s.payCents ?? 0), 0))}
-              </Text>
-            )}
-          </View>
-        </View>
+              ...weekSummary.map(s => (
+                <Pressable key={s.id} style={rs.shiftRow} disabled={!onOpenPerson}
+                  accessibilityRole={onOpenPerson ? 'button' : undefined} accessibilityLabel={onOpenPerson ? `Open ${s.name}'s staff profile` : undefined}
+                  onPress={() => onOpenPerson?.(s.id)}>
+                  <Avatar name={s.name} tint={staffRows.findIndex(r => r.id === s.id)} size={34} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={rs.name} numberOfLines={1}>{s.name}</Text>
+                    <Text style={rs.role}>{s.shiftCount} shift{s.shiftCount !== 1 ? 's' : ''}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={rs.name}>{Math.round(s.hours)}h</Text>
+                    {s.payCents != null && <Text style={rs.role}>{fmtAUD(s.payCents)}</Text>}
+                  </View>
+                  {onOpenPerson && <Feather name="chevron-right" size={17} color={MUTED} />}
+                </Pressable>
+              )),
+              <View key="total" style={[rs.shiftRow, { backgroundColor: BLUE_SOFT }]}>
+                <Text style={[rs.name, { flex: 1 }]}>Total · {totalShifts} shift{totalShifts === 1 ? '' : 's'}</Text>
+                <Text style={rs.name}>{totalHours}h{anyPay ? ` · ${fmtAUD(weekSummary.reduce((a, s) => a + (s.payCents ?? 0), 0))}` : ''}</Text>
+              </View>,
+            ]}
+          </Group>
+        </>
       )}
     </ScrollView>
   );
@@ -746,16 +606,12 @@ function SharedWeekNavigator({
   const context = weekOffset === 0 ? 'Current week' : weekOffset > 0 ? `${weekOffset} week${weekOffset === 1 ? '' : 's'} ahead` : `${Math.abs(weekOffset)} week${weekOffset === -1 ? '' : 's'} ago`;
   return (
     <View style={rs.weekNav}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Previous week" onPress={() => { onChange(weekOffset - 1); Haptics.selectionAsync(); }} style={rs.navBtn}>
-        <Feather name="chevron-left" size={18} color={TEXT} />
-      </Pressable>
+      <IconButton icon="chevron-left" label="Previous week" onPress={() => { onChange(weekOffset - 1); Haptics.selectionAsync(); }} />
       <View style={{ alignItems: 'center', flex: 1 }}>
-        <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT }}>{label}</Text>
-        <Text style={{ fontSize: 11, color: weekOffset === 0 ? BLUE : MUTED, marginTop: 1 }}>{context}</Text>
+        <Text style={{ fontSize: 15, fontWeight: '800', color: TEXT }}>{label}</Text>
+        <Text style={{ fontSize: 12, color: weekOffset === 0 ? BLUE : MUTED, marginTop: 1, fontWeight: '600' }}>{context}</Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Next week" onPress={() => { onChange(weekOffset + 1); Haptics.selectionAsync(); }} style={rs.navBtn}>
-        <Feather name="chevron-right" size={18} color={TEXT} />
-      </Pressable>
+      <IconButton icon="chevron-right" label="Next week" onPress={() => { onChange(weekOffset + 1); Haptics.selectionAsync(); }} />
     </View>
   );
 }
@@ -977,93 +833,93 @@ function WorkforceReconciliationPanel({
     return focusedStaffId ? all.filter(employee => employee.id === focusedStaffId) : all;
   }, [staff, rosters, shifts, weekStart, profileRates, laborCostsByUser, rosterEstimatesByUser, focusedStaffId]);
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ color: TEXT, fontSize: 14, fontWeight: '700' }}>Weekly workforce comparison</Text>
-        <Text style={{ color: MUTED, fontSize: 11 }}>{employees.length} employees</Text>
-      </View>
+    <View style={{ gap: 12 }}>
+      <SectionTitle title="Weekly workforce comparison" meta={`${employees.length} employee${employees.length === 1 ? '' : 's'}`} />
       {employees.length === 0 ? (
-        <View style={[sc.empty, { padding: 20 }]}>
-          <Text style={sc.emptyTitle}>No roster or attendance this week</Text>
-          <Text style={sc.emptySub}>Rostered shifts appear here as schedule only, not as worked hours.</Text>
-        </View>
-      ) : employees.map(employee => {
-        const isExpanded = expanded === employee.id;
-        return (
-          <View key={employee.id} style={{ backgroundColor: CARD, borderRadius: 13, borderWidth: 1, borderColor: employee.exceptions.length ? '#FCD34D' : BORDER, overflow: 'hidden' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11 }}>
-              <Pressable accessibilityRole="button" onPress={() => setExpanded(isExpanded ? null : employee.id)} style={{ flex: 1, minWidth: 0 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ color: TEXT, fontSize: 13, fontWeight: '700', flexShrink: 1 }} numberOfLines={1}>{employee.name}</Text>
-                  <Text style={{ color: MUTED, fontSize: 10 }}>{capitalize(employee.position)}</Text>
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 7 }}>
-                  {[
-                    ['Scheduled', formatHours(employee.scheduledMinutes / 60)],
-                    ['Actual', formatHours(employee.actualMinutes / 60)],
-                    ['Break', formatHours(employee.breakMinutes / 60)],
-                    ['Payable', formatHours(employee.payableMinutes / 60)],
-                    ['Roster est.', employee.rosterEstimateCents == null ? '—' : fmtAUD(employee.rosterEstimateCents)],
-                    ['Actual wages', employee.wageCents == null ? '—' : fmtAUD(employee.wageCents)],
-                  ].map(([label, value]) => (
-                    <View key={label} style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 7, backgroundColor: BG }}>
-                      <Text style={{ color: MUTED, fontSize: 9 }}>{label}</Text>
-                      <Text style={{ color: TEXT, fontSize: 10, fontWeight: '700' }}>{value}</Text>
+        <EmptyCard icon="users" title="No roster or attendance this week" sub="Rostered shifts appear here as schedule only, not as worked hours." />
+      ) : (
+        <Group>
+          {employees.map((employee, index) => {
+            const isExpanded = expanded === employee.id;
+            const ratio = employee.scheduledMinutes > 0 ? Math.min(1, employee.actualMinutes / employee.scheduledMinutes) : 0;
+            return (
+              <View key={employee.id}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
+                  onPress={() => setExpanded(isExpanded ? null : employee.id)} style={rs.shiftRow}>
+                  <Avatar name={employee.name} tint={index} size={36} />
+                  <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                      <Text style={[rs.name, { flexShrink: 1 }]} numberOfLines={1}>{employee.name}</Text>
+                      <Text style={rs.role}>{formatHours(employee.actualMinutes / 60)} of {formatHours(employee.scheduledMinutes / 60)}</Text>
                     </View>
-                  ))}
-                </View>
-                {employee.exceptions.length > 0 && (
-                  <Text style={{ color: '#92400E', fontSize: 10, fontWeight: '600', marginTop: 6 }}>
-                    {employee.exceptions.join(' · ')}
-                  </Text>
-                )}
-              </Pressable>
-              {!isManager && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Open ${employee.name}'s staff profile`}
-                  onPress={() => router.push({ pathname: '/(director)/users', params: { mode: 'staff', staffId: employee.id } } as any)}
-                  style={{ paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: BLUE + '12' }}>
-                  <Text style={{ color: BLUE, fontSize: 10, fontWeight: '700' }}>Profile</Text>
-                </Pressable>
-              )}
-              <Feather name={isExpanded ? 'chevron-up' : 'chevron-down'} size={15} color={MUTED} />
-            </View>
-            {isExpanded && (
-              <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, paddingHorizontal: 11, paddingVertical: 5 }}>
-                {employee.daily.map(day => (
-                  <View key={day.date} style={{ paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
-                    <Text style={{ color: TEXT, fontSize: 11, fontWeight: '700' }}>
-                      {new Date(`${day.date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}
-                    </Text>
-                    {day.roster.length === 0 && day.unmatchedAttendance.length === 0 ? (
-                      <Text style={{ color: MUTED, fontSize: 10, marginTop: 3 }}>No roster or attendance</Text>
-                    ) : null}
-                    {day.matched.map(({ roster, attendance }) => (
-                      <Text key={roster.id} style={{ color: TEXT, fontSize: 10, marginTop: 3 }}>
-                        Roster {roster.startTime}–{roster.endTime} · Clock {fmtTimeShort(attendance.clockIn)}–{attendance.clockOut ? fmtTimeShort(attendance.clockOut) : 'Open'} · {attendance.unpaidBreakMins ?? 0}m break · {attendance.clockOut ? formatHours(Math.max(0, attendanceMinutes(attendance) - (attendance.unpaidBreakMins ?? 0)) / 60) : '—'} payable
-                      </Text>
-                    ))}
-                    {day.roster.filter(roster => !day.matched.some(matched => matched.roster.id === roster.id)).map(roster => (
-                      <Text key={roster.id} style={{ color: MUTED, fontSize: 10, marginTop: 3 }}>
-                        Roster {roster.startTime}–{roster.endTime} · No clock record
-                      </Text>
-                    ))}
-                    {day.unmatchedAttendance.map(attendance => (
-                      <Text key={attendance.id} style={{ color: '#92400E', fontSize: 10, marginTop: 3 }}>
-                        Unscheduled clock {fmtTimeShort(attendance.clockIn)}–{attendance.clockOut ? fmtTimeShort(attendance.clockOut) : 'Open'}
-                      </Text>
-                    ))}
-                    {day.exceptions.length > 0 && (
-                      <Text style={{ color: RED, fontSize: 10, fontWeight: '600', marginTop: 4 }}>{day.exceptions.join(' · ')}</Text>
+                    <View style={rs.track}><View style={[rs.fill, { width: `${ratio * 100}%` }]} /></View>
+                    {employee.exceptions.length > 0 && (
+                      <Text style={{ color: AMBER, fontSize: 12, fontWeight: '600' }}>{employee.exceptions.join(' · ')}</Text>
                     )}
                   </View>
-                ))}
+                  <Feather name={isExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={MUTED} />
+                </Pressable>
+                {isExpanded && (
+                  <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {[
+                        ['Scheduled', formatHours(employee.scheduledMinutes / 60)],
+                        ['Actual', formatHours(employee.actualMinutes / 60)],
+                        ['Break', formatHours(employee.breakMinutes / 60)],
+                        ['Payable', formatHours(employee.payableMinutes / 60)],
+                        ['Roster est.', employee.rosterEstimateCents == null ? '—' : fmtAUD(employee.rosterEstimateCents)],
+                        ['Actual wages', employee.wageCents == null ? '—' : fmtAUD(employee.wageCents)],
+                      ].map(([label, value]) => (
+                        <View key={label} style={rs.metric}>
+                          <Text style={rs.role}>{label}</Text>
+                          <Text style={rs.name}>{value}</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <Text style={rs.role}>{capitalize(employee.position)}</Text>
+                    {employee.daily.map(day => (
+                      <View key={day.date} style={{ paddingTop: 8, borderTopWidth: 1, borderTopColor: BORDER, gap: 3 }}>
+                        <Text style={{ color: TEXT, fontSize: 13, fontWeight: '700' }}>
+                          {new Date(`${day.date}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}
+                        </Text>
+                        {day.roster.length === 0 && day.unmatchedAttendance.length === 0 ? (
+                          <Text style={rs.role}>No roster or attendance</Text>
+                        ) : null}
+                        {day.matched.map(({ roster, attendance }) => (
+                          <Text key={roster.id} style={{ color: TEXT, fontSize: 12, lineHeight: 17 }}>
+                            Roster {roster.startTime}–{roster.endTime} · Clock {fmtTimeShort(attendance.clockIn)}–{attendance.clockOut ? fmtTimeShort(attendance.clockOut) : 'Open'} · {attendance.unpaidBreakMins ?? 0}m break · {attendance.clockOut ? formatHours(Math.max(0, attendanceMinutes(attendance) - (attendance.unpaidBreakMins ?? 0)) / 60) : '—'} payable
+                          </Text>
+                        ))}
+                        {day.roster.filter(roster => !day.matched.some(matched => matched.roster.id === roster.id)).map(roster => (
+                          <Text key={roster.id} style={rs.role}>Roster {roster.startTime}–{roster.endTime} · No clock record</Text>
+                        ))}
+                        {day.unmatchedAttendance.map(attendance => (
+                          <Text key={attendance.id} style={{ color: AMBER, fontSize: 12 }}>
+                            Unscheduled clock {fmtTimeShort(attendance.clockIn)}–{attendance.clockOut ? fmtTimeShort(attendance.clockOut) : 'Open'}
+                          </Text>
+                        ))}
+                        {day.exceptions.length > 0 && (
+                          <Text style={{ color: RED, fontSize: 12, fontWeight: '600' }}>{day.exceptions.join(' · ')}</Text>
+                        )}
+                      </View>
+                    ))}
+                    {!isManager && (
+                      <Button variant="soft" icon="user" label="Profile" accessibilityLabel={`Open ${employee.name}'s staff profile`}
+                        onPress={() => router.push({ pathname: '/(director)/users', params: { mode: 'staff', staffId: employee.id } } as any)} />
+                    )}
+                  </View>
+                )}
               </View>
-            )}
-          </View>
-        );
-      })}
+            );
+          })}
+        </Group>
+      )}
     </View>
   );
+}
+
+function formatDecimalHours(minutes: number): string {
+  return String(Math.round(minutes / 6) / 10);
 }
 
 function rosterShiftHours(startTime: string, endTime: string): string {
@@ -1076,52 +932,38 @@ function rosterShiftHours(startTime: string, endTime: string): string {
 }
 
 const rs = StyleSheet.create({
-  // Navigation
-  navBtn:          { width: 34, height: 34, borderRadius: 9, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER, alignItems: 'center', justifyContent: 'center' },
-  weekNav:         { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  // Day strip
-  dayStrip:        { flexDirection: 'row', gap: 4, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  dayPill:         { flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 7, borderRadius: 10 },
-  dayPillSelected: { backgroundColor: TEXT },
-  dayPillToday:    { backgroundColor: BLUE + '12' },
-  dayPillLabel:    { fontSize: 9, fontWeight: '600', letterSpacing: 0.2, marginBottom: 2 },
-  dayPillNum:      { fontSize: 16, fontWeight: '700', lineHeight: 18 },
-  dayPillDot:      { marginTop: 4, width: 4, height: 4, borderRadius: 2 },
-  // Live
-  liveBanner:      { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: GREEN + '12', borderRadius: 10, padding: 9, borderWidth: 1, borderColor: GREEN + '30' },
-  liveDot:         { width: 7, height: 7, borderRadius: 4, backgroundColor: GREEN },
-  liveText:        { fontSize: 12, color: GREEN, fontWeight: '600' },
-  liveBadge:       { backgroundColor: GREEN + '18', borderRadius: 99, paddingHorizontal: 5, paddingVertical: 1 },
-  liveBadgeText:   { fontSize: 9, fontWeight: '700', color: GREEN },
-  // Day label
-  dayLabel:        { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  dayLabelText:    { fontSize: 17, fontWeight: '700', color: TEXT },
-  todayBadge:      { backgroundColor: BLUE + '18', borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 },
-  todayBadgeText:  { fontSize: 11, fontWeight: '600', color: BLUE },
-  // Shift cards
-  shiftCard:       { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, paddingHorizontal: 14, backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER },
-  shiftAvatar:     { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  shiftAvatarText: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  shiftLiveDot:    { position: 'absolute', bottom: 0, right: 0, width: 12, height: 12, borderRadius: 6, backgroundColor: GREEN, borderWidth: 2, borderColor: CARD },
-  statusPill:      { borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2 },
-  statusPillText:  { fontSize: 10, fontWeight: '600' },
-  // Empty
-  emptyDay:        { marginHorizontal: 16, padding: 32, alignItems: 'center', backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER },
-  // Summary
-  summaryCard:     { backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' },
-  summaryHeader:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  summaryTitle:    { fontSize: 13, fontWeight: '700', color: TEXT },
-  summaryRow:      { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 14 },
-  summaryAvatar:   { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  statCell:        { flex: 1, paddingVertical: 10, alignItems: 'center' },
-  statValue:       { fontSize: 18, fontWeight: '700', color: TEXT },
-  statLabel:       { fontSize: 11, color: MUTED, marginTop: 1 },
+  between:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardLabel:       { fontSize: 13, fontWeight: '600', color: MUTED },
+  bigValue:        { fontSize: 38, fontWeight: '800', letterSpacing: -1.4, color: TEXT },
+  bigUnit:         { fontSize: 14, fontWeight: '600', letterSpacing: 0, color: MUTED },
+  navBtn:          { width: 36, height: 36, borderRadius: 12, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
+  page:            { padding: 16, paddingBottom: 48, gap: 12 },
+  weekNav:         { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: CARD, borderRadius: 16 },
+  dayStrip:        { flexDirection: 'row', gap: 2 },
+  dayPill:         { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 14 },
+  dayPillSelected: { backgroundColor: BLUE },
+  dayPillToday:    { backgroundColor: BLUE_SOFT },
+  dayPillLabel:    { fontSize: 11, fontWeight: '600', marginBottom: 3 },
+  dayPillNum:      { fontSize: 18, fontWeight: '800' },
+  dayPillDot:      { marginTop: 4, width: 5, height: 5, borderRadius: 3 },
+  liveBanner:      { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: CARD, borderRadius: 16, padding: 12 },
+  errorBar:        { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 14, backgroundColor: RED_SOFT },
+  shiftRow:        { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  shiftMain:       { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name:            { fontSize: 14, fontWeight: '700', color: TEXT },
+  time:            { fontSize: 13, color: TEXT },
+  role:            { fontSize: 12, color: MUTED },
+  smallBtn:        { minHeight: 36, paddingHorizontal: 11, borderRadius: 11 },
+  track:           { height: 6, borderRadius: 3, backgroundColor: TRACK, overflow: 'hidden' },
+  fill:            { height: 6, borderRadius: 3, backgroundColor: BLUE },
+  metric:          { flexGrow: 1, flexBasis: '30%', backgroundColor: BG, borderRadius: 12, padding: 10, gap: 2 },
 });
 
 // ── Payroll Tab ───────────────────────────────────────────────────────────────
 function PayRunTab({
-  payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
+  weekNavigator, payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
 }: {
+  weekNavigator: React.ReactNode;
   payrollSummary: StaffPaySummary[];
   rangeShifts: DirectorShift[];
   rangeStart: Date;
@@ -1134,6 +976,7 @@ function PayRunTab({
   const [exporting,   setExporting]   = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [confirmFinalize, setConfirmFinalize] = useState(false);
+  const [openStaffId, setOpenStaffId] = useState<string | null>(null);
   const runQuery = useQuery({
     queryKey: ['director-payroll-run', weekStart],
     queryFn: () => api.director.payrollRun(weekStart),
@@ -1242,243 +1085,166 @@ function PayRunTab({
     } finally { setExporting(false); }
   };
 
+  const statusLabel = run ? (run.status === 'finalized' ? 'Finalized' : 'Draft') : 'Preview';
+
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={[PAGE, rs.page]} showsVerticalScrollIndicator={false}>
+      {weekNavigator}
+
+      {/* ── Wages summary */}
+      <View style={pr.heroCard}>
+        <Text style={pr.heroLabel}>Approved payable wages</Text>
+        <Text style={pr.heroAmount} numberOfLines={1} adjustsFontSizeToFit>{run ? fmtAUD(run.actualPayableCents) : fmtAUD(totalGross)}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={pr.heroMeta}>{formatHours(totalHours)} · {payrollSummary.length} staff{pending > 0 ? ` · ${pending} need review` : ''}</Text>
+          <Pill label={statusLabel} tone={run?.status === 'finalized' ? 'green' : run ? 'amber' : 'blue'} />
+        </View>
+      </View>
+
+      {/* ── Review → finalize */}
       {!isManager && (
-        <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 12, padding: 14, backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER }}>
-          {runQuery.isLoading && <ActivityIndicator color={BLUE} style={{ alignSelf: 'flex-start', marginBottom: 8 }} />}
+        <View style={{ gap: 8 }}>
+          {runQuery.isLoading && <ActivityIndicator color={BLUE} />}
           {runQuery.isError && (
-            <Pressable onPress={() => { void runQuery.refetch(); }} style={{ marginBottom: 8 }}>
-              <Text style={{ color: RED, fontSize: 11, fontWeight: '600' }}>Payroll history failed to load. Tap to retry.</Text>
+            <Pressable accessibilityRole="button" onPress={() => { void runQuery.refetch(); }}>
+              <Text accessibilityRole="alert" style={{ color: RED, fontSize: 13, fontWeight: '600' }}>Payroll history failed to load. Tap to retry.</Text>
             </Pressable>
           )}
-          <Text style={{ fontSize: 13, fontWeight: '700', color: TEXT }}>
-            {run ? (run.status === 'finalized' ? 'Finalized payroll snapshot' : 'Payroll review draft') : 'Payroll review'}
-          </Text>
-          {run ? (
+          {!run ? (
             <>
-              <Text style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 18 }}>
-                Roster estimate {fmtAUD(run.rosterEstimatedCents)} · approved payable wages {fmtAUD(run.actualPayableCents)} · {run.approvedShiftCount} shifts
+              <Button label="Prepare payroll review" icon="file-text"
+                busy={createRunMutation.isPending}
+                disabled={approvedCount === 0 || runQuery.isLoading || runQuery.isError}
+                onPress={() => createRunMutation.mutate()} />
+              <Text style={[pr.cardText, approvedCount === 0 && { color: AMBER }]}>
+                {approvedCount === 0 ? 'Approve at least one completed shift first.' : 'Prepares a fixed review draft from approved shifts and current pay rules.'}
               </Text>
-              <Text style={{ fontSize: 11, color: MUTED, marginTop: 3 }}>
-                Saved rates and roster details stay unchanged if staff profiles are updated later.
-              </Text>
-              {run.rosterSnapshot.some(shift => shift.estimatedPayCents == null) && (
-                <Text style={{ fontSize: 11, color: AMBER, marginTop: 4 }}>
-                  Roster estimate is partial because some scheduled shifts have no saved hourly rate.
-                </Text>
-              )}
-              {run.status === 'draft' && (confirmFinalize ? (
-                <View style={{ marginTop: 10, padding: 11, borderRadius: 10, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FED7AA', gap: 8 }}>
-                  <Text style={{ color: '#92400E', fontSize: 12, fontWeight: '700' }}>Confirm finalization?</Text>
-                  <Text style={{ color: '#92400E', fontSize: 11, lineHeight: 16 }}>This locks this week’s saved pay and roster snapshots.</Text>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Pressable onPress={() => setConfirmFinalize(false)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: CARD }}>
-                      <Text style={{ color: TEXT, fontSize: 11, fontWeight: '600' }}>Keep reviewing</Text>
-                    </Pressable>
-                    <Pressable onPress={() => finalizeRunMutation.mutate(run.id)} disabled={finalizeRunMutation.isPending}
-                      style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: NAVY, opacity: finalizeRunMutation.isPending ? 0.5 : 1 }}>
-                      {finalizeRunMutation.isPending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Confirm finalization</Text>}
-                    </Pressable>
-                  </View>
-                </View>
-              ) : (
-                <Pressable onPress={() => setConfirmFinalize(true)} style={{ alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, backgroundColor: NAVY }}>
-                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Review and finalize payroll</Text>
-                </Pressable>
-              ))}
             </>
+          ) : run.status === 'draft' && confirmFinalize ? (
+            <View style={pr.confirmBox}>
+              <Text style={{ color: AMBER, fontSize: 14, fontWeight: '700' }}>Confirm finalization?</Text>
+              <Text style={{ color: AMBER, fontSize: 13 }}>This locks this week’s saved pay and roster snapshots.</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Button label="Keep reviewing" variant="plain" onPress={() => setConfirmFinalize(false)} />
+                <Button label="Confirm finalization" busy={finalizeRunMutation.isPending} onPress={() => finalizeRunMutation.mutate(run.id)} />
+              </View>
+            </View>
           ) : (
+            <Button icon="check-circle" disabled={run.status !== 'draft'}
+              label={run.status === 'draft' ? 'Review and finalize payroll' : 'Payroll finalized'}
+              onPress={() => setConfirmFinalize(true)} />
+          )}
+          {run && (
             <>
-              <Text style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 18 }}>
-                Prepare a fixed review draft using completed approved shifts and current staff pay rules.
-              </Text>
-              <Pressable onPress={() => createRunMutation.mutate()} disabled={createRunMutation.isPending || approvedCount === 0 || runQuery.isLoading || runQuery.isError}
-                style={{ alignSelf: 'flex-start', marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, backgroundColor: BLUE, opacity: createRunMutation.isPending || approvedCount === 0 || runQuery.isLoading || runQuery.isError ? 0.5 : 1 }}>
-                {createRunMutation.isPending ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Prepare payroll review</Text>}
-              </Pressable>
-              {approvedCount === 0 && <Text style={{ color: AMBER, fontSize: 11, marginTop: 6 }}>Approve at least one completed shift first.</Text>}
+              <Text style={pr.cardText}>Roster estimate {fmtAUD(run.rosterEstimatedCents)} · {run.approvedShiftCount} approved shifts. Saved rates stay unchanged if profiles are updated later.</Text>
+              {run.rosterSnapshot.some(shift => shift.estimatedPayCents == null) && (
+                <Text style={[pr.cardText, { color: AMBER }]}>Roster estimate is partial because some scheduled shifts have no saved hourly rate.</Text>
+              )}
             </>
           )}
         </View>
       )}
 
-      {/* Hero wages card */}
-      <View style={[pr.heroCard, { marginHorizontal: 16, marginBottom: 12 }]}>
-        <View style={pr.heroCircle1} /><View style={pr.heroCircle2} />
-        <Text style={pr.heroLabel}>{run ? 'SNAPSHOTTED APPROVED PAYABLE WAGES' : 'APPROVED PAYABLE WAGES PREVIEW'}</Text>
-        <Text style={pr.heroAmount}>{run ? fmtAUD(run.actualPayableCents) : fmtAUD(totalGross)}</Text>
-        <View style={{ flexDirection: 'row', gap: 24, marginTop: 10 }}>
-          {([
-            [formatHours(totalHours), 'Total Hours'],
-            [`${payrollSummary.length} staff`, 'Employees'],
-            [pending > 0 ? `${pending} Pending` : 'All Clear', pending > 0 ? 'Need Review' : 'Status'],
-          ] as const).map(([val, lbl]) => (
-            <View key={lbl}>
-              <Text style={pr.heroStatVal}>{val}</Text>
-              <Text style={pr.heroStatLbl}>{lbl}</Text>
-            </View>
-          ))}
-        </View>
-        {!isManager && (
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-            <Pressable onPress={downloadAllPaySlips} disabled={exporting || payrollSummary.length === 0 || run?.status !== 'finalized'}
-              style={[pr.heroBtn, { backgroundColor: BLUE, opacity: (exporting || payrollSummary.length === 0 || run?.status !== 'finalized') ? 0.5 : 1 }]}>
-              {exporting
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <><Feather name="download" size={13} color="#fff" /><Text style={pr.heroBtnText}>Finalized Pay Slips</Text></>}
-            </Pressable>
-          </View>
-        )}
-      </View>
-
-      {/* Staff pay cards */}
-      <View style={{ paddingHorizontal: 16, gap: 10 }}>
-        <Text style={{ fontSize: 11, fontWeight: '700', color: MUTED, letterSpacing: 0.8, marginBottom: 2 }}>STAFF PAY SUMMARY</Text>
-
-        {payrollSummary.length === 0 && (
-          <View style={sc.empty}>
-            <Feather name="dollar-sign" size={36} color={BORDER} />
-            <Text style={sc.emptyTitle}>No completed shifts</Text>
-            <Text style={sc.emptySub}>Clock-out times are needed to calculate pay.</Text>
-          </View>
-        )}
-
-        {payrollSummary.map((s) => {
-          const hasAllApproved = s.pendingShifts === 0;
-          const staffShifts    = rangeShifts.filter(sh => sh.userId === s.userId && sh.clockOut);
-          const rateCents      = staffShifts[0]?.hourlyRateCents ?? 0;
-          const taxEstPerson   = Math.round(s.totalPayCents * 0.2);
-          const netPerson      = s.totalPayCents - taxEstPerson;
-          const isExporting    = exportingId === s.userId;
-
-          return (
-            <View key={s.userId} style={pr.staffCard}>
-              {/* Header */}
-              <View style={pr.staffHeader}>
-                <View style={[py.avatar, { backgroundColor: hasAllApproved ? GREEN + '20' : AMBER + '20' }]}>
-                  <Text style={[py.avatarText, { color: hasAllApproved ? GREEN : AMBER }]}>{initials(s.name)}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={pr.staffName} numberOfLines={1}>{s.name}</Text>
-                  <Text style={pr.staffSub}>{capitalize(s.position)} · {rateCents ? `$${(rateCents/100).toFixed(2)}/hr` : 'No rate'}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
-                  <Text style={pr.staffGross}>{s.hasRate ? fmtAUD(s.totalPayCents) : '—'}</Text>
-                  <View style={[pr.statusBadge, {
-                    backgroundColor: hasAllApproved ? GREEN + '15' : AMBER + '15',
-                    borderColor:     hasAllApproved ? GREEN + '40' : AMBER + '40',
-                  }]}>
-                    <Text style={[pr.statusBadgeText, { color: hasAllApproved ? GREEN : AMBER }]}>
-                      {hasAllApproved ? 'Approved' : `${s.pendingShifts} pending`}
-                    </Text>
+      {/* ── Staff pay */}
+      <SectionTitle title="Staff pay" meta={fmtAUD(totalGross)} />
+      {payrollSummary.length === 0 ? (
+        <EmptyCard icon="dollar-sign" title="No completed shifts" sub="Clock-out times are needed to calculate pay." />
+      ) : (
+        <Group>
+          {payrollSummary.map((s, index) => {
+            const hasAllApproved = s.pendingShifts === 0;
+            const staffShifts    = rangeShifts.filter(sh => sh.userId === s.userId && sh.clockOut);
+            const rateCents      = staffShifts[0]?.hourlyRateCents ?? 0;
+            const taxEstPerson   = Math.round(s.totalPayCents * 0.2);
+            const netPerson      = s.totalPayCents - taxEstPerson;
+            const isOpen         = openStaffId === s.userId;
+            return (
+              <View key={s.userId}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }}
+                  onPress={() => setOpenStaffId(isOpen ? null : s.userId)} style={rs.shiftRow}>
+                  <Avatar name={s.name} tint={index} />
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text style={rs.name} numberOfLines={1}>{s.name}</Text>
+                    <Text style={rs.role} numberOfLines={1}>{capitalize(s.position)} · {s.totalHours.toFixed(1)}h</Text>
                   </View>
-                </View>
-              </View>
-
-              {/* Breakdown */}
-              <View style={pr.breakdownRow}>
-                {([
-                  { label: 'Hours',   val: `${s.totalHours.toFixed(1)}h`, color: TEXT },
-                  { label: 'Tax Est.',val: s.hasRate ? fmtAUD(taxEstPerson) : '—', color: RED },
-                  { label: 'Net Pay', val: s.hasRate ? fmtAUD(netPerson)    : '—', color: GREEN },
-                  { label: 'Shifts',  val: `${s.approvedShifts + s.pendingShifts}`, color: TEXT },
-                ] as const).map((item, j) => (
-                  <View key={item.label} style={[pr.breakdownItem, j < 3 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: BORDER }]}>
-                    <Text style={pr.breakdownLabel}>{item.label}</Text>
-                    <Text style={[pr.breakdownValue, { color: item.color }]}>{item.val}</Text>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <Text style={pr.gross}>{s.hasRate ? fmtAUD(s.totalPayCents) : '—'}</Text>
+                    {!hasAllApproved && <Pill label={`${s.pendingShifts} pending`} tone="amber" />}
                   </View>
-                ))}
+                  <Feather name={isOpen ? 'chevron-down' : 'chevron-right'} size={17} color={MUTED} />
+                </Pressable>
+                {isOpen && (
+                  <View style={pr.detail}>
+                    {([
+                      ['Hourly rate', rateCents ? `${fmtAUD(rateCents)}/hr` : 'No rate'],
+                      ['Shifts', `${s.approvedShifts + s.pendingShifts}`],
+                      ['Tax Est.', s.hasRate ? `−${fmtAUD(taxEstPerson)}` : '—'],
+                      ['Net Pay', s.hasRate ? fmtAUD(netPerson) : '—'],
+                    ] as const).map(([label, value]) => (
+                      <View key={label} style={pr.line}>
+                        <Text style={pr.lineLabel}>{label}</Text>
+                        <Text style={pr.lineValue}>{value}</Text>
+                      </View>
+                    ))}
+                    {!isManager && (
+                      <>
+                        <Button variant="soft" icon="download" label="Pay Slip PDF" busy={exportingId === s.userId}
+                          disabled={run?.status !== 'finalized'} onPress={() => downloadPaySlip(s)} />
+                        {run?.status !== 'finalized' && <Text style={rs.role}>Pay slips unlock once payroll is finalized.</Text>}
+                      </>
+                    )}
+                  </View>
+                )}
               </View>
+            );
+          })}
+        </Group>
+      )}
 
-              {/* Actions */}
-              {!isManager && (
-                <View style={pr.actionsRow}>
-                  <Pressable onPress={() => downloadPaySlip(s)} disabled={isExporting || run?.status !== 'finalized'}
-                    style={[pr.actionBtn, { flex: 1, borderColor: BLUE, backgroundColor: BLUE + '10', opacity: isExporting || run?.status !== 'finalized' ? 0.5 : 1 }]}>
-                    {isExporting
-                      ? <ActivityIndicator size="small" color={BLUE} />
-                      : <><Feather name="download" size={13} color={BLUE} /><Text style={[pr.actionBtnText, { color: BLUE }]}>Pay Slip PDF</Text></>}
-                  </Pressable>
-                  {s.pendingShifts > 0 && (
-                    <View style={[pr.actionBtn, { borderColor: AMBER + '60', backgroundColor: AMBER + '10' }]}>
-                      <Feather name="alert-circle" size={13} color={AMBER} />
-                      <Text style={[pr.actionBtnText, { color: AMBER }]}>{s.pendingShifts} to approve</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
-          );
-        })}
-
-        {/* Totals */}
-        {payrollSummary.length > 0 && (
-          <View style={pr.totalsCard}>
+      {payrollSummary.length > 0 && (
+        <>
+          <SectionTitle title="Totals" />
+          <Group>
             {([
-              { label: 'Total Hours Worked',   val: formatHours(totalHours), color: TEXT },
-              { label: 'Estimated Tax (20%)',   val: fmtAUD(taxEst),         color: RED },
-              { label: 'Superannuation (11%)',  val: fmtAUD(superAmt),       color: BLUE },
-              { label: 'Net Payroll (Est.)',     val: fmtAUD(netPay),         color: GREEN },
-            ] as const).map((item, i) => (
-              <View key={item.label} style={[pr.totalsRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER }]}>
-                <Text style={pr.totalsLabel}>{item.label}</Text>
-                <Text style={[pr.totalsValue, { color: item.color }]}>{item.val}</Text>
+              ['Total hours worked', formatHours(totalHours)],
+              ['Gross total', fmtAUD(totalGross)],
+              ['Estimated tax (20%)', `−${fmtAUD(taxEst)}`],
+              ['Net payroll (est.)', fmtAUD(netPay)],
+              ['Superannuation (11%)', fmtAUD(superAmt)],
+            ] as const).map(([label, value]) => (
+              <View key={label} style={[pr.line, { paddingHorizontal: 14, paddingVertical: 13 }]}>
+                <Text style={pr.lineLabel}>{label}</Text>
+                <Text style={pr.lineValue}>{value}</Text>
               </View>
             ))}
-            <View style={[pr.totalsRow, { borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: NAVY + '07' }]}>
-              <Text style={[pr.totalsLabel, { fontSize: 14, fontWeight: '700', color: NAVY }]}>GROSS TOTAL</Text>
-              <Text style={[pr.totalsValue, { fontSize: 17, color: NAVY }]}>{fmtAUD(totalGross)}</Text>
-            </View>
-          </View>
-        )}
+          </Group>
+        </>
+      )}
 
-        {/* Compliance notice */}
-        <View style={pr.complianceCard}>
-          <Feather name="info" size={14} color={BLUE} />
-          <View style={{ flex: 1 }}>
-            <Text style={pr.complianceTitle}>Super & Entitlements</Text>
-            <Text style={pr.complianceSub}>SGC super at 11%. Verify award rates and leave accrual before exporting to payroll. Tax estimates are indicative only.</Text>
-          </View>
-        </View>
-      </View>
+      {!isManager && (
+        <Button variant="soft" icon="download" label="Download pay slips" busy={exporting}
+          disabled={payrollSummary.length === 0 || run?.status !== 'finalized'} onPress={downloadAllPaySlips} />
+      )}
+
+      <Text style={pr.note}>SGC super at 11%. Verify award rates and leave accrual before exporting to payroll. Tax estimates are indicative only.</Text>
     </ScrollView>
   );
 }
 
 const pr = StyleSheet.create({
-  periodChip:      { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
-  periodChipText:  { fontSize: 12, fontWeight: '600' },
-  heroCard:        { backgroundColor: NAVY, borderRadius: 18, padding: 20, position: 'relative', overflow: 'hidden' },
-  heroCircle1:     { position: 'absolute', right: -20, top: -20, width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.06)' },
-  heroCircle2:     { position: 'absolute', right: 20, bottom: -30, width: 90, height: 90, borderRadius: 45, backgroundColor: 'rgba(255,255,255,0.04)' },
-  heroLabel:       { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.5)', letterSpacing: 1, marginBottom: 4, textTransform: 'uppercase' },
-  heroAmount:      { fontSize: 36, fontWeight: '800', color: '#fff', letterSpacing: -1 },
-  heroStatVal:     { fontSize: 14, fontWeight: '700', color: '#fff' },
-  heroStatLbl:     { fontSize: 10, color: 'rgba(255,255,255,0.5)', marginTop: 1 },
-  heroBtn:         { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 10 },
-  heroBtnText:     { color: '#fff', fontSize: 12, fontWeight: '700' },
-  staffCard:       { backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' },
-  staffHeader:     { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  staffName:       { fontSize: 14, fontWeight: '700', color: TEXT },
-  staffSub:        { fontSize: 11, color: MUTED, marginTop: 1 },
-  staffGross:      { fontSize: 15, fontWeight: '800', color: NAVY },
-  statusBadge:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, marginTop: 3 },
-  statusBadgeText: { fontSize: 10, fontWeight: '700' },
-  breakdownRow:    { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  breakdownItem:   { flex: 1, padding: 10, alignItems: 'center' },
-  breakdownLabel:  { fontSize: 8, fontWeight: '700', color: MUTED, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 2 },
-  breakdownValue:  { fontSize: 12, fontWeight: '700' },
-  actionsRow:      { flexDirection: 'row', gap: 8, padding: 10 },
-  actionBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 9, borderWidth: 1 },
-  actionBtnText:   { fontSize: 12, fontWeight: '600' },
-  totalsCard:      { backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' },
-  totalsRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14 },
-  totalsLabel:     { fontSize: 12, fontWeight: '600', color: MUTED },
-  totalsValue:     { fontSize: 14, fontWeight: '700' },
-  complianceCard:  { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: BLUE + '08', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BLUE + '25' },
-  complianceTitle: { fontSize: 12, fontWeight: '700', color: BLUE, marginBottom: 2 },
-  complianceSub:   { fontSize: 11, color: MUTED, lineHeight: 16 },
+  heroCard:    { backgroundColor: NAVY, borderRadius: 22, padding: 20, gap: 6 },
+  heroLabel:   { flex: 1, fontSize: 12, fontWeight: '600', color: '#B9C8DC' },
+  heroAmount:  { fontSize: 42, fontWeight: '800', color: '#fff', letterSpacing: -1.4 },
+  heroMeta:    { fontSize: 13, color: '#B9C8DC' },
+  cardTitle:   { fontSize: 16, fontWeight: '800', color: TEXT },
+  cardText:    { fontSize: 13, color: MUTED, lineHeight: 19 },
+  confirmBox:  { padding: 12, borderRadius: 14, backgroundColor: AMBER_SOFT, gap: 8 },
+  gross:       { fontSize: 15, fontWeight: '800', color: TEXT },
+  detail:      { paddingHorizontal: 14, paddingBottom: 14, gap: 8 },
+  line:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  lineLabel:   { fontSize: 13, color: MUTED },
+  lineValue:   { fontSize: 14, fontWeight: '700', color: TEXT },
+  note:        { fontSize: 12, color: MUTED, textAlign: 'center', lineHeight: 18, paddingHorizontal: 12 },
 });
 
 // ── Staff Picker Overlay (avoids nested <Modal> glitches on Safari / iOS) ─────
@@ -2721,6 +2487,7 @@ export default function DirectorTimesheetsScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [bulkVisible,  setBulkVisible]  = useState(false);
   const [exporting,    setExporting]    = useState(false);
+  const [payMenuOpen,  setPayMenuOpen]  = useState(false);
   const [selectMode,   setSelectMode]   = useState(false);
   const [selectedIds,  setSelectedIds]  = useState<string[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
@@ -2959,76 +2726,47 @@ export default function DirectorTimesheetsScreen() {
     } finally { setExporting(false); }
   };
 
+  const weekCompleted = rangeShifts.filter(s => !!s.clockOut && (personFilter === 'all' || s.userId === personFilter));
+  const weekApproved = weekCompleted.filter(s => !!s.approvedAt).length;
+
   return (
     <DirectorStandaloneScreen
-      title="Timesheets"
+      title={activeTab === 'roster' ? 'Rosters' : activeTab === 'payrun' ? 'Payroll' : 'Timesheets'}
+      subtitle={
+        activeTab === 'roster'
+          ? new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Australia/Sydney' })
+          : activeTab === 'payrun'
+            ? `Week ending ${rangeEnd.toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`
+            : isLoading ? 'Loading shifts…'
+              : weekCompleted.length === 0 ? 'No completed shifts this week'
+              : `${weekApproved} of ${weekCompleted.length} shift${weekCompleted.length === 1 ? '' : 's'} approved`
+      }
+      largeTitle
+      backgroundColor={BG}
       headerRight={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {canBulkDelete && activeTab === 'timesheets' && filtered.length > 0 && (
-            <Pressable
-              onPress={() => {
-                if (selectMode) {
-                  exitSelectMode();
-                } else {
-                  setBulkDeleteNotice(null);
-                  setBulkDeleteError(null);
-                  setSelectMode(true);
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={selectMode ? 'Exit timesheet selection mode' : 'Select timesheets to delete'}
-              style={[
-                sc.selectToggleBtn,
-                selectMode && sc.selectToggleBtnActive,
-              ]}
-            >
-              <Feather name={selectMode ? 'x' : 'check-square'} size={13} color={selectMode ? '#fff' : RED} />
-              <Text style={[sc.selectToggleBtnText, selectMode && { color: '#fff' }]}>
-                {selectMode ? 'Done' : 'Select'}
-              </Text>
-            </Pressable>
-          )}
-          {activeTab === 'timesheets' && !isManager && filtered.filter(s => s.clockOut).length > 0 && (
-            <Pressable onPress={handleExport} disabled={exporting}
-              style={[sc.exportBtn, { opacity: exporting ? 0.6 : 1 }]}>
-              {exporting
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <><Feather name="download" size={13} color="#fff" /><Text style={sc.exportBtnText}>Export</Text></>}
-            </Pressable>
-          )}
-          {Platform.OS === 'web' && (activeTab === 'roster' || activeTab === 'timesheets') && (
-            <Pressable
-              onPress={() => {
-                setModalTarget(activeTab === 'roster' ? 'roster' : 'timesheet');
-                setBulkVisible(true);
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EEF2FF', borderWidth: 1, borderColor: '#C7D2FE', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10 }}
-            >
-              <Feather name="users" size={14} color={INDIGO} />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: INDIGO }}>Bulk Add</Text>
-            </Pressable>
-          )}
-          {(activeTab === 'roster' || activeTab === 'timesheets') && (
-            <Pressable onPress={openAdd} style={sc.addBtn}>
-              <Feather name="plus" size={20} color="#fff" />
-            </Pressable>
-          )}
-        </View>
+        <Pressable
+          onPress={activeTab === 'payrun' ? () => setPayMenuOpen(open => !open) : openAdd}
+          style={sc.addBtn} accessibilityRole="button"
+          accessibilityLabel={activeTab === 'roster' ? 'Add roster shift' : activeTab === 'payrun' ? 'Payroll options' : 'Add timesheet'}>
+          <Feather name={activeTab === 'payrun' ? 'more-horizontal' : 'plus'} size={22} color={TEXT} />
+        </Pressable>
       }
     >
-      {/* ── Tab bar ─────────────────────────────────────────────────────── */}
-      <TimesheetTabBar active={activeTab} onChange={setActiveTab} />
-      <SharedWeekNavigator
-        weekOffset={weekOffset}
-        weekStart={rangeStart}
-        weekEnd={rangeEnd}
-        onChange={setWeekOffset}
-      />
+      <View style={[PAGE, { paddingHorizontal: 16, paddingVertical: 8, gap: 8 }]}>
+        <TimesheetTabBar active={activeTab} onChange={tab => { setPayMenuOpen(false); setActiveTab(tab); }} />
+        {payMenuOpen && activeTab === 'payrun' && (
+          <Button variant="plain" icon="refresh-cw" label="Refresh payroll"
+            onPress={() => { setPayMenuOpen(false); void refetch(); void qc.invalidateQueries({ queryKey: ['director-payroll-run', weekStartStr] }); }} />
+        )}
+      </View>
 
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
         <RosterTab
+          weekNavigator={<SharedWeekNavigator weekOffset={weekOffset} weekStart={rangeStart} weekEnd={rangeEnd} onChange={setWeekOffset} />}
           onAddShift={openAdd}
+          onOpenPerson={isManager ? undefined : id => router.push({ pathname: '/(director)/users', params: { mode: 'staff', staffId: id } } as any)}
+          onBulkAdd={Platform.OS === 'web' ? () => { setModalTarget('roster'); setBulkVisible(true); } : undefined}
           onEditShift={openEditRoster}
           focusDate={rosterFocusDate}
           weekOffset={weekOffset}
@@ -3042,6 +2780,7 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
       {activeTab === 'payrun' && (
         <PayRunTab
+          weekNavigator={<SharedWeekNavigator weekOffset={weekOffset} weekStart={rangeStart} weekEnd={rangeEnd} onChange={setWeekOffset} />}
           payrollSummary={payrollSummary}
           rangeShifts={rangeShifts}
           rangeStart={rangeStart}
@@ -3055,7 +2794,7 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Timesheets tab ───────────────────────────────────────────────── */}
       {activeTab === 'timesheets' && (
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={[PAGE, { paddingTop: 12, paddingBottom: 48 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
       >
@@ -3142,86 +2881,43 @@ export default function DirectorTimesheetsScreen() {
           </View>
         )}
 
-        {/* ── Status filter chips ──────────────────────────────────────────── */}
-        <View style={sc.chipRow}>
-          {(['all', 'pending', 'approved'] as const).map(s => (
-            <Pressable key={s} onPress={() => { setStatusFilter(s); Haptics.selectionAsync(); }}
-              style={[sc.chip,
-                s === 'all'      && statusFilter === s && { backgroundColor: TEXT,  borderColor: TEXT },
-                s === 'pending'  && statusFilter === s && { backgroundColor: AMBER, borderColor: AMBER },
-                s === 'approved' && statusFilter === s && { backgroundColor: GREEN, borderColor: GREEN },
-                statusFilter !== s && { backgroundColor: CARD },
-              ]}>
-              <Text style={[sc.chipText, statusFilter === s && { color: '#fff' }]}>
-                {s === 'all' ? 'All' : s === 'pending' ? 'Pending' : 'Approved'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <View style={{ paddingHorizontal: 16, gap: 12 }}>
+          <SharedWeekNavigator weekOffset={weekOffset} weekStart={rangeStart} weekEnd={rangeEnd} onChange={setWeekOffset} />
 
-        <View style={{ paddingHorizontal: 16, gap: 14 }}>
-          {/* ── Summary strip ────────────────────────────────────────────────── */}
-          <View style={sc.summaryRow}>
-            <View style={sc.summaryCard}>
-              <Text style={sc.summaryLabel}>HOURS</Text>
-              <Text style={sc.summaryValue}>{formatHours(stats.totalHrs)}</Text>
-            </View>
-            {!isManager && (
-              <View style={sc.summaryCard}>
-                <Text style={sc.summaryLabel}>OWING</Text>
-                <Text style={[sc.summaryValue, { color: BLUE }]}>{fmtAUD(stats.totalOwing)}</Text>
-              </View>
-            )}
-            <View style={sc.summaryCard}>
-              <Text style={sc.summaryLabel}>SHIFTS</Text>
-              <Text style={sc.summaryValue}>{stats.completed}</Text>
-            </View>
-          </View>
+          <StatTiles items={[
+            { icon: 'clock', value: formatHours(stats.totalHrs), label: 'Hours' },
+            ...(!isManager ? [{ icon: 'dollar-sign' as const, value: fmtAUD(stats.totalOwing), label: 'Owing', tone: 'green' as const }] : []),
+            { icon: 'check-square', value: String(stats.completed), label: 'Shifts', tone: 'amber' },
+          ]} />
 
-          <WorkforceReconciliationPanel
-            staff={workforceStaffData?.data ?? []}
-            rosters={rosterData?.data ?? []}
-            shifts={rangeShifts}
-            weekStart={rangeStart}
-            profileRates={profileRates}
-            isManager={isManager}
-            focusedStaffId={routeParams.staffId}
-            laborCostsByUser={data?.laborCostsByUser}
-            rosterEstimatesByUser={rosterData?.rosterEstimatesByUser}
-          />
-
-          {/* ── Person filter pills ──────────────────────────────────────────── */}
-          {people.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-              <Pressable onPress={() => { setPersonFilter('all'); Haptics.selectionAsync(); }}
-                style={[sc.personPill, personFilter === 'all' && { backgroundColor: '#000', borderColor: '#000' }]}>
-                <Text style={[sc.personPillText, { color: personFilter === 'all' ? '#fff' : TEXT }]}>All</Text>
-              </Pressable>
-              {people.map(p => {
-                const active = personFilter === p.id;
-                return (
-                  <Pressable key={p.id} onPress={() => { setPersonFilter(p.id); Haptics.selectionAsync(); }}
-                    style={[sc.personPill, active && { backgroundColor: '#000', borderColor: '#000' }]}>
-                    <Text style={[sc.personPillText, { color: active ? '#fff' : TEXT }]}>{p.name.split(' ')[0]}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-
-          {Platform.OS === 'web' && !isLoading && (
+          {!isLoading && (
             <BulkTimesheetApprovalActions
               key={`${rangeStart.getTime()}-${rangeEnd.getTime()}-${personFilter}`}
               shifts={rangeShifts}
               personId={personFilter}
-              rangeLabel={`${fmtShortDate(rangeStart)} – ${fmtShortDate(rangeEnd)}`}
             />
           )}
 
-          {/* ── Payroll summary (director only, all-people view) ─────────────── */}
-          {!isManager && personFilter === 'all' && statusFilter === 'all' && payrollSummary.length > 0 && (
-            <PayrollCard summaries={payrollSummary} />
+          <Segmented
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[{ key: 'all', label: 'All' }, { key: 'pending', label: 'Pending' }, { key: 'approved', label: 'Approved' }]}
+          />
+
+          {/* ── Person filter pills ──────────────────────────────────────────── */}
+          {(people.length > 1 || personFilter !== 'all') && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {[{ id: 'all', name: 'All staff' }, ...people].map(p => {
+                const active = personFilter === p.id;
+                return (
+                  <Pressable key={p.id} accessibilityRole="button" accessibilityState={{ selected: active }}
+                    onPress={() => { setPersonFilter(p.id); Haptics.selectionAsync(); }}
+                    style={[sc.personPill, active && { backgroundColor: NAVY }]}>
+                    <Text style={[sc.personPillText, { color: active ? '#fff' : TEXT }]}>{p.id === 'all' ? p.name : p.name.split(' ')[0]}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           )}
 
           {/* ── Desktop bulk-delete notice / selection toolbar ────────────────── */}
@@ -3329,60 +3025,80 @@ export default function DirectorTimesheetsScreen() {
 
           {/* ── Loading / empty ──────────────────────────────────────────────── */}
           {isLoading ? (
-            <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-              <ActivityIndicator color={BLUE} />
-            </View>
+            <ActivityIndicator color={BLUE} style={{ paddingVertical: 40 }} />
           ) : sections.length === 0 ? (
-            <View style={sc.empty}>
-              <Feather name="clock" size={36} color={BORDER} />
-              <Text style={sc.emptyTitle}>No shifts found</Text>
-              <Text style={sc.emptySub}>Try a different date range or filter.</Text>
-            </View>
+            <EmptyCard icon="clock" title="No shifts found" sub="Try a different date range or filter." />
           ) : (
-            sections.map((section, si) => {
+            sections.map((section) => {
               const allDaySelected = section.shifts.length > 0 && section.shifts.every(s => selectedIdSet.has(s.id));
               return (
-              <View key={section.key} style={{ gap: 8 }}>
-                {/* Section header */}
-                <View style={sc.sectionHeader}>
-                  <Text style={sc.sectionDate}>{section.label}</Text>
+              <View key={section.key} style={{ gap: 10 }}>
+                <SectionTitle title={section.label} meta={section.totalHrs > 0 ? formatHours(section.totalHrs) : undefined}>
                   {canBulkDelete && selectMode && (
-                    <Pressable
-                      onPress={() => toggleSelectDay(section.shifts)}
-                      style={sc.selectDayBtn}
-                    >
-                      <Text style={sc.selectDayText}>
-                        {allDaySelected ? 'Deselect day' : 'Select day'}
-                      </Text>
+                    <Pressable onPress={() => toggleSelectDay(section.shifts)} style={sc.selectDayBtn}>
+                      <Text style={sc.selectDayText}>{allDaySelected ? 'Deselect day' : 'Select day'}</Text>
                     </Pressable>
                   )}
-                  {section.totalHrs > 0 && (
-                    <View style={sc.sectionHrsBadge}>
-                      <Text style={sc.sectionHrsText}>{formatHours(section.totalHrs)}</Text>
-                    </View>
-                  )}
-                </View>
-                {/* Shift cards */}
-                {section.shifts.map(shift => (
-                  <ShiftCard
-                    key={shift.id}
-                    shift={shift}
-                    isManager={isManager}
-                    selectable={canBulkDelete && selectMode}
-                    selected={selectedIdSet.has(shift.id)}
-                    onPress={() => {
-                      if (canBulkDelete && selectMode) {
-                        toggleShiftSelected(shift.id);
-                      } else {
-                        openEdit(shift);
-                      }
-                    }}
-                  />
-                ))}
+                </SectionTitle>
+                <Group>
+                  {section.shifts.map(shift => (
+                    <ShiftCard
+                      key={shift.id}
+                      shift={shift}
+                      isManager={isManager}
+                      selectable={canBulkDelete && selectMode}
+                      selected={selectedIdSet.has(shift.id)}
+                      onPress={() => {
+                        if (canBulkDelete && selectMode) {
+                          toggleShiftSelected(shift.id);
+                        } else {
+                          openEdit(shift);
+                        }
+                      }}
+                    />
+                  ))}
+                </Group>
               </View>
               );
             })
           )}
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {!isManager && stats.completed > 0 && (
+              <Button variant="soft" icon="download" label="Export" busy={exporting} style={sc.action} onPress={handleExport} />
+            )}
+            {Platform.OS === 'web' && (
+              <Button variant="soft" icon="users" label="Bulk add" style={sc.action}
+                onPress={() => { setModalTarget('timesheet'); setBulkVisible(true); }} />
+            )}
+            {canBulkDelete && filtered.length > 0 && (
+              <Button
+                variant={selectMode ? 'soft' : 'dangerSoft'} icon={selectMode ? 'x' : 'check-square'} label={selectMode ? 'Done' : 'Select'}
+                accessibilityLabel={selectMode ? 'Exit timesheet selection mode' : 'Select timesheets to delete'} style={sc.action}
+                onPress={() => {
+                  if (selectMode) {
+                    exitSelectMode();
+                  } else {
+                    setBulkDeleteNotice(null);
+                    setBulkDeleteError(null);
+                    setSelectMode(true);
+                  }
+                }}
+              />
+            )}
+          </View>
+
+          <WorkforceReconciliationPanel
+            staff={workforceStaffData?.data ?? []}
+            rosters={rosterData?.data ?? []}
+            shifts={rangeShifts}
+            weekStart={rangeStart}
+            profileRates={profileRates}
+            isManager={isManager}
+            focusedStaffId={routeParams.staffId}
+            laborCostsByUser={data?.laborCostsByUser}
+            rosterEstimatesByUser={rosterData?.rosterEstimatesByUser}
+          />
         </View>
       </ScrollView>
       )}
@@ -3446,130 +3162,31 @@ function ShiftCard({ shift, isManager, selectable = false, selected = false, onP
     <Pressable onPress={onPress}
       accessibilityRole={selectable ? 'checkbox' : 'button'}
       accessibilityState={selectable ? { checked: selected } : undefined}
-      style={({ pressed }) => [
-        sc.shiftCard,
-        selectable && selected && sc.shiftCardSelected,
-        pressed && { opacity: 0.75 },
-      ]}>
-      {/* Left accent line */}
-      <View style={[sc.shiftAccent, {
-        backgroundColor: selectable && selected ? RED : isActive ? GREEN : isApproved ? GREEN : AMBER,
-      }]} />
-
+      style={({ pressed }) => [sc.shiftRow, selectable && selected && { backgroundColor: RED_SOFT }, pressed && { opacity: 0.7 }]}>
       {selectable && (
-        <View style={sc.checkboxCol}>
-          <View style={[sc.checkboxBox, selected && sc.checkboxBoxChecked]}>
-            {selected && <Feather name="check" size={13} color="#fff" />}
-          </View>
+        <View style={[sc.checkboxBox, selected && sc.checkboxBoxChecked]}>
+          {selected && <Feather name="check" size={13} color="#fff" />}
         </View>
       )}
-
-      <View style={{ flex: 1, padding: 12, gap: 8 }}>
-        {/* Row 1: Avatar + Name + status badge */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={[sc.avatar, {
-            backgroundColor: isActive ? '#EBF8FF' : isApproved ? '#DCFCE7' : '#F9FAFB',
-          }]}>
-            <Text style={[sc.avatarText, {
-              color: isActive ? BLUE : isApproved ? GREEN : MUTED,
-            }]}>{initials(shift.name ?? '?')}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={sc.shiftName}>{shift.name ?? 'Unknown'}</Text>
-            {shift.position && (
-              <Text style={[sc.shiftRole, { color: MUTED }]}>{capitalize(shift.position)}, Butterfield</Text>
-            )}
-          </View>
-          {isActive ? (
-            <View style={[sc.badge, { backgroundColor: '#E0F2FE', borderColor: BLUE }]}>
-              <View style={sc.liveDot} />
-              <Text style={[sc.badgeText, { color: BLUE }]}>Live</Text>
-            </View>
-          ) : isApproved ? (
-            <View style={[sc.badge, { backgroundColor: '#DCFCE7', borderColor: GREEN }]}>
-              <Feather name="check" size={10} color={GREEN} />
-              <Text style={[sc.badgeText, { color: GREEN }]}>Approved</Text>
-            </View>
-          ) : (
-            <View style={[sc.badge, { backgroundColor: '#FFF7ED', borderColor: AMBER }]}>
-              <Text style={[sc.badgeText, { color: AMBER }]}>Pending</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Row 2: Time range + hours */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={sc.timeText}>{fmtTimeShort(shift.clockIn)}</Text>
-            <Text style={{ color: MUTED, fontSize: 13 }}>→</Text>
-            <Text style={[sc.timeText, { color: isActive ? GREEN : TEXT }]}>
-              {isActive ? 'Active' : shift.clockOut ? fmtTimeShort(shift.clockOut) : '—'}
-            </Text>
-            {brk > 0 && (
-              <Text style={[sc.breakNote, { color: MUTED }]}> · {brk}m break</Text>
-            )}
-          </View>
-          {!isActive && hrs > 0 && (
-            <Text style={sc.durationText}>{formatHours(hrs)}</Text>
-          )}
-        </View>
-
-        {/* Row 3: Pay (director only) */}
+      <Avatar name={shift.name ?? '?'} tint={isActive ? 0 : isApproved ? 1 : 2} live={isActive} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={sc.shiftName} numberOfLines={1}>{shift.name ?? 'Unknown'}</Text>
+        <Text style={sc.timeText}>
+          {fmtTimeShort(shift.clockIn)} – {isActive ? 'Active' : shift.clockOut ? fmtTimeShort(shift.clockOut) : '—'}
+        </Text>
+        {shift.position || brk > 0 ? (
+          <Text style={sc.meta} numberOfLines={1}>{[shift.position ? capitalize(shift.position) : null, brk > 0 ? `${brk}m break` : null].filter(Boolean).join(' · ')}</Text>
+        ) : null}
         {!isManager && !isActive && shift.hourlyRateCents != null && (
-          <View style={sc.payRow}>
-            <Feather name="dollar-sign" size={11} color={MUTED} />
-            <Text style={[sc.payText, { color: MUTED }]}>
-              ${(shift.hourlyRateCents / 100).toFixed(2)}/hr · {fmtAUD(Math.round(hrs * shift.hourlyRateCents))} owing
-            </Text>
-          </View>
+          <Text style={sc.meta}>${(shift.hourlyRateCents / 100).toFixed(2)}/hr · {fmtAUD(Math.round(hrs * shift.hourlyRateCents))} owing</Text>
         )}
       </View>
-    </Pressable>
-  );
-}
-
-// ── Payroll Card ───────────────────────────────────────────────────────────────
-function PayrollCard({ summaries }: { summaries: StaffPaySummary[] }) {
-  if (summaries.length === 0) return null;
-  const totalPay   = summaries.reduce((a, s) => a + s.totalPayCents, 0);
-  const totalHours = summaries.reduce((a, s) => a + s.totalHours, 0);
-  const pending    = summaries.reduce((a, s) => a + s.pendingShifts, 0);
-  return (
-    <View style={py.card}>
-      <View style={py.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={py.title}>Payroll Summary</Text>
-          <Text style={[py.sub, { color: MUTED }]}>
-            {totalHours.toFixed(1)}h · {summaries.length} staff
-            {pending > 0 ? ` · ${pending} pending` : ''}
-          </Text>
-        </View>
-        <Text style={[py.total, { color: TEXT }]}>{fmtAUD(totalPay)}</Text>
+      <View style={{ alignItems: 'flex-end', gap: 5 }}>
+        {!isActive && hrs > 0 && <Text style={sc.durationText}>{formatHours(hrs)}</Text>}
+        <Pill label={isActive ? 'Live' : isApproved ? 'Approved' : 'Pending'} tone={isActive ? 'blue' : isApproved ? 'green' : 'amber'} />
       </View>
-      {summaries.map((s, i) => (
-        <View key={s.userId} style={[py.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER }]}>
-          <View style={[py.avatar, { backgroundColor: s.pendingShifts > 0 ? '#FFF7ED' : '#DCFCE7' }]}>
-            <Text style={[py.avatarText, { color: s.pendingShifts > 0 ? AMBER : GREEN }]}>{initials(s.name)}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={py.name}>{s.name}</Text>
-            <Text style={[py.pos, { color: MUTED }]}>
-              {capitalize(s.position)} · {s.totalHours.toFixed(1)}h
-              {s.pendingShifts > 0 && <Text style={{ color: AMBER }}> · {s.pendingShifts} pending</Text>}
-            </Text>
-          </View>
-          {s.hasRate
-            ? <Text style={[py.amt, { color: s.pendingShifts > 0 ? AMBER : GREEN }]}>{fmtAUD(s.totalPayCents)}</Text>
-            : <Text style={[py.noRate, { color: MUTED }]}>No rate</Text>}
-        </View>
-      ))}
-      {pending > 0 && (
-        <View style={[py.warn, { backgroundColor: '#FFF7ED', borderColor: '#FED7AA' }]}>
-          <Feather name="alert-circle" size={13} color={AMBER} />
-          <Text style={[py.warnText, { color: '#92400E' }]}>Approve all shifts before processing payroll</Text>
-        </View>
-      )}
-    </View>
+      {!selectable && <Feather name="chevron-right" size={18} color={MUTED} />}
+    </Pressable>
   );
 }
 
@@ -3578,44 +3195,17 @@ const sc = StyleSheet.create({
   topBar:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12 },
   locationPill:  { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: CARD, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: BORDER },
   locationText:  { fontSize: 13, fontWeight: '600', color: TEXT },
-  chipRow:       { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
-  chip:          { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: BORDER },
-  chipText:      { fontSize: 13, fontWeight: '600', color: TEXT },
-  summaryRow:    { flexDirection: 'row', gap: 10 },
-  summaryCard:   { flex: 1, padding: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, gap: 4, backgroundColor: CARD, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
-  summaryLabel:  { fontSize: 9, fontWeight: '600', letterSpacing: 0.8, color: MUTED },
-  summaryValue:  { fontSize: 18, fontWeight: '700', color: TEXT },
-  personPill:    { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
+  personPill:    { minHeight: 36, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 18, backgroundColor: CARD },
   personPillText:{ fontSize: 13, fontWeight: '600' },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 2, marginTop: 4 },
-  sectionDate:   { fontSize: 14, fontWeight: '700', color: TEXT, flex: 1 },
-  sectionHrsBadge:{ backgroundColor: BG, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  sectionHrsText:{ fontSize: 12, fontWeight: '600', color: MUTED },
-  empty:         { alignItems: 'center', gap: 10, padding: 40, borderRadius: 16, borderWidth: 1, backgroundColor: CARD, borderColor: BORDER },
-  emptyTitle:    { fontSize: 16, fontWeight: '600', color: TEXT },
-  emptySub:      { fontSize: 13, color: MUTED, textAlign: 'center' },
-  // Shift card
-  shiftCard:     { flexDirection: 'row', backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  shiftAccent:   { width: 4, flexShrink: 0 },
-  avatar:        { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  avatarText:    { fontSize: 13, fontWeight: '700' },
-  shiftName:     { fontSize: 15, fontWeight: '600', color: TEXT },
-  shiftRole:     { fontSize: 12, marginTop: 1 },
-  badge:         { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1 },
-  badgeText:     { fontSize: 11, fontWeight: '600' },
-  liveDot:       { width: 6, height: 6, borderRadius: 3, backgroundColor: BLUE },
-  timeText:      { fontSize: 14, fontWeight: '600', color: TEXT },
-  breakNote:     { fontSize: 12 },
-  durationText:  { fontSize: 14, fontWeight: '700', color: TEXT },
-  payRow:        { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  payText:       { fontSize: 11 },
-  // Header buttons
-  selectToggleBtn:      { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10 },
-  selectToggleBtnActive:{ backgroundColor: TEXT, borderColor: TEXT },
-  selectToggleBtnText:  { fontSize: 12, fontWeight: '700', color: RED },
-  exportBtn:     { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: BLUE, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  exportBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  addBtn:        { width: 36, height: 36, borderRadius: 18, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
+  action:        { flexGrow: 1, flexBasis: 100 },
+  addBtn:        { width: 42, height: 42, borderRadius: 21, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center', shadowColor: NAVY, shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  linkRow:       { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, backgroundColor: CARD, borderRadius: 18 },
+  linkIcon:      { width: 36, height: 36, borderRadius: 12, backgroundColor: BLUE_SOFT, alignItems: 'center', justifyContent: 'center' },
+  shiftRow:      { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, backgroundColor: CARD },
+  shiftName:     { fontSize: 14, fontWeight: '700', color: TEXT },
+  meta:          { fontSize: 12, color: MUTED },
+  timeText:      { fontSize: 13, color: TEXT },
+  durationText:  { fontSize: 15, fontWeight: '800', color: TEXT },
   // Desktop bulk-delete controls
   bulkBar:          { backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: '#FECACA', padding: 14, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   bulkBarRow:       { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
@@ -3646,21 +3236,4 @@ const sc = StyleSheet.create({
   customPanelDivider: { width: StyleSheet.hairlineWidth, backgroundColor: BORDER, marginHorizontal: 8 },
   customApplyBtn:   { backgroundColor: BLUE, borderRadius: 12, height: 44, alignItems: 'center', justifyContent: 'center' },
   customApplyBtnText:{ color: '#fff', fontSize: 15, fontWeight: '700' },
-});
-
-const py = StyleSheet.create({
-  card:      { backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER, padding: 16, gap: 0 },
-  header:    { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 14 },
-  title:     { fontSize: 15, fontWeight: '700', color: TEXT },
-  sub:       { fontSize: 12, marginTop: 2 },
-  total:     { fontSize: 18, fontWeight: '700' },
-  row:       { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  avatar:    { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  avatarText:{ fontSize: 13, fontWeight: '700' },
-  name:      { fontSize: 14, fontWeight: '600', color: TEXT },
-  pos:       { fontSize: 12, marginTop: 1 },
-  amt:       { fontSize: 15, fontWeight: '700' },
-  noRate:    { fontSize: 13, fontWeight: '500' },
-  warn:      { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, borderWidth: 1, marginTop: 8 },
-  warnText:  { flex: 1, fontSize: 12, fontWeight: '500' },
 });

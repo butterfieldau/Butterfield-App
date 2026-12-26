@@ -12,6 +12,7 @@ interface Props {
   children: ReactNode;
   backgroundColor?: string;
   onBack?: () => void;
+  largeTitle?: boolean; // native-only presentation; the browser header already leads with the title
 }
 
 export function DirectorStandaloneScreen({ title, subtitle, headerRight, headerBottom, children, onBack }: Props) {

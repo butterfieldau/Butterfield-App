@@ -19,6 +19,8 @@ interface Props {
   children: ReactNode;
   backgroundColor?: string;
   onBack?: () => void;
+  /** Large left-aligned heading below the back / action row. */
+  largeTitle?: boolean;
 }
 
 export function DirectorStandaloneScreen({
@@ -29,6 +31,7 @@ export function DirectorStandaloneScreen({
   children,
   backgroundColor = CONTENT_BG,
   onBack,
+  largeTitle = false,
 }: Props) {
   const insets = useSafeAreaInsets();
 
@@ -51,9 +54,21 @@ export function DirectorStandaloneScreen({
       <StatusBar barStyle="dark-content" />
 
       {/* Fills the status-bar height so the header row starts below the camera */}
-      <View style={{ height: insets.top, backgroundColor: HEADER_BG }} />
+      <View style={{ height: insets.top, backgroundColor: largeTitle ? backgroundColor : HEADER_BG }} />
 
       {/* Three-column header row — title is always screen-centred */}
+      {largeTitle ? (
+        <View style={ss.largeWrap}>
+          <View style={ss.largeRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={handleBack} style={ss.largeBack} hitSlop={12}>
+              <Feather name="chevron-left" size={26} color={NAVY} />
+            </Pressable>
+            <Text accessibilityRole="header" style={ss.largeTitle} numberOfLines={1}>{title}</Text>
+            {headerRight ?? null}
+          </View>
+          {subtitle ? <Text style={ss.largeSub}>{subtitle}</Text> : null}
+        </View>
+      ) : (
       <View style={ss.header}>
         {/* Left side: back button, flex:1 mirrors the right side */}
         <View style={ss.sideLeft}>
@@ -73,6 +88,7 @@ export function DirectorStandaloneScreen({
           {headerRight ?? null}
         </View>
       </View>
+      )}
 
       {/* Optional sub-header row (search bar, filter chips, etc.) */}
       {headerBottom ?? null}
@@ -93,6 +109,11 @@ const ss = StyleSheet.create({
   sideLeft:  { minWidth: 80, alignItems: 'flex-start' },
   sideRight: { minWidth: 100, alignItems: 'flex-end' },
   center:    { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  largeWrap:  { width: '100%', maxWidth: 880, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 10 },
+  largeRow:   { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  largeBack:  { marginLeft: -6, width: 28, height: 44, alignItems: 'center', justifyContent: 'center' },
+  largeTitle: { flex: 1, fontSize: 30, fontWeight: '800', letterSpacing: -0.8, color: NAVY },
+  largeSub:   { fontSize: 14, color: MUTED },
   backBtn:   { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   title:     { fontSize: 16, fontWeight: '700', color: NAVY },
   subtitle:  { fontSize: 11, color: MUTED, marginTop: 2, textAlign: 'center' },
