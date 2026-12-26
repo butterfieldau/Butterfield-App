@@ -81,6 +81,8 @@ export function isActive(item: NavigationItem, segments: string[], currentParams
   if (candidates.some(path => currentPath === path || currentPath.startsWith(`${path}/`))) return true;
 
   if (!item.match) return false;
+  // A person's week is part of Timesheets.
+  if (item.match[1] === 'timesheets' && segments[0] === 'director-staff-week') return true;
   if (item.match.length === 1) {
     return segments[0] === item.match[0] ||
       (segments[0] ?? '').startsWith(`${item.match[0]}-recipe`);

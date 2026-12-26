@@ -3,6 +3,7 @@ import { router, type Href } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 
 // The director tab bar for screens that slide in over the tabs.
 // Keep items and colours in step with app/(director)/_layout.tsx.
@@ -16,6 +17,8 @@ const ITEMS = [
 
 export function DirectorBottomBar() {
   const insets = useSafeAreaInsets();
+  // The browser portal navigates from its sidebar.
+  if (isDirectorBrowserMode()) return null;
   return (
     <View style={[s.bar, { height: 49 + insets.bottom, paddingBottom: insets.bottom }]}>
       {ITEMS.map(item => (

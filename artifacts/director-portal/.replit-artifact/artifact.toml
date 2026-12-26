@@ -333,6 +333,14 @@ from = "/director-timesheets/"
 to = "/portal.html"
 
 [[services.production.rewrites]]
+from = "/director-staff-week"
+to = "/portal.html"
+
+[[services.production.rewrites]]
+from = "/director-staff-week/"
+to = "/portal.html"
+
+[[services.production.rewrites]]
 from = "/director-users"
 to = "/portal.html"
 

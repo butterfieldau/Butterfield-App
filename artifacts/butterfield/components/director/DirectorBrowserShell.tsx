@@ -36,6 +36,8 @@ function isShellRoute(segments: string[]): boolean {
 }
 
 function isActive(item: CoreItem, segments: string[]): boolean {
+  // A person's week is part of Timesheets.
+  if (item.match[1] === 'timesheets' && segments[0] === 'director-staff-week') return true;
   if (segments[0] === directorHref(item.href).split('?')[0].slice(1)) return true;
   if (item.match.length === 1) return segments[0] === item.match[0] || (segments[0] ?? '').startsWith(item.match[0] + '-recipe');
   return segments[0] === item.match[0] && (segments[1] ?? '') === item.match[1];

@@ -6,7 +6,7 @@ import React, { useMemo, useState, type ComponentProps } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView,
-  Modal, Platform, Pressable, RefreshControl, ScrollView,
+  Modal, Platform, Pressable, TextInput, RefreshControl, ScrollView,
   StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +14,11 @@ import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { api, type DirectorShift, type RosterShift } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { StaffProfileModal } from '@/components/director/StaffProfileModal';
 import { WeekSelector } from '@/components/director/WeekSelector';
 import { useAuth } from '@/context/AuthContext';
 import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApprovalActions';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
-import TimeWheelPicker from '@/components/TimeWheelPicker';
+import { ShiftTimes, TimeSheet } from '@/components/director/ShiftTimes';
 import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, TRACK, GREEN, GREEN_SOFT, AMBER, AMBER_SOFT, RED, RED_SOFT } from '@/components/director/workforceTheme';
 import { Avatar, Button, Card, EmptyCard, Group, PAGE, Pill, SectionTitle, Segmented, StatTiles } from '@/components/director/workforceUI';
 
@@ -327,11 +326,11 @@ function TimesheetTabBar({ active, onChange }: { active: TimesheetTab; onChange:
 }
 
 // ── Roster Tab ────────────────────────────────────────────────────────────────
-function RosterTab({ onOpenPerson, onAddShift, onBulkAdd, onEditShift, selectedDayIdx, onSelectDay, weekOffset, focusStaffId, profileRates, rosterEstimatesByUser }: {
-  onOpenPerson?: (staffId: string) => void;
+function RosterTab({ weekSelector, onOpenPerson, onAddShift, onBulkAdd, selectedDayIdx, onSelectDay, weekOffset, focusStaffId, profileRates, rosterEstimatesByUser }: {
+  weekSelector: React.ReactNode;
+  onOpenPerson: (staffId: string, dateKey: string) => void;
   onAddShift: () => void;
   onBulkAdd?: () => void;
-  onEditShift: (shift: RosterShift) => void;
   selectedDayIdx: number;
   onSelectDay: (dayIdx: number) => void;
   weekOffset: number;
@@ -458,6 +457,8 @@ function RosterTab({ onOpenPerson, onAddShift, onBulkAdd, onEditShift, selectedD
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
     >
+      {weekSelector}
+
       {/* ── Day overview */}
       <Card style={{ gap: 10 }}>
         <View style={rs.between}>
@@ -514,8 +515,8 @@ function RosterTab({ onOpenPerson, onAddShift, onBulkAdd, onEditShift, selectedD
             const name     = shift.userName ?? staff?.name ?? 'Unknown';
             const position = staff?.position ?? shift.role ?? null;
             return (
-              <Pressable key={shift.id} accessibilityRole="button" accessibilityLabel={`Edit or remove ${name}'s shift`}
-                onPress={() => onEditShift(shift)} style={rs.shiftRow}>
+              <Pressable key={shift.id} accessibilityRole="button" accessibilityLabel={`Open ${name}'s week`}
+                onPress={() => onOpenPerson(shift.userId, shift.date)} style={rs.shiftRow}>
                 <Avatar name={name} tint={staffIdx} live={isLive} />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={rs.name} numberOfLines={1}>{name}</Text>
@@ -538,9 +539,9 @@ function RosterTab({ onOpenPerson, onAddShift, onBulkAdd, onEditShift, selectedD
           <Group>
             {[
               ...weekSummary.map(s => (
-                <Pressable key={s.id} style={rs.shiftRow} disabled={!onOpenPerson}
-                  accessibilityRole={onOpenPerson ? 'button' : undefined} accessibilityLabel={onOpenPerson ? `Open ${s.name}'s staff profile` : undefined}
-                  onPress={() => onOpenPerson?.(s.id)}>
+                <Pressable key={s.id} style={rs.shiftRow}
+                  accessibilityRole="button" accessibilityLabel={`Open ${s.name}'s week summary`}
+                  onPress={() => onOpenPerson(s.id, selectedDayDateStr)}>
                   <Avatar name={s.name} tint={staffRows.findIndex(r => r.id === s.id)} size={34} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={rs.name} numberOfLines={1}>{s.name}</Text>
@@ -550,7 +551,7 @@ function RosterTab({ onOpenPerson, onAddShift, onBulkAdd, onEditShift, selectedD
                     <Text style={rs.name}>{Math.round(s.hours)}h</Text>
                     {s.payCents != null && <Text style={rs.role}>{fmtAUD(s.payCents)}</Text>}
                   </View>
-                  {onOpenPerson && <Feather name="chevron-right" size={17} color={MUTED} />}
+                  <Feather name="chevron-right" size={17} color={MUTED} />
                 </Pressable>
               )),
               <View key="total" style={[rs.shiftRow, { backgroundColor: BLUE_SOFT }]}>
@@ -918,8 +919,9 @@ const rs = StyleSheet.create({
 
 // ── Payroll Tab ───────────────────────────────────────────────────────────────
 function PayRunTab({
-  payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
+  weekSelector, payrollSummary: incomingPayrollSummary, rangeShifts: incomingRangeShifts, rangeStart, rangeEnd, weekStart, isManager, focusedStaffId,
 }: {
+  weekSelector: React.ReactNode;
   payrollSummary: StaffPaySummary[];
   rangeShifts: DirectorShift[];
   rangeStart: Date;
@@ -1045,6 +1047,8 @@ function PayRunTab({
 
   return (
     <ScrollView contentContainerStyle={[PAGE, rs.page]} showsVerticalScrollIndicator={false}>
+      {weekSelector}
+
       {/* ── Wages summary */}
       <View style={pr.heroCard}>
         <Text style={pr.heroLabel}>Approved payable wages</Text>
@@ -1242,22 +1246,24 @@ function StaffPickerModal({ visible, staff, onSelect, onClose }: {
   );
 }
 const sp = StyleSheet.create({
-  header:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  title:      { fontSize: 18, fontWeight: '700', color: TEXT },
-  closeBtn:   { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
-  row:        { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: CARD, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: BORDER },
-  avatar:     { width: 40, height: 40, borderRadius: 20, backgroundColor: INDIGO + '18', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 14, fontWeight: '700', color: INDIGO },
-  name:       { fontSize: 15, fontWeight: '600', color: TEXT },
+  header:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12 },
+  title:      { fontSize: 24, fontWeight: '800', color: TEXT, letterSpacing: -0.5 },
+  closeBtn:   { width: 42, height: 42, borderRadius: 21, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' },
+  row:        { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: CARD, borderRadius: 18, padding: 14 },
+  avatar:     { width: 40, height: 40, borderRadius: 14, backgroundColor: BLUE_SOFT, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 14, fontWeight: '700', color: BLUE },
+  name:       { fontSize: 15, fontWeight: '700', color: TEXT },
   role:       { fontSize: 12, color: MUTED, marginTop: 1 },
 });
 
 // ── Add / Edit Timesheet or Roster Shift Modal ────────────────────────────────
-function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffList, isManager, visible, onClose, onSaved }: {
+export function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, initialStaff, initialDate, staffList, isManager, visible, onClose, onSaved }: {
   mode: 'add' | 'edit';
   target?: 'timesheet' | 'roster';
   shift?: DirectorShift | null;
   rosterShift?: RosterShift | null;
+  initialStaff?: { id: string; name: string; role: string; position?: string | null } | null;
+  initialDate?: Date | null;
   staffList: Array<{ id: string; name: string; role: string; position?: string | null }>;
   isManager: boolean;
   visible: boolean;
@@ -1275,8 +1281,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
   const [breakMins,     setBreakMins]      = useState(0);
   const [calOpen,       setCalOpen]        = useState(false);
   const [showStaffPick, setShowStaffPick]  = useState(false);
-  const [showStartPick, setShowStartPick]  = useState(false);
-  const [showEndPick,   setShowEndPick]    = useState(false);
+  const [timeInvalid,   setTimeInvalid]    = useState(false);
   const [saving,        setSaving]         = useState(false);
   const [deleting,      setDeleting]       = useState(false);
   const [confirmDelete, setConfirmDelete]  = useState(false);
@@ -1305,16 +1310,15 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
       setEndHHMM(shift.clockOut ? isoToHHMM(shift.clockOut) : '17:00');
       setBreakMins(shift.unpaidBreakMins ?? 0);
     } else {
-      setSelectedStaff(null);
-      setSelectedDate(new Date());
+      setSelectedStaff(initialStaff ?? null);
+      setSelectedDate(initialDate ?? new Date());
       setStartHHMM('09:00');
       setEndHHMM('17:00');
       setBreakMins(0);
     }
     setCalOpen(false);
     setShowStaffPick(false);
-    setShowStartPick(false);
-    setShowEndPick(false);
+    setTimeInvalid(false);
     setConfirmDelete(false);
     setFormError(null);
   }, [visible, mode, target, shift, rosterShift]);
@@ -1334,7 +1338,7 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
     return formatHours(totalMins / 60);
   }, [selectedDate, startHHMM, endHHMM, breakMins]);
 
-  const canSave = !!selectedStaff && !!selectedDate && !!startHHMM && !!endHHMM;
+  const canSave = !!selectedStaff && !!selectedDate && !!startHHMM && !!endHHMM && !timeInvalid;
 
   const approve = useMutation({
     mutationFn: (a: boolean) => api.director.updateShift(shift!.id, { approve: a }),
@@ -1445,201 +1449,124 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: BG }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {/* Header */}
-        <View style={[tm.header, { paddingTop: insets.top + 12 }]}>
-          <Pressable onPress={onClose} style={tm.closeBtn}>
-            <Feather name="x" size={18} color={TEXT} />
-          </Pressable>
-          <Text style={tm.title}>
-            {mode === 'edit'
-              ? (target === 'roster' ? 'Edit Roster Shift' : 'Edit Timesheet')
-              : (target === 'roster' ? 'Add Roster Shift' : 'Add Timesheet')}
+        <View style={[PAGE, tm.header, { paddingTop: Platform.OS === 'ios' ? 18 : insets.top + 14 }]}>
+          <Text accessibilityRole="header" style={tm.title} numberOfLines={1}>
+            {mode === 'edit' ? (isRosterEdit ? 'Edit shift' : 'Edit timesheet') : (target === 'roster' ? 'Add shift' : 'Add timesheet')}
           </Text>
-          <View style={{ width: 32 }} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={tm.closeBtn}>
+            <Feather name="x" size={20} color={TEXT} />
+          </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[PAGE, { paddingHorizontal: 16, paddingBottom: 32, gap: 12 }]}
+          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {formError && (
-            <View style={[tm.statusBanner, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
-              <Feather name="alert-circle" size={15} color="#DC2626" />
-              <Text style={[tm.statusBannerText, { color: '#DC2626', flex: 1 }]}>{formError}</Text>
+            <View style={tm.errorBanner}>
+              <Feather name="alert-circle" size={15} color={RED} />
+              <Text style={tm.errorText}>{formError}</Text>
             </View>
           )}
-          {/* Status banner (edit mode) */}
-          {mode === 'edit' && isRosterEdit && rosterShift && (
-            <View style={[tm.statusBanner, {
-              backgroundColor: rosterShift.isConfirmed ? '#DCFCE7' : '#EBF8FF',
-              borderColor:     rosterShift.isConfirmed ? GREEN     : BLUE,
-            }]}>
-              <Feather name={rosterShift.isConfirmed ? 'check-circle' : 'calendar'}
-                size={15} color={rosterShift.isConfirmed ? GREEN : BLUE} />
-              <Text style={[tm.statusBannerText, { color: rosterShift.isConfirmed ? GREEN : BLUE }]}>
-                {rosterShift.isConfirmed ? 'Confirmed by staff' : 'Rostered'}
-              </Text>
-            </View>
-          )}
-          {mode === 'edit' && !isRosterEdit && (
-            <View style={[tm.statusBanner, {
-              backgroundColor: isActive ? '#EBF8FF' : isApproved ? '#DCFCE7' : '#FFF7ED',
-              borderColor:     isActive ? BLUE     : isApproved ? GREEN     : AMBER,
-            }]}>
-              <Feather name={isActive ? 'zap' : isApproved ? 'check-circle' : 'clock'}
-                size={15} color={isActive ? BLUE : isApproved ? GREEN : AMBER} />
-              <Text style={[tm.statusBannerText, { color: isActive ? BLUE : isApproved ? GREEN : AMBER }]}>
-                {isActive ? 'Currently clocked in' : isApproved ? 'Approved' : 'Pending approval'}
-              </Text>
+          {mode === 'edit' && (
+            <View style={{ alignSelf: 'flex-start' }}>
+              {isRosterEdit
+                ? <Pill label={rosterShift?.isConfirmed ? 'Confirmed by staff' : 'Rostered'} tone={rosterShift?.isConfirmed ? 'green' : 'blue'} />
+                : <Pill label={isActive ? 'Currently clocked in' : isApproved ? 'Approved' : 'Pending approval'} tone={isActive ? 'blue' : isApproved ? 'green' : 'amber'} />}
             </View>
           )}
 
-          {/* Rows card */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose team member" onPress={() => setShowStaffPick(true)} style={[tm.card, tm.row]}>
+            {selectedStaff
+              ? <Avatar name={selectedStaff.name} />
+              : <View style={tm.iconTile}><Feather name="user" size={18} color={BLUE} /></View>}
+            <View style={{ flex: 1 }}>
+              <Text style={tm.rowTitle}>{selectedStaff ? selectedStaff.name : 'Select team member'}</Text>
+              <Text style={tm.rowSub}>{staffPosition ? `${capitalize(staffPosition)}, Butterfield` : 'Role fills in automatically'}</Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={MUTED} />
+          </Pressable>
+
           <View style={tm.card}>
-            {/* Team Member */}
-            <Pressable onPress={() => setShowStaffPick(true)}
-              style={[tm.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }]}>
-              <View style={tm.rowLeft}>
-                <Feather name="user" size={16} color={MUTED} />
-                <Text style={[tm.rowLabel, !selectedStaff && { color: MUTED }]}>
-                  {selectedStaff ? selectedStaff.name : 'Select Team Member'}
-                </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Choose shift date" style={tm.row}
+              onPress={() => { setCalOpen(o => !o); Haptics.selectionAsync(); }}>
+              <View style={tm.iconTile}><Feather name="calendar" size={18} color={BLUE} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={tm.rowSub}>Date</Text>
+                <Text style={tm.rowTitle}>{selectedDate ? fmtDateRow(selectedDate) : 'Select date'}</Text>
               </View>
-              <Feather name="chevron-right" size={16} color={MUTED} />
-            </Pressable>
-
-            {/* Date */}
-            <Pressable
-              onPress={() => { setCalOpen(o => !o); Haptics.selectionAsync(); }}
-              style={[tm.row, { borderBottomWidth: calOpen ? 0 : StyleSheet.hairlineWidth, borderBottomColor: BORDER }]}
-            >
-              <View style={tm.rowLeft}>
-                <Feather name="calendar" size={16} color={MUTED} />
-                <Text style={[tm.rowLabel, !selectedDate && { color: MUTED }]}>
-                  {selectedDate ? fmtDateRow(selectedDate) : 'Select Date'}
-                </Text>
-              </View>
-              <Feather name={calOpen ? 'chevron-up' : 'chevron-down'} size={16} color={MUTED} />
+              <Feather name={calOpen ? 'chevron-up' : 'chevron-down'} size={18} color={MUTED} />
             </Pressable>
             {calOpen && (
-              <View style={{ paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
+              <View style={{ paddingHorizontal: 8, paddingBottom: 8 }}>
                 <InlineCalendarPicker
                   selectedDate={selectedDate}
                   onSelectDate={d => { setSelectedDate(d); setCalOpen(false); Haptics.selectionAsync(); }}
-                  accentColor={INDIGO}
+                  accentColor={BLUE}
                 />
-              </View>
-            )}
-
-            {/* Time range */}
-            <View style={[tm.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }]}>
-              <View style={tm.rowLeft}>
-                <Feather name="clock" size={16} color={MUTED} />
-                <Pressable onPress={() => setShowStartPick(true)} style={tm.timePill}>
-                  <Text style={tm.timePillText}>{fmtTimePill(startHHMM)}</Text>
-                </Pressable>
-                <Text style={{ color: MUTED, fontSize: 13 }}>→</Text>
-                <Pressable onPress={() => setShowEndPick(true)} style={tm.timePill}>
-                  <Text style={tm.timePillText}>{fmtTimePill(endHHMM)}</Text>
-                </Pressable>
-              </View>
-              {totalHoursDisplay && (
-                <View style={tm.hoursBadge}>
-                  <Text style={tm.hoursBadgeText}>{totalHoursDisplay}</Text>
-                </View>
-              )}
-            </View>
-
-            {/* Role (auto-filled, read-only) */}
-            <View style={[tm.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }]}>
-              <View style={tm.rowLeft}>
-                <Feather name="briefcase" size={16} color={MUTED} />
-                <Text style={[tm.rowLabel, !staffPosition && { color: MUTED }]}>
-                  {staffPosition ? `${capitalize(staffPosition)}, Butterfield` : 'Role · auto-filled'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Break (timesheets only) */}
-            {target !== 'roster' && (
-              <View style={tm.row}>
-                <View style={tm.rowLeft}>
-                  <Feather name="coffee" size={16} color={MUTED} />
-                  <Text style={tm.rowLabel}>Meal Break</Text>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Pressable onPress={() => setBreakMins(b => Math.max(0, b - 5))} hitSlop={8}
-                    style={tm.breakAdj}>
-                    <Feather name="minus" size={14} color={INDIGO} />
-                  </Pressable>
-                  <Text style={tm.breakLabel}>{breakMins}m</Text>
-                  <Pressable onPress={() => setBreakMins(b => b + 5)} hitSlop={8}
-                    style={tm.breakAdj}>
-                    <Feather name="plus" size={14} color={INDIGO} />
-                  </Pressable>
-                </View>
               </View>
             )}
           </View>
 
-          {/* Approve / Unapprove (edit only, completed timesheet shifts) */}
+          <View style={[tm.card, { padding: 14, gap: 12 }]}>
+            <View style={tm.between}>
+              <Text style={tm.cardTitle}>Hours</Text>
+              {totalHoursDisplay && <Pill label={totalHoursDisplay} tone="blue" />}
+            </View>
+            {visible && (
+              <ShiftTimes start={startHHMM} end={endHHMM} onStart={setStartHHMM} onEnd={setEndHHMM} onInvalid={setTimeInvalid} />
+            )}
+          </View>
+
+          {target !== 'roster' && (
+            <View style={[tm.card, { padding: 14, gap: 10 }]}>
+              <View style={tm.between}>
+                <Text style={tm.cardTitle}>Meal break</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <TextInput accessibilityLabel="Break minutes" value={String(breakMins)} selectTextOnFocus keyboardType="number-pad" maxLength={3}
+                    onChangeText={text => setBreakMins(Number(text.replace(/\D/g, '')) || 0)} style={tm.breakInput} />
+                  <Text style={tm.rowSub}>minutes</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {[0, 15, 30, 45, 60].map(mins => (
+                  <Pressable key={mins} accessibilityRole="button" accessibilityLabel={`${mins} minute break`}
+                    onPress={() => { setBreakMins(mins); Haptics.selectionAsync(); }} style={[tm.chip, breakMins === mins && tm.chipActive]}>
+                    <Text style={[tm.chipText, breakMins === mins && { color: '#fff' }]}>{mins}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
           {mode === 'edit' && !isRosterEdit && !isActive && (
-            <View style={[tm.card, { padding: 16 }]}>
-              <Text style={tm.sectionLabel}>APPROVAL</Text>
-              <Text style={[tm.approvalHint, { color: MUTED }]}>
-                {isApproved
-                  ? 'This shift is approved. Unapprove if corrections are needed.'
-                  : 'Review and approve this shift to confirm hours for payroll.'}
+            <View style={[tm.card, { padding: 14, gap: 10 }]}>
+              <Text style={tm.cardTitle}>Approval</Text>
+              <Text style={tm.rowSub}>
+                {isApproved ? 'This shift is approved. Unapprove if corrections are needed.' : 'Review and approve this shift to confirm hours for payroll.'}
               </Text>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-                <Pressable
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); approve.mutate(true); }}
-                  disabled={approve.isPending}
-                  style={[tm.approveBtn, { backgroundColor: isApproved ? '#DCFCE7' : BG, borderColor: isApproved ? GREEN : BORDER }]}>
-                  {approve.isPending && !isApproved
-                    ? <ActivityIndicator size="small" color={GREEN} />
-                    : <><Feather name="check" size={15} color={GREEN} /><Text style={[tm.approveBtnText, { color: GREEN }]}>Approve</Text></>}
-                </Pressable>
-                <Pressable
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); approve.mutate(false); }}
-                  disabled={approve.isPending}
-                  style={[tm.approveBtn, { backgroundColor: !isApproved ? '#FFF7ED' : BG, borderColor: !isApproved ? AMBER : BORDER }]}>
-                  {approve.isPending && isApproved
-                    ? <ActivityIndicator size="small" color={AMBER} />
-                    : <><Feather name="rotate-ccw" size={15} color={AMBER} /><Text style={[tm.approveBtnText, { color: AMBER }]}>Unapprove</Text></>}
-                </Pressable>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button variant="soft" icon="check" label="Approve" style={{ flex: 1 }} disabled={approve.isPending || isApproved}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); approve.mutate(true); }} />
+                <Button variant="soft" icon="rotate-ccw" label="Unapprove" style={{ flex: 1 }} disabled={approve.isPending || !isApproved}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); approve.mutate(false); }} />
               </View>
             </View>
           )}
         </ScrollView>
 
-        {/* Footer: Delete (edit + director or roster) + Save */}
-        <View style={[tm.footer, { paddingBottom: insets.bottom + 16, gap: 10 }]}>
+        <View style={[PAGE, tm.footer, { paddingBottom: insets.bottom + 12 }]}>
+          {!confirmDelete && (
+            <Button label={mode === 'edit' ? 'Save changes' : target === 'roster' ? 'Add shift' : 'Add timesheet'}
+              busy={saving} disabled={!canSave} onPress={handleSave} />
+          )}
           {mode === 'edit' && (isRosterEdit || !isManager) && (
             confirmDelete ? (
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Pressable onPress={() => setConfirmDelete(false)} disabled={deleting}
-                  style={[tm.saveBtn, { flex: 1, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER }]}>
-                  <Text style={[tm.saveBtnText, { color: TEXT }]}>Cancel</Text>
-                </Pressable>
-                <Pressable onPress={handleDelete} disabled={deleting}
-                  style={[tm.saveBtn, { flex: 1, backgroundColor: '#DC2626', opacity: deleting ? 0.6 : 1 }]}>
-                  {deleting
-                    ? <ActivityIndicator color="#fff" size="small" />
-                    : <Text style={tm.saveBtnText}>Confirm Remove</Text>}
-                </Pressable>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button variant="plain" label="Cancel" style={{ flex: 1 }} disabled={deleting} onPress={() => setConfirmDelete(false)} />
+                <Button variant="danger" label="Confirm remove" style={{ flex: 1 }} busy={deleting} onPress={handleDelete} />
               </View>
             ) : (
-              <Pressable onPress={handleDelete} disabled={deleting}
-                style={[tm.saveBtn, { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', opacity: deleting ? 0.5 : 1 }]}>
-                <Text style={[tm.saveBtnText, { color: '#DC2626' }]}>Remove from Shift</Text>
-              </Pressable>
+              <Button variant="dangerSoft" label={isRosterEdit ? 'Remove shift' : 'Remove timesheet'} disabled={deleting} onPress={handleDelete} />
             )
-          )}
-          {!confirmDelete && (
-            <Pressable onPress={handleSave} disabled={!canSave || saving}
-              style={[tm.saveBtn, { opacity: (!canSave || saving) ? 0.5 : 1, backgroundColor: INDIGO }]}>
-              {saving
-                ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={tm.saveBtnText}>{mode === 'edit' ? 'Save Changes' : target === 'roster' ? 'Add Shift' : 'Add'}</Text>}
-            </Pressable>
           )}
         </View>
       </KeyboardAvoidingView>
@@ -1649,22 +1576,6 @@ function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift, staffL
         staff={staffList}
         onSelect={s => setSelectedStaff(s)}
         onClose={() => setShowStaffPick(false)}
-      />
-      <TimeWheelPicker
-        visible={showStartPick}
-        initialHHMM={startHHMM}
-        onConfirm={setStartHHMM}
-        onClose={() => setShowStartPick(false)}
-        accentColor={INDIGO}
-        useModal={false}
-      />
-      <TimeWheelPicker
-        visible={showEndPick}
-        initialHHMM={endHHMM}
-        onConfirm={setEndHHMM}
-        onClose={() => setShowEndPick(false)}
-        accentColor={INDIGO}
-        useModal={false}
       />
     </Modal>
   );
@@ -2236,7 +2147,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
             </Pressable>
           </View>
 
-          <TimeWheelPicker
+          <TimeSheet
             visible={!!activePicker}
             initialHHMM={activePicker?.current ?? '09:00'}
             onConfirm={(hhmm) => {
@@ -2249,8 +2160,6 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
               }
             }}
             onClose={() => setActivePicker(null)}
-            accentColor={INDIGO}
-            useModal={false}
           />
         </View>
       </View>
@@ -2311,28 +2220,29 @@ function fmtTimePill(hhmm: string): string {
 }
 
 const tm = StyleSheet.create({
-  header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  closeBtn:        { width: 32, height: 32, borderRadius: 16, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
-  title:           { fontSize: 18, fontWeight: '700', color: TEXT },
-  statusBanner:    { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 12, borderWidth: 1 },
-  statusBannerText:{ fontSize: 14, fontWeight: '600' },
-  card:            { backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' },
-  row:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 16, gap: 12 },
-  rowLeft:         { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  rowLabel:        { fontSize: 15, fontWeight: '500', color: TEXT, flex: 1 },
+  statusBanner:     { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 14, borderWidth: 1 },
+  statusBannerText: { fontSize: 14, fontWeight: '600' },
+  hoursBadge:       { backgroundColor: NAVY, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
+  hoursBadgeText:   { fontSize: 12, fontWeight: '700', color: '#fff' },
+  header:       { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 14 },
+  title:        { flex: 1, fontSize: 28, fontWeight: '800', letterSpacing: -0.7, color: NAVY },
+  closeBtn:     { width: 42, height: 42, borderRadius: 21, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center', shadowColor: NAVY, shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  card:         { backgroundColor: CARD, borderRadius: 18 },
+  row:          { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  between:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  iconTile:     { width: 40, height: 40, borderRadius: 14, backgroundColor: BLUE_SOFT, alignItems: 'center', justifyContent: 'center' },
+  rowTitle:     { fontSize: 15, fontWeight: '700', color: TEXT },
+  rowSub:       { fontSize: 12, color: MUTED },
+  cardTitle:    { fontSize: 15, fontWeight: '800', color: TEXT },
+  errorBanner:  { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 14, backgroundColor: RED_SOFT },
+  errorText:    { flex: 1, fontSize: 13, fontWeight: '600', color: RED },
+  breakInput:   { width: 56, textAlign: 'center', fontSize: 18, fontWeight: '800', color: TEXT, backgroundColor: BG, borderRadius: 10, paddingVertical: 6 },
+  chip:         { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 12, backgroundColor: BG },
+  chipActive:   { backgroundColor: BLUE },
+  chipText:     { fontSize: 14, fontWeight: '700', color: TEXT },
+  footer:       { paddingHorizontal: 16, paddingTop: 10, gap: 8 },
   timePill:        { backgroundColor: INDIGO + '14', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   timePillText:    { fontSize: 13, fontWeight: '600', color: INDIGO },
-  hoursBadge:      { backgroundColor: '#111827', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
-  hoursBadgeText:  { fontSize: 12, fontWeight: '700', color: '#fff' },
-  breakAdj:        { width: 28, height: 28, borderRadius: 14, backgroundColor: INDIGO + '14', alignItems: 'center', justifyContent: 'center' },
-  breakLabel:      { fontSize: 14, fontWeight: '600', color: TEXT, minWidth: 32, textAlign: 'center' },
-  sectionLabel:    { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: MUTED, marginBottom: 8 },
-  approvalHint:    { fontSize: 13, lineHeight: 19 },
-  approveBtn:      { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 12, borderWidth: 1 },
-  approveBtnText:  { fontSize: 14, fontWeight: '600' },
-  footer:          { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER },
-  saveBtn:         { height: 54, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  saveBtnText:     { color: '#fff', fontSize: 16, fontWeight: '700' },
 });
 
 // ── Date-Range Dropdown ───────────────────────────────────────────────────────
@@ -2436,7 +2346,6 @@ export default function DirectorTimesheetsScreen() {
   const [modalMode,    setModalMode]    = useState<'add' | 'edit'>('add');
   const [modalTarget,  setModalTarget]  = useState<'timesheet' | 'roster'>('timesheet');
   const [rosterDayIdx, setRosterDayIdx] = useState(() => dayIndexOf(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' })));
-  const [profileStaffId, setProfileStaffId] = useState<string | null>(null);
   // Jump to the week (and roster day) holding a YYYY-MM-DD date.
   const showDate = (dateKey: string) => {
     const offset = getWeekOffsetFromStart(dateKey);
@@ -2445,7 +2354,6 @@ export default function DirectorTimesheetsScreen() {
     setRosterDayIdx(dayIndexOf(dateKey));
   };
   const [selected,     setSelected]     = useState<DirectorShift | null>(null);
-  const [selectedRosterShift, setSelectedRosterShift] = useState<RosterShift | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [bulkVisible,  setBulkVisible]  = useState(false);
   const [exporting,    setExporting]    = useState(false);
@@ -2643,7 +2551,6 @@ export default function DirectorTimesheetsScreen() {
     setModalMode('add');
     setModalTarget(activeTab === 'roster' ? 'roster' : 'timesheet');
     setSelected(null);
-    setSelectedRosterShift(null);
     setModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -2651,15 +2558,6 @@ export default function DirectorTimesheetsScreen() {
     setModalMode('edit');
     setModalTarget('timesheet');
     setSelected(s);
-    setSelectedRosterShift(null);
-    setModalVisible(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-  const openEditRoster = (rs: RosterShift) => {
-    setModalMode('edit');
-    setModalTarget('roster');
-    setSelected(null);
-    setSelectedRosterShift(rs);
     setModalVisible(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -2691,6 +2589,18 @@ export default function DirectorTimesheetsScreen() {
   const weekCompleted = rangeShifts.filter(s => !!s.clockOut && (personFilter === 'all' || s.userId === personFilter));
   const weekApproved = weekCompleted.filter(s => !!s.approvedAt).length;
 
+  const weekSelector = (
+    <WeekSelector
+      weekOffset={weekOffset}
+      startKey={weekStartStr}
+      endKey={weekEndStr}
+      selectedKey={activeTab === 'roster' ? addDateKeyDays(weekStartStr, rosterDayIdx) : weekStartStr}
+      onChangeWeek={setWeekOffset}
+      onPickDate={showDate}
+      onThisWeek={() => showDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }))}
+    />
+  );
+
   return (
     <DirectorStandaloneScreen
       title={activeTab === 'roster' ? 'Rosters' : activeTab === 'payrun' ? 'Payroll' : 'Timesheets'}
@@ -2716,15 +2626,6 @@ export default function DirectorTimesheetsScreen() {
     >
       <View style={[PAGE, { paddingHorizontal: 16, paddingVertical: 8, gap: 8 }]}>
         <TimesheetTabBar active={activeTab} onChange={tab => { setPayMenuOpen(false); setActiveTab(tab); }} />
-        <WeekSelector
-          weekOffset={weekOffset}
-          startKey={weekStartStr}
-          endKey={weekEndStr}
-          selectedKey={activeTab === 'roster' ? addDateKeyDays(weekStartStr, rosterDayIdx) : weekStartStr}
-          onChangeWeek={setWeekOffset}
-          onPickDate={showDate}
-          onThisWeek={() => showDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }))}
-        />
         {payMenuOpen && activeTab === 'payrun' && (
           <Button variant="plain" icon="refresh-cw" label="Refresh payroll"
             onPress={() => { setPayMenuOpen(false); void refetch(); void qc.invalidateQueries({ queryKey: ['director-payroll-run', weekStartStr] }); }} />
@@ -2734,10 +2635,10 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Roster tab ──────────────────────────────────────────────────── */}
       {activeTab === 'roster' && (
         <RosterTab
+          weekSelector={weekSelector}
           onAddShift={openAdd}
-          onOpenPerson={isManager ? undefined : setProfileStaffId}
+          onOpenPerson={(id, date) => router.push({ pathname: '/director-staff-week', params: { staffId: id, date } })}
           onBulkAdd={Platform.OS === 'web' ? () => { setModalTarget('roster'); setBulkVisible(true); } : undefined}
-          onEditShift={openEditRoster}
           selectedDayIdx={rosterDayIdx}
           onSelectDay={setRosterDayIdx}
           weekOffset={weekOffset}
@@ -2750,6 +2651,7 @@ export default function DirectorTimesheetsScreen() {
       {/* ── Pay Run tab ─────────────────────────────────────────────────── */}
       {activeTab === 'payrun' && (
         <PayRunTab
+          weekSelector={weekSelector}
           payrollSummary={payrollSummary}
           rangeShifts={rangeShifts}
           rangeStart={rangeStart}
@@ -2851,6 +2753,8 @@ export default function DirectorTimesheetsScreen() {
         )}
 
         <View style={{ paddingHorizontal: 16, gap: 12 }}>
+          {weekSelector}
+
           <StatTiles items={[
             { icon: 'clock', value: formatHours(stats.totalHrs), label: 'Hours' },
             ...(!isManager ? [{ icon: 'dollar-sign' as const, value: fmtAUD(stats.totalOwing), label: 'Owing', tone: 'green' as const }] : []),
@@ -3070,29 +2974,18 @@ export default function DirectorTimesheetsScreen() {
       </ScrollView>
       )}
 
-      {profileStaffId && (
-        <StaffProfileModal
-          visible
-          userId={profileStaffId}
-          onClose={() => setProfileStaffId(null)}
-          onRefresh={() => { void qc.invalidateQueries({ queryKey: ['director-roster-staff'] }); }}
-          onDelete={() => { setProfileStaffId(null); void qc.invalidateQueries({ queryKey: ['director-roster'] }); void qc.invalidateQueries({ queryKey: ['director-roster-staff'] }); }}
-        />
-      )}
-
       <TimesheetModal
         mode={modalMode}
         target={modalTarget}
         shift={selected}
-        rosterShift={selectedRosterShift}
+        rosterShift={null}
         staffList={staffList}
         isManager={isManager}
         visible={modalVisible}
-        onClose={() => { setModalVisible(false); setSelected(null); setSelectedRosterShift(null); }}
+        onClose={() => { setModalVisible(false); setSelected(null); }}
         onSaved={(savedDate) => {
           setModalVisible(false);
           setSelected(null);
-          setSelectedRosterShift(null);
           if (!savedDate) return;
           if (modalTarget === 'roster') {
             showDate(new Date(savedDate).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }));
