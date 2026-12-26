@@ -1,11 +1,9 @@
 import { Feather } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { router } from '@/lib/directorRouter';
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { useScrollToTopCompat as useScrollToTop } from '@/hooks/useScrollToTopCompat';
 import {
-  ActivityIndicator, Alert, Pressable, RefreshControl,
-  ScrollView, StyleSheet, Text, View,
+  ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
@@ -14,20 +12,42 @@ import { api } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { StaffDashboard } from './_staff-dashboard';
 import { fmtAUD, timeAgo } from '@/components/director/dashboardHelpers';
-import { QuickBtn, AovCustomerRow, HourlyInsightsChart } from '@/components/director';
+import Sparkline from '@/components/director/Sparkline';
+import {
+  Delta, Heading, HourlyChart, IconTile, RevenueTrend, Surface, Touch, portalData, tones, type IconName,
+} from '@/components/director/DashboardParts';
 import { STATUS_COLORS, STATUS_LABEL, isWholesaleOrderPaid } from '@/lib/orderStatus';
-import { BG, CARD, BLUE, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE } from '@/components/director/directorColors';
+import { BG, BLUE, BORDER, CARD, MUTED, NAVY, RED, TEXT } from '@/components/director/workforceTheme';
+import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 import { useFocusStatusBar } from '@/hooks/useScrollStatusBar';
 
+// Pages opened from the dashboard slide in over the tabs, so back and swipe return here.
+// The browser portal already has page history, so it uses its normal routes.
+function open(pathname: string, params?: Record<string, string>) {
+  router.push((params ? { pathname, params } : pathname) as any);
+}
+const openOrders = (params?: Record<string, string>) =>
+  open(isDirectorBrowserMode() ? '/(director)/orders' : '/drill-orders', params);
+const openPeople = (params?: Record<string, string>) =>
+  open(isDirectorBrowserMode() ? '/(director)/users' : '/drill-people', params);
+const openProducts = () => open(isDirectorBrowserMode() ? '/(director)/products' : '/drill-products');
+const openTimesheets = (tab: 'roster' | 'timesheets') => open('/director-timesheets', { tab });
+const openStaffHub = (tab: string, manage = false) => open('/director-staffhub', manage ? { tab, manage: '1' } : { tab });
+const openCategory = (category: string) => open('/director-more-category', { category });
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // ── Director/Master dashboard ─────────────────────────────────────────────────
-function DirectorDashboardInner({ onScroll }: { onScroll?: (e: any) => void }) {
+function DirectorDashboardInner() {
   const { user } = useAuth();
   const canViewWholesaleFinancials = user?.role === 'director' || user?.role === 'master';
+  const { width } = useWindowDimensions();
+  const wide = width >= 1100;
   const greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })();
   const firstName = user?.name?.split(' ')[0] ?? 'Director';
-  const dateLabel = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateLabel = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Australia/Sydney' });
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['director-stats'],
     queryFn: () => api.director.stats(),
     refetchInterval: 30000,
@@ -75,424 +95,355 @@ function DirectorDashboardInner({ onScroll }: { onScroll?: (e: any) => void }) {
         .slice(0, 6),
   });
 
-  const s        = data?.data;
+  const s = data?.data;
   const activity: any[] = activityData?.data ?? [];
   const insights = insightsData?.data;
-  const hasAlerts = (s?.users.pendingStaff ?? 0) > 0 || (s?.users.pendingWholesale ?? 0) > 0 || (s?.issues.high ?? 0) > 0;
-  const pendingApprovals = (s?.users.pendingStaff ?? 0) + (s?.users.pendingWholesale ?? 0);
+  const pendingStaff = s?.users.pendingStaff ?? 0;
+  const pendingWholesale = s?.users.pendingWholesale ?? 0;
+  const highIssues = s?.issues.high ?? 0;
+  const pendingApprovals = pendingStaff + pendingWholesale;
+  const show = (n: number | undefined) => (s ? String(n ?? 0) : '–');
+  const money = (cents: number | undefined) => (s ? fmtAUD(cents ?? 0) : '–');
 
   const scrollRef = useRef(null);
   useScrollToTop(scrollRef);
-  const { refreshing, onRefresh } = useRefreshControl(refetch, refetchActivity, refetchInsights, refetchSparklines);
+  const { onRefresh } = useRefreshControl(refetch, refetchActivity, refetchInsights, refetchSparklines);
+
+  const alerts: Array<{ key: string; icon: IconName; title: string; detail: string; onPress: () => void }> = [];
+  if (pendingStaff > 0) alerts.push({ key: 'staff', icon: 'user-check', title: `${plural(pendingStaff, 'staff account')} awaiting approval`, detail: 'Review in People', onPress: () => openPeople({ tab: 'Staff' }) });
+  if (pendingWholesale > 0) alerts.push({ key: 'wholesale', icon: 'briefcase', title: `${plural(pendingWholesale, 'wholesale application')} pending`, detail: 'Review in People', onPress: () => openPeople({ tab: 'Wholesale' }) });
+  if (highIssues > 0) alerts.push({ key: 'issues', icon: 'alert-triangle', title: `${plural(highIssues, 'high-priority issue')} open`, detail: 'Open in Staff Hub', onPress: () => openStaffHub('issues', true) });
+
+  const hero = (
+    <View style={styles.hero}>
+      <Touch label="Today's revenue" onPress={() => openOrders({ drillMode: 'today' })}>
+        <Text style={styles.heroOverline}>TODAY’S REVENUE</Text>
+        <View style={styles.heroRow}>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.heroFigure} numberOfLines={1} adjustsFontSizeToFit>{money(s?.revenue.today)}</Text>
+            {s?.revenue.todayDeltaPct != null && (
+              <View style={styles.heroDelta}>
+                <Delta pct={s.revenue.todayDeltaPct} onDark />
+                <Text style={styles.heroNote}>vs same time last week</Text>
+              </View>
+            )}
+          </View>
+          {insights && <RevenueTrend hours={insights.hourly} />}
+        </View>
+      </Touch>
+      <View style={styles.heroSplit}>
+        {([
+          { label: 'THIS WEEK', value: s?.revenue.week, delta: s?.revenue.weekDeltaPct, mode: 'week' },
+          { label: 'THIS MONTH', value: s?.revenue.month, delta: s?.revenue.monthDeltaPct, mode: 'month' },
+        ] as const).map((r, i) => (
+          <Touch key={r.label} label={r.label} onPress={() => openOrders({ drillMode: r.mode })}
+            style={[styles.heroCol, i > 0 && styles.heroColDivider]}>
+            <Text style={styles.heroOverline}>{r.label}</Text>
+            <View style={styles.heroColRow}>
+              <Text style={styles.heroColFigure}>{money(r.value)}</Text>
+              <Delta pct={r.delta} onDark />
+            </View>
+          </Touch>
+        ))}
+      </View>
+    </View>
+  );
+
+  const glance = (
+    <View>
+      <Heading title="At a glance" />
+      <Surface style={{ overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row' }}>
+          {([
+            { label: 'Active orders', value: s?.orders.active, icon: 'shopping-bag', tone: 'blue', note: 'right now', onPress: () => openOrders({ tab: 'app', filterParam: 'active' }) },
+            { label: 'Staff on shift', value: s?.staff.clockedIn, icon: 'clock', tone: 'green', note: (s?.staff.longShifts ?? 0) > 0 ? `${s?.staff.longShifts} over 10h` : 'clocked in', onPress: () => openTimesheets('timesheets') },
+          ] as const).map((k, i) => (
+            <Touch key={k.label} label={k.label} onPress={k.onPress} style={[styles.kpi, i > 0 && styles.leftDivider]}>
+              <View style={styles.between}>
+                <Text style={styles.kpiLabel}>{k.label}</Text>
+                <IconTile icon={k.icon} color={tones[k.tone][0]} background={tones[k.tone][1]} size={30} />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                <Text style={styles.kpiValue}>{show(k.value)}</Text>
+                <Text style={styles.small}>{k.note}</Text>
+              </View>
+            </Touch>
+          ))}
+        </View>
+        <View style={styles.kpiFooter}>
+          {([
+            { label: 'new customers', value: s?.revenue.newCustomersToday, icon: 'users', tone: 'green', onPress: () => openPeople() },
+            { label: 'approvals', value: pendingApprovals, icon: 'check-square', tone: pendingApprovals > 0 ? 'red' : 'amber', onPress: () => openPeople({ tab: pendingStaff === 0 && pendingWholesale > 0 ? 'Wholesale' : 'Staff' }) },
+          ] as const).map((k, i) => (
+            <Touch key={k.label} label={k.label} onPress={k.onPress} style={[styles.kpiSmall, i > 0 && styles.leftDivider]}>
+              <IconTile icon={k.icon} color={tones[k.tone][0]} background={tones[k.tone][1]} size={28} />
+              <Text style={styles.kpiSmallValue}>{show(k.value)}</Text>
+              <Text style={[styles.small, { flexShrink: 1 }]} numberOfLines={1}>{k.label}</Text>
+            </Touch>
+          ))}
+        </View>
+      </Surface>
+    </View>
+  );
+
+  const attention = alerts.length > 0 && (
+    <View>
+      <Heading title="Needs your attention" />
+      <Surface style={{ overflow: 'hidden' }}>
+        {alerts.map((a, i) => (
+          <Touch key={a.key} onPress={a.onPress} style={[styles.row, i > 0 && styles.rowDivider]}>
+            <IconTile icon={a.icon} color={RED} background={tones.red[1]} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{a.title}</Text>
+              <Text style={styles.small}>{a.detail}</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={MUTED} />
+          </Touch>
+        ))}
+      </Surface>
+    </View>
+  );
+
+  const orders = (liveOrders?.length ?? 0) > 0 && (
+    <View>
+      <Heading title="Live orders" action="See all" onPress={() => openOrders()} />
+      <Surface style={{ overflow: 'hidden' }}>
+        {(liveOrders ?? []).map((order, i) => {
+          const col = STATUS_COLORS[order.status] ?? STATUS_COLORS.received;
+          return (
+            <Touch key={order.id} onPress={() => openOrders()} style={[styles.row, i > 0 && styles.rowDivider]}>
+              <IconTile icon="shopping-bag" color={BLUE} background={tones.blue[1]} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle} numberOfLines={1}>{order.customerName ?? 'Customer'}</Text>
+                <Text style={styles.small}>#{order.orderNumber ?? order.id.slice(0, 6).toUpperCase()} · {timeAgo(order.createdAt)}</Text>
+              </View>
+              <View style={[styles.chip, { backgroundColor: col.bg }]}>
+                <Text style={[styles.chipText, { color: col.text }]}>{STATUS_LABEL[order.status] ?? order.status}</Text>
+              </View>
+            </Touch>
+          );
+        })}
+      </Surface>
+    </View>
+  );
+
+  const hourly = (
+    <View>
+      <Heading title="Today, hour by hour" />
+      {insights ? (
+        <HourlyChart
+          hours={insights.hourly}
+          lastWeek={insights.lastWeekHourly ?? []}
+          totalCents={insights.totalRevenueCents}
+          lastWeekCents={s?.revenue.lastWeekCents ?? 0}
+          onOpenHour={hour => openOrders({ drillMode: 'hour', drillValue: String(hour) })}
+        />
+      ) : (
+        <Surface style={styles.empty}><ActivityIndicator color={BLUE} /></Surface>
+      )}
+    </View>
+  );
+
+  const channels = s?.channels && (
+    <View>
+      <Heading title="Sales channels" />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {([
+          { label: 'App', icon: 'smartphone', tone: 'blue', count: s.channels.appOrders.countToday, unit: 'orders', cents: s.channels.appOrders.revenueTodayCents, params: { tab: 'app', filterParam: 'all' } as Record<string, string> },
+          { label: 'POS', icon: 'monitor', tone: 'green', count: s.channels.posTransactions.countToday, unit: 'transactions', cents: s.channels.posTransactions.revenueTodayCents, params: { tab: 'pos' } as Record<string, string> },
+          { label: 'Wholesale', icon: 'package', tone: 'amber', count: s.channels.wholesaleOrders.activeCount, unit: 'active orders', cents: canViewWholesaleFinancials ? s.channels.wholesaleOrders.outstandingCents || undefined : undefined, params: { tab: 'wholesale' } as Record<string, string> },
+        ] as const).map(c => (
+          <Touch key={c.label} label={`${c.label} channel`} onPress={() => openOrders(c.params)} style={{ flex: 1 }}>
+            <Surface style={{ padding: 12, flexGrow: 1 }}>
+              <IconTile icon={c.icon} color={tones[c.tone][0]} background={tones[c.tone][1]} size={32} />
+              <Text style={[styles.kpiLabel, { marginTop: 10 }]}>{c.label}</Text>
+              <Text style={styles.channelCount}>{c.count}</Text>
+              <Text style={styles.small} numberOfLines={1}>{c.unit}</Text>
+              {c.cents != null && (
+                <Text style={[styles.channelMoney, { color: tones[c.tone][0] }]} numberOfLines={1} adjustsFontSizeToFit>{fmtAUD(c.cents)}</Text>
+              )}
+            </Surface>
+          </Touch>
+        ))}
+      </View>
+    </View>
+  );
+
+  const customers = s && (
+    <View>
+      <Heading title="Customers today" />
+      <Surface style={{ padding: 16 }}>
+        <View style={[styles.between, styles.customerTop]}>
+          <View>
+            <Text style={styles.kpiLabel}>Average order value</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.aov}>{fmtAUD(s.revenue.aovTodayCents ?? 0)}</Text>
+              <Delta pct={s.revenue.aovDeltaPct} />
+            </View>
+          </View>
+          <Sparkline data={sparklinesData?.data?.aov ?? []} color={BLUE} width={84} height={32} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', paddingTop: 14 }}>
+          {[
+            { label: 'New', value: s.revenue.newCustomersToday ?? 0 },
+            { label: 'Returning', value: s.revenue.returningCustomersToday ?? 0 },
+            { label: 'Sessions', value: insights?.totalSessions ?? 0 },
+          ].map(c => (
+            <View key={c.label} style={{ flex: 1 }}>
+              <Text style={styles.kpiSmallValue}>{c.value}</Text>
+              <Text style={styles.small}>{c.label}</Text>
+            </View>
+          ))}
+          <Sparkline data={sparklinesData?.data?.sessions ?? []} color={NAVY} width={64} height={28} />
+        </View>
+      </Surface>
+    </View>
+  );
+
+  const recent = (
+    <View>
+      <Heading title="Recent activity" />
+      <Surface style={{ overflow: 'hidden' }}>
+        {activity.length === 0 ? (
+          <View style={styles.empty}><Text style={styles.small}>No recent activity</Text></View>
+        ) : activity.slice(0, 8).map((ev: any, i: number) => (
+          <View key={ev.id + i} style={[styles.row, i > 0 && styles.rowDivider]}>
+            <IconTile icon={ev.icon as IconName} color={BLUE} background={tones.blue[1]} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle} numberOfLines={1}>{ev.title}</Text>
+              <Text style={styles.small} numberOfLines={1}>{ev.sub}</Text>
+            </View>
+            <Text style={styles.small}>{timeAgo(ev.at)}</Text>
+          </View>
+        ))}
+      </Surface>
+    </View>
+  );
+
+  const actions = (
+    <View>
+      <Heading title="Quick actions" />
+      <Surface style={styles.actions}>
+        {([
+          { icon: 'shopping-bag', label: 'Orders', tone: 'green', onPress: () => openOrders() },
+          { icon: 'box', label: 'Products', tone: 'blue', onPress: openProducts },
+          { icon: 'bar-chart-2', label: 'Reports', tone: 'blue', onPress: () => open('/director-reports') },
+          { icon: 'users', label: 'Staff', tone: 'amber', onPress: () => openPeople({ tab: 'Staff' }) },
+          { icon: 'bell', label: 'Notify', tone: 'blue', onPress: () => open('/director-settings-notify') },
+          { icon: 'briefcase', label: 'Wholesale', tone: 'amber', onPress: () => openCategory('wholesale') },
+          { icon: 'clipboard', label: 'Tasks', tone: 'navy', onPress: () => openStaffHub('tasks') },
+          { icon: 'settings', label: 'Settings', tone: 'navy', onPress: () => openCategory('system') },
+        ] as const).map(a => (
+          <Touch key={a.label} label={a.label} onPress={a.onPress} style={styles.action}>
+            <IconTile icon={a.icon} color={tones[a.tone][0]} background={tones[a.tone][1]} size={46} />
+            <Text style={styles.actionLabel}>{a.label}</Text>
+          </Touch>
+        ))}
+      </Surface>
+    </View>
+  );
+
+  const wastage = ((s?.wastage.costToday ?? 0) > 0 || (s?.wastage.costWeek ?? 0) > 0) && (
+    <Touch label="This week's wastage" onPress={() => openStaffHub('wastage', true)} style={{ marginTop: 16 }}>
+      <Surface style={styles.row}>
+        <IconTile icon="trash-2" color={NAVY} background={tones.navy[1]} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle}>This week’s wastage</Text>
+          <Text style={styles.small}>{plural(s?.wastage.countWeek ?? 0, 'item')} logged · estimated cost</Text>
+        </View>
+        <Text style={styles.rowTitle}>{fmtAUD(s?.wastage.costWeek ?? 0)}</Text>
+        <Feather name="chevron-right" size={16} color={MUTED} />
+      </Surface>
+    </Touch>
+  );
 
   return (
     <ScrollView
       ref={scrollRef}
       style={{ flex: 1, backgroundColor: BG }}
-      contentContainerStyle={{ paddingBottom: 120 }}
+      contentContainerStyle={{ paddingBottom: 40 }}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={BLUE} />}
-      onScroll={onScroll}
-      scrollEventThrottle={16}
     >
-      <View style={{ paddingHorizontal: 16, gap: 20, paddingTop: 20 }}>
-
-        {/* ── Greeting ────────────────────────────────────────── */}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+      <View {...portalData({ portalDashboardContent: 'true' })} style={[styles.page, wide && { maxWidth: 1200 }]}>
+        <View style={styles.header}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.greeting}>{greeting},{'\n'}{firstName}</Text>
-            <Text style={styles.greetingSub}>{dateLabel}</Text>
+            <Text style={styles.date}>{dateLabel}</Text>
+            <Text accessibilityRole="header" style={styles.greeting}>{greeting},{'\n'}{firstName}.</Text>
           </View>
-          {isLoading && <ActivityIndicator color={BLUE} size="small" style={{ marginTop: 10 }} />}
+          {isLoading && <ActivityIndicator color={BLUE} size="small" />}
+          <Touch label="Open roster" onPress={() => openTimesheets('roster')} style={styles.roundButton}>
+            <Feather name="calendar" size={19} color={BLUE} />
+          </Touch>
+          <Touch label="More options" onPress={() => router.navigate('/(director)/more' as any)} style={styles.roundButton}>
+            <Feather name="more-horizontal" size={20} color={NAVY} />
+          </Touch>
         </View>
 
-        {/* ── Revenue strip (white card) ───────────────────────── */}
-        <View style={styles.revCard}>
-          {([
-            { label: 'Today',      value: fmtAUD(s?.revenue.today ?? 0), delta: s?.revenue.todayDeltaPct,  drillMode: 'today' },
-            { label: 'Week',       value: fmtAUD(s?.revenue.week  ?? 0), delta: s?.revenue.weekDeltaPct,   drillMode: 'week'  },
-            { label: 'Month',      value: fmtAUD(s?.revenue.month ?? 0), delta: s?.revenue.monthDeltaPct,  drillMode: 'month' },
-          ] as const).map((r, i) => (
-            <React.Fragment key={r.label}>
-              {i > 0 && <View style={styles.revDivider} />}
-              <Pressable
-                style={({ pressed }) => [styles.revCol, { opacity: pressed ? 0.7 : 1 }]}
-                onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/(director)/orders', params: { drillMode: r.drillMode } } as any); }}
-              >
-                <Text style={styles.revColLabel}>{r.label.toUpperCase()}</Text>
-                <Text style={styles.revColAmt}>{r.value}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 }}>
-                  {r.delta != null && (
-                    <>
-                      <Feather
-                        name={r.delta >= 0 ? 'arrow-up-right' : 'arrow-down-right'}
-                        size={13}
-                        color={r.delta >= 0 ? GREEN : RED}
-                      />
-                      <Text style={[styles.revDelta, { color: r.delta >= 0 ? GREEN : RED }]}>
-                        {Math.abs(Math.round(r.delta))}%
-                      </Text>
-                    </>
-                  )}
-                </View>
-              </Pressable>
-            </React.Fragment>
-          ))}
-        </View>
-
-        {/* ── KPI 4-tile grid ──────────────────────────────────── */}
-        <View style={styles.kpi4Grid}>
-          <KpiCard
-            label="Active Orders" value={s?.orders.active ?? 0} color={BLUE}
-            alert={(s?.orders.active ?? 0) > 0}
-            onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/(director)/orders', params: { tab: 'app', filterParam: 'active' } } as any); }}
-          />
-          <KpiCard
-            label="New Customers" value={s?.revenue.newCustomersToday ?? 0} color={GREEN}
-            onPress={() => { Haptics.selectionAsync(); router.navigate('/(director)/users' as any); }}
-          />
-          <KpiCard
-            label="Staff On Shift" value={s?.staff.clockedIn ?? 0} color={PURPLE}
-            onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/director-timesheets', params: { tab: 'timesheets' } } as any); }}
-          />
-          <KpiCard
-            label="Pending Approvals" value={pendingApprovals} color={RED}
-            alert={pendingApprovals > 0}
-            onPress={() => { Haptics.selectionAsync(); router.navigate('/(director)/users' as any); }}
-          />
-        </View>
-
-        {/* ── Live Orders horizontal scroll ────────────────────── */}
-        {(liveOrders?.length ?? 0) > 0 && (
-          <View>
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionHeading}>Live Orders</Text>
-              <Pressable onPress={() => { Haptics.selectionAsync(); router.navigate('/(director)/orders' as any); }}>
-                <Text style={styles.seeAll}>See All</Text>
-              </Pressable>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 10, paddingRight: 16 }}
-              style={{ marginHorizontal: -16, paddingHorizontal: 16 }}
-            >
-              {(liveOrders ?? []).map(order => {
-                const col = STATUS_COLORS[order.status] ?? STATUS_COLORS.received;
-                const lbl = STATUS_LABEL[order.status] ?? order.status;
-                const orderRef = `#${order.orderNumber ?? order.id.slice(0, 6).toUpperCase()}`;
-                const customerLabel = order.customerName ?? 'Customer';
-                return (
-                  <Pressable
-                    key={order.id}
-                    onPress={() => { Haptics.selectionAsync(); router.navigate('/(director)/orders' as any); }}
-                    style={({ pressed }) => [styles.liveOrderCard, { opacity: pressed ? 0.8 : 1 }]}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <Text style={styles.liveOrderId}>{orderRef}</Text>
-                      <Text style={styles.liveOrderTime}>{timeAgo(order.createdAt)}</Text>
-                    </View>
-                    <Text style={styles.liveOrderName} numberOfLines={1}>{customerLabel}</Text>
-                    <View style={[styles.statusChip, { backgroundColor: col.bg }]}>
-                      <Text style={[styles.statusChipText, { color: col.text }]}>{lbl}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
+        {isError && !s && (
+          <Touch onPress={() => { refetch(); }} style={{ marginBottom: 14 }}>
+            <Surface style={styles.row}>
+              <IconTile icon="wifi-off" color={RED} background={tones.red[1]} />
+              <Text style={[styles.rowTitle, { flex: 1 }]}>Couldn’t load today’s figures. Tap to retry.</Text>
+            </Surface>
+          </Touch>
         )}
 
-        {/* ── Recent Activity ──────────────────────────────────── */}
-        <View>
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionHeading}>Recent Activity</Text>
+        {wide ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 24 }}>
+            <View style={{ flex: 3, minWidth: 0 }}>{hero}{glance}{attention}{hourly}{recent}</View>
+            <View style={{ flex: 2, minWidth: 0 }}>{orders}{channels}{customers}{actions}{wastage}</View>
           </View>
-          {activity.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Feather name="activity" size={28} color={BORDER} />
-              <Text style={{ fontSize: 14, color: MUTED }}>No recent activity</Text>
-            </View>
-          ) : (
-            <View style={styles.activityCard}>
-              {activity.slice(0, 8).map((ev: any, i: number) => (
-                <View key={ev.id + i} style={[styles.activityRow, i > 0 && styles.activityRowBorder]}>
-                  <View style={styles.activityCircle}>
-                    <Feather name={ev.icon as any} size={17} color={BLUE} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.activityTitle} numberOfLines={1}>{ev.title}</Text>
-                    <Text style={styles.activitySub} numberOfLines={1}>{ev.sub}</Text>
-                  </View>
-                  <Text style={styles.activityTime}>{timeAgo(ev.at)}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-
-        {/* ── Insights Today: hourly chart ─────────────────────── */}
-        <View>
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionHeading}>Insights Today</Text>
-          </View>
-          {insights ? (
-            <HourlyInsightsChart
-              hours={insights.hourly}
-              lastWeekHourly={insights.lastWeekHourly ?? []}
-              totalRevenueCents={insights.totalRevenueCents}
-              lastWeekRevCents={s?.revenue.lastWeekCents ?? 0}
-            />
-          ) : (
-            <View style={[styles.emptyCard, { paddingVertical: 28 }]}>
-              <ActivityIndicator color={BLUE} />
-            </View>
-          )}
-        </View>
-
-        {/* ── Channel KPI strip ─────────────────────────────────── */}
-        {s?.channels && (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/(director)/orders', params: { tab: 'app', filterParam: 'all' } } as any); }}
-              style={[styles.channelCard, { flex: 1 }]}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: `${BLUE}18`, alignItems: 'center', justifyContent: 'center' }}>
-                  <Feather name="smartphone" size={13} color={BLUE} />
-                </View>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: MUTED, letterSpacing: 0.4 }}>APP</Text>
-              </View>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{s.channels.appOrders.countToday}</Text>
-              <Text style={{ fontSize: 11, color: MUTED, fontWeight: '400', marginTop: 1 }}>orders</Text>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: BLUE, marginTop: 4 }}>{fmtAUD(s.channels.appOrders.revenueTodayCents)}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/(director)/orders', params: { tab: 'pos' } } as any); }}
-              style={[styles.channelCard, { flex: 1 }]}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: `${PURPLE}18`, alignItems: 'center', justifyContent: 'center' }}>
-                  <Feather name="monitor" size={13} color={PURPLE} />
-                </View>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: MUTED, letterSpacing: 0.4 }}>POS</Text>
-              </View>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{s.channels.posTransactions.countToday}</Text>
-              <Text style={{ fontSize: 11, color: MUTED, fontWeight: '400', marginTop: 1 }}>transactions</Text>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: PURPLE, marginTop: 4 }}>{fmtAUD(s.channels.posTransactions.revenueTodayCents)}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); router.push({ pathname: '/(director)/orders', params: { tab: 'wholesale' } } as any); }}
-              style={[styles.channelCard, { flex: 1 }]}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: `${GREEN}18`, alignItems: 'center', justifyContent: 'center' }}>
-                  <Feather name="package" size={13} color={GREEN} />
-                </View>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: MUTED, letterSpacing: 0.4 }}>WHOLESALE</Text>
-              </View>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{s.channels.wholesaleOrders.activeCount}</Text>
-              <Text style={{ fontSize: 11, color: MUTED, fontWeight: '400', marginTop: 1 }}>active orders</Text>
-              {canViewWholesaleFinancials && (s.channels.wholesaleOrders.outstandingCents ?? 0) > 0 && (
-                <Text style={{ fontSize: 13, fontWeight: '600', color: GREEN, marginTop: 4 }}>{fmtAUD(s.channels.wholesaleOrders.outstandingCents ?? 0)}</Text>
-              )}
-            </Pressable>
-          </View>
+        ) : (
+          <View>{hero}{glance}{attention}{orders}{hourly}{channels}{customers}{recent}{actions}{wastage}</View>
         )}
-
-        {/* ── AOV + Customer split ──────────────────────────────── */}
-        {s && (
-          <AovCustomerRow
-            aovCents={s.revenue.aovTodayCents ?? 0}
-            aovDelta={s.revenue.aovDeltaPct}
-            newCust={s.revenue.newCustomersToday ?? 0}
-            returningCust={s.revenue.returningCustomersToday ?? 0}
-            totalSessions={insights?.totalSessions ?? 0}
-            aovSparkline={sparklinesData?.data?.aov}
-            sessionsSparkline={sparklinesData?.data?.sessions}
-          />
-        )}
-
-        {/* ── Urgent alerts ─────────────────────────────────────── */}
-        {hasAlerts && (
-          <View style={[styles.alertCard, { backgroundColor: '#FFF1F0', borderColor: '#FCA5A5' }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: RED }} />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#7F1D1D' }}>Urgent — Action Required</Text>
-            </View>
-            {(s?.users.pendingStaff ?? 0) > 0 && (
-              <Pressable onPress={() => router.navigate('/(director)/users' as any)} style={styles.alertRow}>
-                <Feather name="user-check" size={13} color="#991B1B" />
-                <Text style={[styles.alertRowText, { color: '#991B1B' }]}>{s?.users.pendingStaff} staff account{s?.users.pendingStaff !== 1 ? 's' : ''} awaiting approval</Text>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#991B1B' }}>Review →</Text>
-              </Pressable>
-            )}
-            {(s?.users.pendingWholesale ?? 0) > 0 && (
-              <Pressable onPress={() => router.navigate('/(director)/users' as any)} style={styles.alertRow}>
-                <Feather name="package" size={13} color="#991B1B" />
-                <Text style={[styles.alertRowText, { color: '#991B1B' }]}>{s?.users.pendingWholesale} wholesale application{s?.users.pendingWholesale !== 1 ? 's' : ''} pending</Text>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#991B1B' }}>Review →</Text>
-              </Pressable>
-            )}
-            {(s?.issues.high ?? 0) > 0 && (
-              <Pressable
-                style={styles.alertRow}
-                onPress={() => Alert.alert(
-                  `${s?.issues.high} High-Priority Issue${s?.issues.high !== 1 ? 's' : ''}`,
-                  'Staff-submitted issues are managed through the Staff Portal.',
-                  [
-                    { text: 'View Staff', onPress: () => router.navigate('/(director)/users' as any) },
-                    { text: 'Dismiss', style: 'cancel' },
-                  ],
-                )}
-              >
-                <Feather name="alert-triangle" size={13} color="#991B1B" />
-                <Text style={[styles.alertRowText, { color: '#991B1B' }]}>{s?.issues.high} high-priority issue{s?.issues.high !== 1 ? 's' : ''} open</Text>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#991B1B' }}>View →</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        {/* ── Quick actions ──────────────────────────────────────── */}
-        <View>
-          <View style={styles.sectionRow}>
-            <Text style={styles.sectionHeading}>Quick Actions</Text>
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <QuickBtn icon="shopping-bag" label="Orders"    color={GREEN}   onPress={() => router.navigate('/(director)/orders' as any)} />
-            <QuickBtn icon="box"          label="Products"  color={BLUE}    onPress={() => router.navigate('/(director)/products' as any)} />
-            <QuickBtn icon="bar-chart-2"  label="Reports"   color={BLUE}    onPress={() => router.push('/director-reports' as any)} />
-            <QuickBtn icon="users"        label="Staff"     color={PURPLE}  onPress={() => router.push({ pathname: '/(director)/users', params: { tab: 'Staff' } } as any)} />
-            <QuickBtn icon="bell"         label="Notify"    color="#06B6D4" onPress={() => router.push('/director-settings-notify' as any)} />
-            <QuickBtn icon="briefcase"    label="Wholesale" color={AMBER}   onPress={() => router.push({ pathname: '/director-more-category', params: { category: 'wholesale' } } as any)} />
-            <QuickBtn icon="clipboard"    label="Tasks"     color={BLUE}    onPress={() => router.push({ pathname: '/(director)/staffhub', params: { tab: 'tasks' } } as any)} />
-            <QuickBtn icon="settings"     label="Settings"  color={BLUE}    onPress={() => router.push({ pathname: '/director-more-category', params: { category: 'system' } } as any)} />
-          </View>
-        </View>
-
-        {/* ── Wastage cost banner ───────────────────────────────── */}
-        {((s?.wastage.costToday ?? 0) > 0 || (s?.wastage.costWeek ?? 0) > 0) && (
-          <Pressable
-            onPress={() => router.push({ pathname: '/(director)/staffhub', params: { tab: 'wastage' } } as any)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 12, borderWidth: 1, backgroundColor: '#FDF4FF', borderColor: '#E9D5FF' }}
-          >
-            <Feather name="trash-2" size={16} color={PURPLE} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: PURPLE }}>This Week's Wastage Cost</Text>
-              <Text style={{ fontSize: 12, marginTop: 2, color: MUTED }}>
-                {s?.wastage.countWeek ?? 0} item{(s?.wastage.countWeek ?? 0) !== 1 ? 's' : ''} logged — estimated {fmtAUD(s?.wastage.costWeek ?? 0)} lost
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={16} color={PURPLE} />
-          </Pressable>
-        )}
-
       </View>
     </ScrollView>
   );
 }
 
-// ── Sub-components ─────────────────────────────────────────────────────────────
-function KpiCard({ label, value, color, alert, onPress }: { label: string; value: number; color: string; alert?: boolean; onPress?: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.kpiCard, { opacity: pressed ? 0.85 : 1 }]}
-    >
-      {alert && <View style={styles.kpiDot} />}
-      <Text style={styles.kpiValue}>{value}</Text>
-      <Text style={styles.kpiLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
-// ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  greeting:    { fontSize: 32, fontWeight: '700', color: TEXT, letterSpacing: -0.5, lineHeight: 38 },
-  greetingSub: { fontSize: 15, color: MUTED, marginTop: 4, fontWeight: '500' },
+  page: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 14 },
+  header: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginBottom: 18 },
+  date: { fontSize: 13, fontWeight: '500', color: MUTED, marginBottom: 4 },
+  greeting: { fontSize: 30, lineHeight: 34, fontWeight: '800', letterSpacing: -1.1, color: NAVY },
+  roundButton: { width: 44, height: 44, borderRadius: 16, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' },
 
-  // White revenue strip
-  revCard: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: CARD, borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E7EB',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
-    paddingVertical: 16,
-  },
-  revCol:      { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  revColLabel: { fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 4 },
-  revColAmt:   { fontSize: 20, fontWeight: '700', color: TEXT },
-  revDelta:    { fontSize: 12, fontWeight: '700' },
-  revDivider:  { width: StyleSheet.hairlineWidth, height: 48, backgroundColor: '#E5E7EB' },
+  hero: { backgroundColor: NAVY, borderRadius: 26, padding: 20, shadowColor: NAVY, shadowOpacity: 0.2, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 5 },
+  heroOverline: { fontSize: 10, fontWeight: '700', letterSpacing: 1.1, color: '#B9C9D9' },
+  heroRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginTop: 8 },
+  heroFigure: { fontSize: 36, fontWeight: '700', letterSpacing: -1.6, color: '#FFFFFF' },
+  heroDelta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  heroNote: { fontSize: 11, color: '#C1D2E3' },
+  heroSplit: { flexDirection: 'row', marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)' },
+  heroCol: { flex: 1, minWidth: 0 },
+  heroColDivider: { borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.15)', paddingLeft: 14 },
+  heroColRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, marginTop: 4 },
+  heroColFigure: { fontSize: 17, fontWeight: '600', letterSpacing: -0.5, color: '#FFFFFF' },
 
-  // 4-tile KPI grid
-  kpi4Grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpiCard: {
-    width: '48%', flexGrow: 1,
-    backgroundColor: CARD, borderRadius: 20, padding: 16,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E7EB',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04, shadowRadius: 6, elevation: 1,
-    position: 'relative',
-  },
-  kpiDot:  { position: 'absolute', top: 12, right: 12, width: 9, height: 9, borderRadius: 5, backgroundColor: RED },
-  kpiValue:{ fontSize: 34, fontWeight: '700', color: TEXT, lineHeight: 38 },
-  kpiLabel:{ fontSize: 13, color: MUTED, fontWeight: '500', marginTop: 4, lineHeight: 17 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  leftDivider: { borderLeftWidth: 1, borderLeftColor: BORDER },
+  kpi: { flex: 1, padding: 16, gap: 8 },
+  kpiLabel: { fontSize: 12, fontWeight: '600', color: MUTED },
+  kpiValue: { fontSize: 32, fontWeight: '700', letterSpacing: -1.4, color: NAVY },
+  kpiFooter: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: '#FBFCFD' },
+  kpiSmall: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  kpiSmallValue: { fontSize: 18, fontWeight: '700', letterSpacing: -0.4, color: NAVY },
+  small: { fontSize: 12, color: MUTED },
 
-  // Section headings
-  sectionRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  sectionHeading:{ fontSize: 17, fontWeight: '600', color: TEXT },
-  sectionLabel:  { fontSize: 11, color: MUTED, letterSpacing: 1.5, fontWeight: '600', marginBottom: 10 },
-  seeAll:        { fontSize: 15, fontWeight: '500', color: BLUE },
-
-  // Live order cards
-  liveOrderCard: {
-    backgroundColor: CARD, borderRadius: 20, padding: 14,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E7EB',
-    minWidth: 148,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 6, elevation: 1,
-  },
-  liveOrderId:   { fontSize: 14, fontWeight: '700', color: TEXT },
-  liveOrderTime: { fontSize: 12, color: MUTED, fontWeight: '500' },
-  liveOrderName: { fontSize: 15, fontWeight: '500', color: TEXT, marginBottom: 10 },
-  statusChip:    { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  statusChipText:{ fontSize: 12, fontWeight: '700' },
-
-  // Activity feed (circular icons)
-  activityCard: {
-    backgroundColor: CARD, borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E7EB',
-    overflow: 'hidden',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04, shadowRadius: 8, elevation: 1,
-  },
-  activityRow:       { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  activityRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#F0F0F0' },
-  activityCircle:    { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F2F2F7', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  activityTitle:     { fontSize: 15, fontWeight: '600', color: TEXT },
-  activitySub:       { fontSize: 13, color: MUTED },
-  activityTime:      { fontSize: 13, color: MUTED, flexShrink: 0 },
-
-  // Alert card
-  alertCard: { borderRadius: 14, padding: 14, borderWidth: 1, gap: 6 },
-  alertRow:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  alertRowText: { flex: 1, fontSize: 13 },
-
-  // Channel cards (smaller, reuse from existing)
-  channelCard: {
-    backgroundColor: CARD, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth,
-    borderColor: BORDER, padding: 14,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04, shadowRadius: 8, elevation: 1,
-  },
-
-  emptyCard: {
-    alignItems: 'center', gap: 10, padding: 32, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: CARD, borderColor: BORDER,
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
+  rowDivider: { borderTopWidth: 1, borderTopColor: BORDER },
+  rowTitle: { fontSize: 14, fontWeight: '600', color: TEXT },
+  chip: { borderRadius: 99, paddingHorizontal: 9, paddingVertical: 4 },
+  chipText: { fontSize: 11, fontWeight: '700' },
+  channelCount: { fontSize: 24, fontWeight: '700', letterSpacing: -0.8, color: TEXT, marginTop: 2 },
+  channelMoney: { fontSize: 13, fontWeight: '700', marginTop: 8 },
+  customerTop: { paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: BORDER },
+  aov: { fontSize: 26, fontWeight: '700', letterSpacing: -1, color: NAVY, marginTop: 4 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 10 },
+  action: { width: '25%', alignItems: 'center', gap: 7, paddingVertical: 8 },
+  actionLabel: { fontSize: 11, fontWeight: '600', color: TEXT },
+  empty: { alignItems: 'center', paddingVertical: 28 },
 });
 
 // ── Role-aware wrapper ─────────────────────────────────────────────────────────

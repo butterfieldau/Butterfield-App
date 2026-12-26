@@ -57,7 +57,6 @@ const text = "Unknown colour #EFF6FF";`;
   it('preserves dashboard queries and existing navigation actions while adapting layout', () => {
     const dashboard = read(path.join(runtime, 'app/(director)/index.tsx'));
     expect(dashboard).toContain('portalDashboardContent');
-    expect(dashboard).toContain('portalKpiGrid');
     for (const call of ['api.director.stats()', 'api.director.orders()', 'api.director.insights()', 'api.director.activity()']) {
       expect(dashboard).toContain(call);
     }

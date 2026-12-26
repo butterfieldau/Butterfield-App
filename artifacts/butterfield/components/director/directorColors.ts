@@ -1,4 +1,4 @@
-export const BG          = '#F2F2F7';
+export const BG          = '#F4F6F9';
 export const CARD        = '#FFFFFF';
 export const BLUE        = '#007AFF';
 export const NAVY        = '#1A2B4A';

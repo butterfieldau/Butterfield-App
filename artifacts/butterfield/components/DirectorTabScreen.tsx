@@ -1,11 +1,14 @@
-import React, { type ReactNode } from 'react';
-import { StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import React, { useContext, type ReactNode } from 'react';
+import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayoutHandledSafeArea } from '@/context/LayoutSafeAreaContext';
+import { DrillDownContext } from '@/context/DrillDownContext';
 import { useFocusStatusBar } from '@/hooks/useScrollStatusBar';
 
-const HEADER_BG  = '#F2F2F7';
-const CONTENT_BG = '#F2F2F7';
+const HEADER_BG  = '#F4F6F9';
+const CONTENT_BG = '#F4F6F9';
 const BORDER     = '#E5E7EB';
 const NAVY       = '#1A2B4A';
 const MUTED      = '#6B7280';
@@ -44,6 +47,13 @@ export function DirectorTabScreen({
   const insets = useSafeAreaInsets();
   const layoutHandledSA = useLayoutHandledSafeArea();
   useFocusStatusBar(statusBarStyle);
+  const isDrillDown = useContext(DrillDownContext);
+  const backButton = isDrillDown ? (
+    <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={12} style={ss.back}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(director)' as any))}>
+      <Feather name="arrow-left" size={20} color={NAVY} />
+    </Pressable>
+  ) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor }}>
@@ -58,7 +68,7 @@ export function DirectorTabScreen({
       {!hideHeader && (
         <View style={[ss.header, { backgroundColor: headerBackgroundColor }]}>
           {/* Left side: flex:1 so it mirror-matches the right side width */}
-          <View style={ss.sideLeft}>{headerLeft ?? null}</View>
+          <View style={ss.sideLeft}>{headerLeft ?? backButton}</View>
 
           {/* Centre: title + optional subtitle */}
           <View style={ss.center}>
@@ -91,6 +101,7 @@ const ss = StyleSheet.create({
   },
   sideLeft:  { flex: 1, alignItems: 'flex-start' },
   sideRight: { flex: 1, alignItems: 'flex-end', minWidth: 0, flexShrink: 1 },
+  back:      { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   center:    { alignItems: 'center', paddingHorizontal: 4, flexShrink: 1, minWidth: 0 },
   title:     { fontSize: 16, fontWeight: '700', color: NAVY },
   subtitle:  { fontSize: 11, color: MUTED, marginTop: 2, textAlign: 'center' },

@@ -194,7 +194,7 @@ export default function DirectorSettingsScreen() {
 
   if (isLoading) {
     return (
-      <DirectorTabScreen title="Settings" headerLeft={backBtn} backgroundColor="#EFF6FF" headerBackgroundColor="#EFF6FF">
+      <DirectorTabScreen title="Settings" headerLeft={backBtn} backgroundColor="#F4F6F9" headerBackgroundColor="#F4F6F9">
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator color={BLUE} />
         </View>
@@ -207,7 +207,7 @@ export default function DirectorSettingsScreen() {
     : '—';
 
   return (
-    <DirectorTabScreen title="Settings" headerLeft={backBtn} backgroundColor="#EFF6FF" headerBackgroundColor="#EFF6FF">
+    <DirectorTabScreen title="Settings" headerLeft={backBtn} backgroundColor="#F4F6F9" headerBackgroundColor="#F4F6F9">
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={s.content}

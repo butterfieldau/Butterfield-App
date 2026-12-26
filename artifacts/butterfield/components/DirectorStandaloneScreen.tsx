@@ -5,8 +5,8 @@ import React, { type ReactNode } from 'react';
 import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const HEADER_BG  = '#EFF6FF';
-const CONTENT_BG = '#EFF6FF';
+const HEADER_BG  = '#F4F6F9';
+const CONTENT_BG = '#F4F6F9';
 const BORDER     = '#E5E7EB';
 const NAVY       = '#1A2B4A';
 const MUTED      = '#6B7280';

@@ -6,7 +6,7 @@ const portal = path.resolve(import.meta.dirname, '..');
 const require = createRequire(path.join(portal, '../butterfield/package.json'));
 const ts = require('typescript');
 const palette = new Map([
-  ['#F2F2F7', '#F5F8FD'], ['#EFF6FF', '#F5F8FD'],
+  ['#F2F2F7', '#F5F8FD'], ['#EFF6FF', '#F5F8FD'], ['#F4F6F9', '#F5F8FD'],
   ['#007AFF', '#1493FF'], ['#0A84FF', '#1493FF'],
   ['#E5E7EB', '#E6EBF2'],
 ]);
@@ -58,18 +58,4 @@ export async function prepareVisualTheme(stage) {
   for (const [source, target] of overrides) {
     await fs.copyFile(path.join(runtime, source), path.join(stage, target));
   }
-  const dashboardFile = path.join(stage, 'app/(director)/index.tsx');
-  let dashboard = await fs.readFile(dashboardFile, 'utf8');
-  const presentationEdits = [
-    ['<View style={{ paddingHorizontal: 16, gap: 20, paddingTop: 20 }}>', '<View dataSet={{ portalDashboardContent: "true" }} style={{ paddingHorizontal: 16, gap: 20, paddingTop: 20 }}>'],
-    ['style={styles.kpi4Grid}', 'dataSet={{ portalKpiGrid: "true" }} style={styles.kpi4Grid}'],
-    ["{greeting},{'\\n'}{firstName}", "{greeting}, {firstName}."],
-  ];
-  for (const [needle, replacement] of presentationEdits) {
-    if (!dashboard.includes(needle)) throw new Error(`Director dashboard visual contract changed: ${needle}`);
-    dashboard = dashboard.replace(needle, replacement);
-  }
-  dashboard = dashboard.replace(/style=\{styles\.(revCard|kpiCard|channelCard|emptyCard)\}/g,
-    'dataSet={{ portalCard: "true" }} style={styles.$1}');
-  await fs.writeFile(dashboardFile, dashboard);
 }

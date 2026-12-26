@@ -3449,6 +3449,7 @@ export interface DirectorStats {
   staff: {
     clockedIn: number;
     pendingLeave: number;
+    longShifts?: number;
     weekWagesOwedCents?: number;
   };
   tasks: {

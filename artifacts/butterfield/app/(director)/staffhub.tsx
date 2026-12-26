@@ -1550,10 +1550,10 @@ function HubSummaryBar({ isManagerView }: { isManagerView: boolean }) {
 // ══════════════════════════════════════════════════════════════════════════════
 export default function StaffHubScreen() {
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ tab?: Tab; initialTab?: Tab }>();
+  const params = useLocalSearchParams<{ tab?: Tab; initialTab?: Tab; manage?: string }>();
   const isManager = user?.role === 'manager' || user?.role === 'master' || user?.role === 'director';
 
-  const [manageMode, setManageMode] = useState(false);
+  const [manageMode, setManageMode] = useState(params.manage === '1');
 
   const { data: mgrProfileData } = useQuery({
     queryKey: ['manager-profile'],
@@ -1587,8 +1587,8 @@ export default function StaffHubScreen() {
     <DirectorTabScreen
       title="Staff Hub"
       subtitle={showManagerContent ? 'Manage your team' : 'Your shift tools'}
-      backgroundColor="#EFF6FF"
-      headerBackgroundColor="#EFF6FF"
+      backgroundColor="#F4F6F9"
+      headerBackgroundColor="#F4F6F9"
       headerLeft={
         <Pressable
           accessibilityLabel="Go back"

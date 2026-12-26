@@ -3,7 +3,7 @@
 // Do NOT use these in other Director screens — the global light theme lives in
 // `./directorColors.ts` and must stay untouched.
 
-export const BG = '#F2F2F7';
+export const BG = '#F4F6F9';
 export const HEADER_BG = '#FFFFFF';
 export const SURFACE = '#FFFFFF';
 export const SURFACE_RAISED = '#F8FAFC';

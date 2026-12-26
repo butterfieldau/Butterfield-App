@@ -814,8 +814,8 @@ export default function DirectorPricing() {
     <DirectorTabScreen
       title="Pricing Management"
       subtitle="Tiers · volume rules · customer overrides"
-      backgroundColor="#EFF6FF"
-      headerBackgroundColor="#EFF6FF"
+      backgroundColor="#F4F6F9"
+      headerBackgroundColor="#F4F6F9"
       headerLeft={canGoBack ? (
         <Pressable
           accessibilityLabel="Go back"

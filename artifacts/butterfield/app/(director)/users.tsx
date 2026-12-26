@@ -211,8 +211,8 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
   return (
     <DirectorTabScreen
       title={deletedMode ? 'Deleted Accounts' : wholesaleMode ? 'Wholesale Accounts' : staffMode ? 'Staff Accounts' : posMode ? 'POS Screens' : 'People'}
-      backgroundColor="#EFF6FF"
-      headerBackgroundColor="#EFF6FF"
+      backgroundColor="#F4F6F9"
+      headerBackgroundColor="#F4F6F9"
       headerLeft={(dedicatedMode || deletedMode) && canGoBack ? (
         <Pressable
           onPress={() => { Haptics.selectionAsync(); router.back(); }}
@@ -223,7 +223,7 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
         </Pressable>
       ) : undefined}
       headerBottom={!dedicatedMode ? (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#EFF6FF' }}>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#F4F6F9' }}>
           <View style={{ flexDirection: 'row', backgroundColor: '#E5E5EA', borderRadius: 9, padding: 2, gap: 0 }}>
             {TABS.map((t) => {
               const active = tab === t;

@@ -690,7 +690,7 @@ export default function DirectorOrdersScreen() {
                 <Text style={{ fontSize: 11, fontWeight: '700', color: BRAND, letterSpacing: 0.5 }}>DRILL-DOWN ACTIVE</Text>
                 <Text style={{ fontSize: 12, color: TEXT, fontWeight: '500', marginTop: 1 }}>{drillLabel}</Text>
               </View>
-              <Pressable onPress={() => { drillModeRef.current = null; router.replace('/(director)/orders' as any); }} style={{ padding: 4 }}>
+              <Pressable onPress={() => { drillModeRef.current = null; router.setParams({ drillMode: undefined, drillValue: undefined }); }} style={{ padding: 4 }}>
                 <Feather name="x" size={16} color={BRAND} />
               </Pressable>
             </View>

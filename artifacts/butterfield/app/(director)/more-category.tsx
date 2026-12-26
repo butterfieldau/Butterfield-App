@@ -69,7 +69,7 @@ export default function MoreCategoryScreen() {
 
   if (!openCategory) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#EFF6FF', justifyContent: 'center', alignItems: 'center', paddingTop: insets.top }}>
+      <View style={{ flex: 1, backgroundColor: '#F4F6F9', justifyContent: 'center', alignItems: 'center', paddingTop: insets.top }}>
         <Feather name="alert-circle" size={32} color={MUTED} />
         <Text style={{ color: MUTED, marginTop: 12 }}>Category not found</Text>
         <Pressable onPress={() => router.back()} style={{ marginTop: 20, padding: 12 }}>
