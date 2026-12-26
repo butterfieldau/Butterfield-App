@@ -2,7 +2,6 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -21,9 +20,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
-
-const CARD2 = '#F3F4F6';
+import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, RED } from '@/components/director/kit';
+import { Badge, Body, Button, Card, Chips, HeaderButton, Loading, TextField, ToggleField } from '@/components/director/kit';
 
 // ── Date helpers (Australian format DD/MM/YYYY ↔ ISO) ──────────────────────
 function isoToAU(iso: string | null | undefined): string {
@@ -93,10 +91,7 @@ function fmtDate(d: string | null) {
 
 function StatusPill({ active }: { active: boolean }) {
   return (
-    <View style={[s.pill, { backgroundColor: active ? '#DCFCE7' : '#FEE2E2', borderColor: active ? '#86EFAC' : '#FECACA' }]}>
-      <View style={[s.pillDot, { backgroundColor: active ? GREEN : RED }]} />
-      <Text style={[s.pillText, { color: active ? '#15803D' : '#DC2626' }]}>{active ? 'Active' : 'Inactive'}</Text>
-    </View>
+    <Badge label={active ? 'Active' : 'Inactive'} tone={active ? 'green' : 'red'} />
   );
 }
 
@@ -119,13 +114,11 @@ function FormField({
 }) {
   return (
     <View style={s.field}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput
-        style={[s.input, multiline && { height: 72, textAlignVertical: 'top', paddingTop: 10 }]}
+      <TextField
+        label={label}
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={MUTED}
         keyboardType={keyboardType ?? 'default'}
         multiline={multiline}
       />
@@ -138,9 +131,9 @@ function TypeButton({ label, selected, onPress }: { label: string; selected: boo
   return (
     <Pressable
       onPress={onPress}
-      style={[s.typeBtn, selected && { backgroundColor: '#000', borderColor: '#000' }]}
+      style={[s.typeBtn, selected && { backgroundColor: NAVY, borderColor: NAVY }]}
     >
-      <Text style={[s.typeBtnText, selected && { color: '#fff' }]}>{label}</Text>
+      <Text style={[s.typeBtnText, selected && { color: CARD }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -279,36 +272,28 @@ export default function DirectorDiscountsScreen() {
       title="Discount Codes"
       subtitle="Create and manage promotional codes"
       headerRight={
-        <Pressable onPress={openCreate} style={s.addBtn}>
-          <Feather name="plus" size={16} color="#fff" />
-          <Text style={s.addBtnText}>New Code</Text>
-        </Pressable>
+      <HeaderButton icon="plus" label="New code" onPress={openCreate} />
       }
       headerBottom={
-        <View style={[s.filterRow, { paddingHorizontal: 16 }]}>
-          {(['all', 'active', 'inactive'] as const).map((f) => (
-            <Pressable
-              key={f}
-              onPress={() => setFilter(f)}
-              style={[s.filterChip, filter === f && { backgroundColor: '#000', borderColor: '#000' }]}
-            >
-              <Text style={[s.filterChipText, filter === f && { color: '#fff' }]}>
-                {f.charAt(0).toUpperCase() + f.slice(1)}
-              </Text>
-            </Pressable>
-          ))}
+        <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+          <Chips
+            items={[
+              { key: 'all', label: 'All' },
+              { key: 'active', label: 'Active' },
+              { key: 'inactive', label: 'Inactive' },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
         </View>
       }
     >
 
       {isLoading ? (
-        <View style={s.loadingWrap}>
-          <ActivityIndicator color={BLUE} size="large" />
-        </View>
+        <Loading />
       ) : (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 32 }}
+        <Body
+          contentStyle={{ paddingBottom: insets.bottom + 32 }}
           refreshControl={<RefreshControl refreshing={false} onRefresh={refetch} tintColor={MUTED} />}
         >
           {codes.length === 0 && (
@@ -319,7 +304,7 @@ export default function DirectorDiscountsScreen() {
             />
           )}
           {codes.map((dc) => (
-            <View key={dc.id} style={s.card}>
+            <Card key={dc.id}>
               <View style={s.cardTop}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={s.codeRow}>
@@ -353,7 +338,7 @@ export default function DirectorDiscountsScreen() {
                     <Text style={s.metaText}>Min AUD {(dc.minOrderCents / 100).toFixed(2)}</Text>
                   </View>
                 )}
-                {dc.expiresAt && (
+                {!!(dc.expiresAt) && (
                   <View style={s.metaItem}>
                     <Feather name="clock" size={12} color={MUTED} />
                     <Text style={s.metaText}>Expires {fmtDate(dc.expiresAt)}</Text>
@@ -368,17 +353,11 @@ export default function DirectorDiscountsScreen() {
               </View>
 
               <View style={s.cardToggleRow}>
-                <Text style={[s.metaText, { flex: 1 }]}>Active</Text>
-                <Switch
-                  value={dc.isActive}
-                  onValueChange={() => toggleActive(dc)}
-                  trackColor={{ false: BORDER, true: '#14532D' }}
-                  thumbColor={dc.isActive ? GREEN : MUTED}
-                />
+                <ToggleField label="Active" value={dc.isActive} onChange={() => toggleActive(dc)} />
               </View>
-            </View>
+            </Card>
           ))}
-        </ScrollView>
+        </Body>
       )}
 
       <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeModal}>
@@ -489,7 +468,7 @@ export default function DirectorDiscountsScreen() {
                 <Switch
                   value={form.wholesaleEligible ?? false}
                   onValueChange={(v) => setField('wholesaleEligible', v)}
-                  trackColor={{ false: BORDER, true: '#14532D' }}
+                  trackColor={{ false: BORDER, true: GREEN }}
                   thumbColor={form.wholesaleEligible ? GREEN : MUTED}
                 />
               </View>
@@ -504,7 +483,7 @@ export default function DirectorDiscountsScreen() {
                 <Switch
                   value={form.isActive !== false}
                   onValueChange={(v) => setField('isActive', v)}
-                  trackColor={{ false: BORDER, true: '#14532D' }}
+                  trackColor={{ false: BORDER, true: GREEN }}
                   thumbColor={form.isActive !== false ? GREEN : MUTED}
                 />
               </View>
@@ -543,12 +522,8 @@ export default function DirectorDiscountsScreen() {
           </ScrollView>
 
           <View style={[s.modalFooter, { paddingBottom: insets.bottom + 16 }]}>
-            <Pressable onPress={closeModal} style={s.cancelBtn}>
-              <Text style={s.cancelBtnText}>Cancel</Text>
-            </Pressable>
-            <Pressable onPress={save} disabled={saving} style={[s.saveBtn, saving && { opacity: 0.7 }]}>
-              {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveBtnText}>{editing ? 'Save changes' : 'Create code'}</Text>}
-            </Pressable>
+              <Button title="Cancel" kind="secondary" onPress={closeModal} />
+              <Button title={editing ? 'Save changes' : 'Create code'} onPress={save} loading={saving} disabled={saving} />
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -557,21 +532,6 @@ export default function DirectorDiscountsScreen() {
 }
 
 const s = StyleSheet.create({
-  root:         { flex: 1, backgroundColor: BG },
-  header:       { paddingHorizontal: 16, paddingBottom: 0, backgroundColor: BG, borderBottomWidth: 1, borderBottomColor: BORDER },
-  headerRow:    { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingVertical: 14, gap: 12 },
-  headerTitle:  { fontSize: 28, fontWeight: '700', color: TEXT },
-  headerSub:    { fontSize: 13, color: MUTED, marginTop: 2 },
-  addBtn:       { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
-  addBtnText:   { fontSize: 13, fontWeight: '600', color: '#fff' },
-  filterRow:    { flexDirection: 'row', gap: 8, paddingBottom: 14 },
-  filterChip:   { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
-  filterChipText:{ fontSize: 12, fontWeight: '600', color: MUTED },
-  loadingWrap:  { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  emptyWrap:    { alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 60 },
-  emptyText:    { fontSize: 18, fontWeight: '600', color: TEXT },
-  emptySub:     { fontSize: 13, color: MUTED, textAlign: 'center' },
-  card:         { backgroundColor: CARD, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
   cardTop:      { flexDirection: 'row', padding: 14, gap: 10 },
   codeRow:      { flexDirection: 'row', alignItems: 'center', gap: 8 },
   codeText:     { fontSize: 18, fontWeight: '800', color: TEXT, letterSpacing: 1 },
@@ -583,22 +543,14 @@ const s = StyleSheet.create({
   metaItem:     { flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText:     { fontSize: 12, color: MUTED },
   cardToggleRow:{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: BORDER },
-  pill:         { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1 },
-  pillDot:      { width: 6, height: 6, borderRadius: 3 },
-  pillText:     { fontSize: 11, fontWeight: '600' },
   // Modal
   modalHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: BORDER },
   modalTitle:   { fontSize: 18, fontWeight: '700', color: TEXT },
   modalFooter:  { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: BORDER },
-  cancelBtn:    { flex: 1, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: CARD2, borderWidth: 1, borderColor: BORDER },
-  cancelBtnText:{ fontSize: 15, fontWeight: '600', color: MUTED },
-  saveBtn:      { flex: 2, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: RED },
-  saveBtnText:  { fontSize: 15, fontWeight: '600', color: '#fff' },
   // Form
   field:        { gap: 6 },
   fieldLabel:   { fontSize: 12, fontWeight: '600', color: MUTED, letterSpacing: 0.5, textTransform: 'uppercase' },
   fieldNote:    { fontSize: 11, color: MUTED },
-  input:        { backgroundColor: CARD2, borderRadius: 10, borderWidth: 1, borderColor: BORDER, paddingHorizontal: 14, paddingVertical: 11, fontSize: 14, color: TEXT },
   typeRow:      { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   typeBtn:      { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
   typeBtnText:  { fontSize: 12, fontWeight: '600', color: MUTED },

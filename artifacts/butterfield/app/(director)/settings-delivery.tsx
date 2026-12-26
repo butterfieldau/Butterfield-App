@@ -1,5 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useState, useMemo } from 'react';
+import { router } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
@@ -22,7 +23,12 @@ import {
   type DirectorDeliveryProduct,
 } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { Button, Card, HeaderButton, Tabs } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
+import { useAuth } from '@/context/AuthContext';
+
+const BG = T.BG, CARD = T.CARD, BLUE = T.BLUE, NAVY = T.NAVY, TEXT = T.TEXT, MUTED = T.MUTED, BORDER = T.BORDER;
+const GREEN = T.GREEN, AMBER = T.AMBER, RED = T.RED;
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_FULL  = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -178,7 +184,7 @@ function SlotModal({
               onSave(draft);
             }}
           >
-            <Feather name="check" size={16} color="#fff" />
+            <Feather name="check" size={16} color={T.CARD} />
             <Text style={styles.saveBtnText}>Save Slot</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -189,6 +195,9 @@ function SlotModal({
 
 export default function DirectorDeliverySettingsScreen() {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const canSeeRetail = user?.role === 'director' || user?.role === 'master' || user?.role === 'manager';
+  const canSeeWholesale = user?.role === 'director' || user?.role === 'master';
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['director', 'delivery-settings'],
@@ -335,7 +344,7 @@ export default function DirectorDeliverySettingsScreen() {
 
   if (isLoading) {
     return (
-      <DirectorStandaloneScreen title="Delivery Settings">
+      <DirectorStandaloneScreen title="Delivery" subtitle="Retail delivery settings" headerBottom={<DeliveryRouteTabs active="retail" canSeeRetail={canSeeRetail} canSeeWholesale={canSeeWholesale} />}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
           <ActivityIndicator color={BLUE} size="large" />
           <Text style={{ color: MUTED, fontSize: 14 }}>Loading delivery settings…</Text>
@@ -346,13 +355,13 @@ export default function DirectorDeliverySettingsScreen() {
 
   if (isError) {
     return (
-      <DirectorStandaloneScreen title="Delivery Settings">
+      <DirectorStandaloneScreen title="Delivery" subtitle="Retail delivery settings" headerBottom={<DeliveryRouteTabs active="retail" canSeeRetail={canSeeRetail} canSeeWholesale={canSeeWholesale} />}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 }}>
           <Feather name="alert-circle" size={40} color={RED} />
           <Text style={{ color: TEXT, fontSize: 16, fontWeight: '600', textAlign: 'center' }}>Failed to load settings</Text>
           <Text style={{ color: MUTED, fontSize: 14, textAlign: 'center' }}>Check your connection and try again.</Text>
           <TouchableOpacity onPress={() => refetch()} style={styles.retryBtn}>
-            <Feather name="refresh-cw" size={14} color="#fff" />
+            <Feather name="refresh-cw" size={14} color={T.CARD} />
             <Text style={styles.saveBtnText}>Retry</Text>
           </TouchableOpacity>
         </View>
@@ -363,20 +372,22 @@ export default function DirectorDeliverySettingsScreen() {
   const sectionOpacity = enabled ? 1 : 0.55;
 
   return (
-    <DirectorStandaloneScreen title="Delivery Settings" subtitle="Retail delivery slots, fee & eligibility">
+    <DirectorStandaloneScreen title="Delivery" subtitle="Retail delivery slots, fee & eligibility"
+      headerRight={<HeaderButton icon="check" label="Save delivery changes" onPress={() => { if (dirty && !isPending) save(); }} />}
+      headerBottom={<DeliveryRouteTabs active="retail" canSeeRetail={canSeeRetail} canSeeWholesale={canSeeWholesale} />}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll}>
 
           {/* ── SERVICE STATUS ────────────────────────────────── */}
           <Text style={styles.section}>SERVICE</Text>
-          <View style={styles.card}>
+          <Card style={styles.card}>
             <View style={styles.row}>
               <View style={styles.rowLeft}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                   <Text style={styles.rowTitle}>Retail delivery</Text>
-                  <View style={[styles.statusBadge, { backgroundColor: enabled ? '#DCFCE7' : '#FEE2E2' }]}>
+                  <View style={[styles.statusBadge, { backgroundColor: enabled ? T.GREEN_SOFT : T.RED_SOFT }]}>
                     <View style={[styles.statusDot, { backgroundColor: enabled ? GREEN : RED }]} />
-                    <Text style={[styles.statusBadgeText, { color: enabled ? '#15803D' : '#B91C1C' }]}>
+                    <Text style={[styles.statusBadgeText, { color: enabled ? T.GREEN : T.RED }]}>
                       {enabled ? 'LIVE' : 'OFFLINE'}
                     </Text>
                   </View>
@@ -391,13 +402,13 @@ export default function DirectorDeliverySettingsScreen() {
                 value={enabled}
                 onValueChange={(v) => { setEnabled(v); setDirty(true); }}
                 trackColor={{ false: BORDER, true: GREEN }}
-                thumbColor="#fff"
+                thumbColor={T.CARD}
               />
             </View>
-          </View>
+          </Card>
 
           {/* ── DELIVERY FEE ─────────────────────────────────── */}
-          <View style={[styles.card, { opacity: sectionOpacity }]}>
+          <Card style={[styles.card, { opacity: sectionOpacity }]}>
             {!enabled && (
               <View style={styles.dimNotice}>
                 <Feather name="info" size={12} color={AMBER} />
@@ -420,7 +431,7 @@ export default function DirectorDeliverySettingsScreen() {
                 }}
               />
             </View>
-          </View>
+          </Card>
 
           {/* ── SLOTS ────────────────────────────────────────── */}
           <View style={[{ opacity: sectionOpacity }]}>
@@ -440,7 +451,7 @@ export default function DirectorDeliverySettingsScreen() {
               </View>
             ) : (
               slots.map((slot) => (
-                <View key={slot.id} style={styles.slotCard}>
+                <Card key={slot.id} style={styles.slotCard}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.slotDay}>{slot.deliveryLabel}s</Text>
                     <Text style={styles.slotSub}>{slot.windowOpen} – {slot.windowClose}</Text>
@@ -450,11 +461,11 @@ export default function DirectorDeliverySettingsScreen() {
                     <TouchableOpacity onPress={() => openEditSlot(slot)} style={styles.slotBtn}>
                       <Feather name="edit-2" size={14} color={BLUE} />
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => removeSlot(slot.id)} style={[styles.slotBtn, { borderColor: '#FCA5A5' }]}>
+                    <TouchableOpacity onPress={() => removeSlot(slot.id)} style={[styles.slotBtn, { borderColor: T.RED }]}>
                       <Feather name="trash-2" size={14} color={RED} />
                     </TouchableOpacity>
                   </View>
-                </View>
+                </Card>
               ))
             )}
           </View>
@@ -474,7 +485,7 @@ export default function DirectorDeliverySettingsScreen() {
                   onSubmitEditing={addBlackout}
                 />
                 <TouchableOpacity onPress={addBlackout} style={styles.addDateBtn}>
-                  <Feather name="plus" size={16} color="#fff" />
+                  <Feather name="plus" size={16} color={T.CARD} />
                 </TouchableOpacity>
               </View>
               {blackoutDates.length > 0 && (
@@ -494,20 +505,8 @@ export default function DirectorDeliverySettingsScreen() {
           </View>
 
           {/* ── SAVE BUTTON ──────────────────────────────────── */}
-          <TouchableOpacity
-            style={[styles.saveBtn, (!dirty || isPending) && styles.saveBtnDisabled]}
-            onPress={() => save()}
-            disabled={!dirty || isPending}
-          >
-            {isPending ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <>
-                <Feather name="save" size={16} color="#fff" />
-                <Text style={styles.saveBtnText}>Save Changes</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          <Button title={isPending ? 'Saving…' : 'Save changes'} icon="save" loading={isPending}
+            disabled={!dirty || isPending} onPress={() => save()} />
 
           {/* ── CATEGORY ELIGIBILITY ─────────────────────────── */}
           <Text style={[styles.section, { marginTop: 16 }]}>CATEGORY DELIVERY ELIGIBILITY</Text>
@@ -539,7 +538,7 @@ export default function DirectorDeliverySettingsScreen() {
                         value={cat.isDeliveryAvailable}
                         onValueChange={(v) => updateCategory({ id: cat.id, isDeliveryAvailable: v })}
                         trackColor={{ false: BORDER, true: BLUE }}
-                        thumbColor="#fff"
+                        thumbColor={T.CARD}
                       />
                       {catProducts.length > 0 && (
                         <TouchableOpacity onPress={() => toggleCatExpand(cat.id)} hitSlop={8} style={styles.expandBtn}>
@@ -568,7 +567,7 @@ export default function DirectorDeliverySettingsScreen() {
                               value={product.isPickupOnly}
                               onValueChange={(v) => updateProduct({ id: product.id, isPickupOnly: v })}
                               trackColor={{ false: BORDER, true: AMBER }}
-                              thumbColor="#fff"
+                              thumbColor={T.CARD}
                             />
                             {product.isPickupOnly && (
                               <Text style={{ fontSize: 9, color: AMBER, fontWeight: '700', letterSpacing: 0.5 }}>PICKUP ONLY</Text>
@@ -596,11 +595,28 @@ export default function DirectorDeliverySettingsScreen() {
   );
 }
 
+function DeliveryRouteTabs({ active, canSeeRetail, canSeeWholesale }: {
+  active: 'retail' | 'wholesale'; canSeeRetail: boolean; canSeeWholesale: boolean;
+}) {
+  const items = [
+    ...(canSeeRetail ? [{ key: 'retail' as const, label: 'Retail' }] : []),
+    ...(canSeeWholesale ? [{ key: 'wholesale' as const, label: 'Wholesale' }] : []),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+      <Tabs items={items} value={active} onChange={(key) => {
+        router.replace((key === 'retail' ? '/director-settings-delivery' : '/director-wholesale-delivery') as any);
+      }} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   scroll:         { padding: 16, paddingBottom: 80 },
   section:        { fontSize: 11, fontWeight: '600', color: MUTED, letterSpacing: 0.8, marginBottom: 8, marginTop: 4 },
   sectionRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, marginTop: 4 },
-  card:           { backgroundColor: CARD, borderRadius: 14, padding: 16, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  card:           { backgroundColor: CARD, borderRadius: T.RADIUS.card, padding: 16, marginBottom: 8, shadowColor: T.NAVY, shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   row:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowLeft:        { flex: 1, marginRight: 12 },
   rowTitle:       { fontSize: 15, fontWeight: '600', color: TEXT },
@@ -608,28 +624,28 @@ const styles = StyleSheet.create({
   statusBadge:    { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   statusDot:      { width: 7, height: 7, borderRadius: 4 },
   statusBadgeText:{ fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  dimNotice:      { flexDirection: 'row', alignItems: 'flex-start', gap: 6, backgroundColor: '#FFFBEB', borderRadius: 8, padding: 8, marginBottom: 12, borderWidth: 1, borderColor: '#FDE68A' },
-  dimNoticeText:  { flex: 1, fontSize: 12, color: '#92400E' },
-  addBtn:         { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#EBF5FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' },
+  dimNotice:      { flexDirection: 'row', alignItems: 'flex-start', gap: 6, backgroundColor: T.AMBER_SOFT, borderRadius: 8, padding: 8, marginBottom: 12, borderWidth: 1, borderColor: T.AMBER },
+  dimNoticeText:  { flex: 1, fontSize: 12, color: T.AMBER },
+  addBtn:         { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: T.BLUE_SOFT, borderRadius: 8, borderWidth: 1, borderColor: T.BLUE },
   addBtnText:     { fontSize: 13, fontWeight: '600', color: BLUE },
   emptyBox:       { backgroundColor: CARD, borderRadius: 14, padding: 24, alignItems: 'center', gap: 6, marginBottom: 8 },
   emptyText:      { fontSize: 14, color: MUTED, textAlign: 'center' },
-  slotCard:       { backgroundColor: CARD, borderRadius: 14, padding: 14, marginBottom: 8, flexDirection: 'row', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  slotCard:       { backgroundColor: CARD, borderRadius: T.RADIUS.card, padding: 14, marginBottom: 8, flexDirection: 'row', alignItems: 'center', shadowColor: T.NAVY, shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   slotDay:        { fontSize: 16, fontWeight: '700', color: TEXT },
   slotSub:        { fontSize: 13, color: BLUE, fontWeight: '500', marginTop: 2 },
   slotCutoff:     { fontSize: 12, color: MUTED, marginTop: 2 },
-  slotBtn:        { width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9FAFB' },
-  blackoutChip:   { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFBEB', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#FDE68A' },
-  blackoutText:   { flex: 1, fontSize: 13, color: '#78350F', fontWeight: '500' },
+  slotBtn:        { width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: T.BLUE, alignItems: 'center', justifyContent: 'center', backgroundColor: T.RAISED },
+  blackoutChip:   { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.AMBER_SOFT, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: T.AMBER },
+  blackoutText:   { flex: 1, fontSize: 13, color: T.AMBER, fontWeight: '500' },
   addDateBtn:     { width: 40, height: 40, borderRadius: 10, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
   saveBtn:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: BLUE, borderRadius: 12, paddingVertical: 14, marginVertical: 8 },
   saveBtnDisabled:{ opacity: 0.4 },
-  saveBtnText:    { color: '#fff', fontSize: 15, fontWeight: '700' },
+  saveBtnText:    { color: T.CARD, fontSize: 15, fontWeight: '700' },
   retryBtn:       { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: BLUE, borderRadius: 10, paddingHorizontal: 20, paddingVertical: 12 },
-  catAccordion:   { backgroundColor: CARD, borderRadius: 14, marginBottom: 8, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2, overflow: 'hidden' },
+  catAccordion:   { backgroundColor: CARD, borderRadius: T.RADIUS.card, marginBottom: 8, shadowColor: T.NAVY, shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2, overflow: 'hidden' },
   catHeader:      { flexDirection: 'row', alignItems: 'center', padding: 14 },
   expandBtn:      { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  productList:    { borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: '#FAFAFA' },
+  productList:    { borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: T.RAISED },
   productRow:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 },
   productName:    { fontSize: 14, fontWeight: '500', color: TEXT },
   // Modal
@@ -639,12 +655,12 @@ const styles = StyleSheet.create({
   modalClose:     { padding: 4 },
   modalScroll:    { padding: 20, paddingBottom: 60 },
   fieldLabel:     { fontSize: 11, fontWeight: '600', color: MUTED, letterSpacing: 0.8, marginBottom: 8 },
-  fieldInput:     { borderWidth: 1.5, borderColor: BORDER, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, color: TEXT, backgroundColor: '#F9FAFB' },
+  fieldInput:     { borderWidth: 1, borderColor: BORDER, borderRadius: T.RADIUS.control, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, color: TEXT, backgroundColor: T.RAISED },
   fieldHint:      { fontSize: 12, color: MUTED, marginTop: 4 },
-  dayBtn:         { width: 42, height: 36, borderRadius: 8, borderWidth: 1, borderColor: BORDER, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F9FAFB' },
+  dayBtn:         { width: 42, height: 36, borderRadius: 8, borderWidth: 1, borderColor: BORDER, alignItems: 'center', justifyContent: 'center', backgroundColor: T.RAISED },
   dayBtnSel:      { backgroundColor: BLUE, borderColor: BLUE },
   dayBtnText:     { fontSize: 13, fontWeight: '600', color: MUTED },
-  dayBtnTextSel:  { color: '#fff' },
-  previewBox:     { backgroundColor: '#F0F9FF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#BAE6FD', marginBottom: 16 },
+  dayBtnTextSel:  { color: T.CARD },
+  previewBox:     { backgroundColor: T.BLUE_SOFT, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: T.BLUE, marginBottom: 16 },
   saveBtnModal:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: BLUE, borderRadius: 12, paddingVertical: 14 },
 });

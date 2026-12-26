@@ -3,27 +3,13 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal,
-  Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { modal } from '@/components/director/usersStyles';
-
-const BG     = '#EFF6FF';
-const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER      = '#E5E7EB';
-const GLASS_BG    = 'rgba(255,255,255,0.6)';
-const GLASS_BORDER= 'rgba(255,255,255,0.85)';
-const GREEN  = '#22C55E';
-const AMBER  = '#F59E0B';
-const RED    = '#EF4444';
+import { BG, BORDER, CARD, MUTED, RED, TEXT } from './kit/theme';
+import { Button, Chips, FormCard, Notice, TextField, ToggleField } from './kit';
 
 function getErrorMessage(error: unknown, fallback = 'Something went wrong.') {
   return error instanceof Error ? error.message : fallback;
@@ -102,123 +88,63 @@ function CreateUserModal({ visible, type, onClose, onSuccess }: {
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: CARD }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[modal.header, { borderBottomColor: BORDER }]}>
+        <View style={[modal.header, { borderBottomColor: BORDER, paddingHorizontal: 18, backgroundColor: BG }]}>
           <Pressable onPress={handleClose} style={modal.closeBtn}>
             <Feather name="x" size={18} color={TEXT} />
           </Pressable>
-          <Text style={[modal.title, { color: TEXT }]}>Add {isStaff ? 'Staff Member' : isShopDisplay ? 'POS Screen Login' : 'Wholesale Customer'}</Text>
+          <Text accessibilityRole="header" style={[modal.title, { color: TEXT, fontSize: 18 }]}>Add {isStaff ? 'Staff Member' : isShopDisplay ? 'POS Screen Login' : 'Wholesale Customer'}</Text>
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
-          {/* Role badge */}
-          <View style={[modal.roleBanner, { backgroundColor: isStaff ? '#EDE9FE' : isShopDisplay ? '#DBEAFE' : '#DCFCE7' }]}>
-            <Feather name={isStaff ? 'users' : isShopDisplay ? 'monitor' : 'package'} size={15} color={isStaff ? '#5B21B6' : isShopDisplay ? '#1D4ED8' : '#166534'} />
-            <Text style={[modal.roleBannerText, { color: isStaff ? '#5B21B6' : isShopDisplay ? '#1D4ED8' : '#166534' }]}>
-              {isStaff ? 'New staff account will be pre-approved' : isShopDisplay ? 'Limited counter iPad access only' : 'Wholesale account will be marked approved'}
-            </Text>
-          </View>
-          {/* Common fields */}
-          <View style={[modal.inputRow, { borderColor: BORDER }]}>
-            <Feather name="user" size={15} color={MUTED} />
-            <TextInput style={[modal.input, { color: TEXT }]} placeholder="Full name" placeholderTextColor={MUTED} value={name} onChangeText={setName} autoCapitalize="words" />
-          </View>
-          <View style={[modal.inputRow, { borderColor: BORDER }]}>
-            <Feather name="mail" size={15} color={MUTED} />
-            <TextInput style={[modal.input, { color: TEXT }]} placeholder="Email address" placeholderTextColor={MUTED} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          </View>
-          <View style={[modal.inputRow, { borderColor: BORDER }]}>
-            <Feather name="lock" size={15} color={MUTED} />
-            <TextInput style={[modal.input, { color: TEXT, flex: 1 }]} placeholder="Temporary password (min. 8 chars)" placeholderTextColor={MUTED} value={password} onChangeText={setPassword} secureTextEntry={!showPw} autoComplete="new-password" />
-            <Pressable onPress={() => setShowPw(p => !p)}>
-              <Feather name={showPw ? 'eye-off' : 'eye'} size={15} color={MUTED} />
-            </Pressable>
-          </View>
-          {/* Staff-specific */}
+        <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+          <Notice tone={isStaff ? 'blue' : isShopDisplay ? 'navy' : 'green'} icon={isStaff ? 'users' : isShopDisplay ? 'monitor' : 'briefcase'}
+            text={isStaff ? 'New staff account will be pre-approved' : isShopDisplay ? 'Limited counter iPad access only' : 'Wholesale account will be marked approved'} />
+          <FormCard title="Account details">
+            <TextField label="Full name" value={name} onChangeText={setName} autoCapitalize="words" />
+            <TextField label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+              <TextField label="Temporary password (min. 8 characters)" value={password} onChangeText={setPassword} secureTextEntry={!showPw} autoComplete="new-password" style={{ flex: 1 }} />
+              <Pressable onPress={() => setShowPw(value => !value)} accessibilityLabel={showPw ? 'Hide password' : 'Show password'} style={{ padding: 12 }}>
+                <Feather name={showPw ? 'eye-off' : 'eye'} size={17} color={MUTED} />
+              </Pressable>
+            </View>
+          </FormCard>
           {isStaff && (
             <>
-              <Text style={[modal.sectionLabel, { color: MUTED }]}>CONTACT</Text>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <Feather name="phone" size={15} color={MUTED} />
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Phone number (optional)" placeholderTextColor={MUTED} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-              </View>
-              {canSetSensitiveDetails && <>
-              <AddressSearchInput
-                currentValue={address || undefined}
-                placeholder="Search home address…"
-                onSelect={(r) => {
-                  const parts = [r.street, r.suburb, r.state, r.postcode].filter(Boolean);
-                  setAddress(parts.join(', '));
-                }}
-              />
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <Feather name="map-pin" size={15} color={MUTED} />
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Home address (optional)" placeholderTextColor={MUTED} value={address} onChangeText={setAddress} autoCapitalize="words" />
-              </View>
-              </>}
-              <Text style={[modal.sectionLabel, { color: MUTED }]}>EMPLOYMENT</Text>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <Feather name="briefcase" size={15} color={MUTED} />
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Position (e.g. Barista, Crew)" placeholderTextColor={MUTED} value={position} onChangeText={setPosition} autoCapitalize="words" />
-              </View>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <Feather name="layers" size={15} color={MUTED} />
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Department (e.g. floor, kitchen)" placeholderTextColor={MUTED} value={department} onChangeText={setDepartment} autoCapitalize="none" />
-              </View>
-              <View style={{ gap: 6 }}>
-                <Text style={[modal.sectionLabel, { color: MUTED, marginBottom: 4 }]}>EMPLOYMENT STATUS</Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {['casual', 'part-time', 'full-time'].map(s => (
-                    <Pressable key={s} onPress={() => { setEmploymentStatus(s); Haptics.selectionAsync(); }}
-                      style={[modal.chip, { backgroundColor: employmentStatus === s ? BLUE : BG, borderColor: employmentStatus === s ? BLUE : BORDER }]}>
-                      <Text style={[modal.chipText, { color: employmentStatus === s ? '#fff' : TEXT }]}>
-                        {s.charAt(0).toUpperCase() + s.slice(1)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-              {canSetSensitiveDetails && <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <Feather name="dollar-sign" size={15} color={MUTED} />
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Hourly rate (e.g. 24.50)" placeholderTextColor={MUTED} value={hourlyRate} onChangeText={setHourlyRate} keyboardType="decimal-pad" />
-              </View>}
-              {canSetSensitiveDetails && <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <Feather name="hash" size={15} color={MUTED} />
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Tax File Number (optional)" placeholderTextColor={MUTED} value={tfn} onChangeText={setTfn} keyboardType="numeric" secureTextEntry />
-              </View>}
-              <View style={[modal.toggleRow, { borderColor: BORDER }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[modal.toggleLabel, { color: TEXT }]}>Manager permissions</Text>
-                  <Text style={[modal.toggleSub, { color: MUTED }]}>Can view staff timesheets and update geo radius</Text>
-                </View>
-                <Switch value={isManager} onValueChange={setIsManager} trackColor={{ false: '#D1D5DB', true: BLUE }} thumbColor="#fff" ios_backgroundColor="#D1D5DB" />
-              </View>
+              <FormCard title="Contact">
+                <TextField label="Phone number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+                {canSetSensitiveDetails ? <>
+                  <AddressSearchInput currentValue={address || undefined} placeholder="Search home address…" onSelect={(r) => {
+                    const parts = [r.street, r.suburb, r.state, r.postcode].filter(Boolean);
+                    setAddress(parts.join(', '));
+                  }} />
+                  <TextField label="Home address (optional)" value={address} onChangeText={setAddress} autoCapitalize="words" />
+                </> : null}
+              </FormCard>
+              <FormCard title="Employment">
+                <TextField label="Position" value={position} onChangeText={setPosition} autoCapitalize="words" />
+                <TextField label="Department" value={department} onChangeText={setDepartment} autoCapitalize="none" />
+                <Chips items={[
+                  { key: 'casual', label: 'Casual' },
+                  { key: 'part-time', label: 'Part-time' },
+                  { key: 'full-time', label: 'Full-time' },
+                ]} value={employmentStatus} onChange={setEmploymentStatus} />
+                {canSetSensitiveDetails ? <>
+                  <TextField label="Hourly rate (AUD)" value={hourlyRate} onChangeText={setHourlyRate} keyboardType="decimal-pad" />
+                  <TextField label="Tax File Number (optional)" value={tfn} onChangeText={setTfn} keyboardType="numeric" secureTextEntry />
+                </> : null}
+                <ToggleField label="Manager permissions" value={isManager} onChange={setIsManager} />
+                <Text style={{ color: MUTED, fontSize: 12 }}>Can view staff timesheets and update geo radius.</Text>
+              </FormCard>
             </>
           )}
-          {/* Wholesale-specific */}
           {!isStaff && !isShopDisplay && (
-            <>
-              <Text style={[modal.sectionLabel, { color: MUTED }]}>COMPANY DETAILS</Text>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Company name *" placeholderTextColor={MUTED} value={companyName} onChangeText={setCompanyName} autoCapitalize="words" />
-              </View>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="ABN (optional)" placeholderTextColor={MUTED} value={abn} onChangeText={setAbn} keyboardType="numeric" />
-              </View>
-              <View style={[modal.inputRow, { borderColor: BORDER }]}>
-                <TextInput style={[modal.input, { color: TEXT }]} placeholder="Phone (optional)" placeholderTextColor={MUTED} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-              </View>
-            </>
+            <FormCard title="Company details">
+              <TextField label="Company name" value={companyName} onChangeText={setCompanyName} autoCapitalize="words" />
+              <TextField label="ABN (optional)" value={abn} onChangeText={setAbn} keyboardType="numeric" />
+              <TextField label="Phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            </FormCard>
           )}
-          {error ? (
-            <View style={modal.errorBox}>
-              <Feather name="alert-circle" size={14} color={RED} />
-              <Text style={[modal.errorText, { color: RED }]}>{error}</Text>
-            </View>
-          ) : null}
-          <Pressable onPress={handleSubmit} disabled={loading} style={[modal.submitBtn, { backgroundColor: isStaff ? BLUE : isShopDisplay ? BLUE : GREEN, opacity: loading ? 0.8 : 1 }]}>
-            {loading ? <ActivityIndicator color="#fff" size="small" /> : (
-              <Text style={modal.submitBtnText}>Create {isStaff ? 'Staff Account' : isShopDisplay ? 'POS Screen Login' : 'Wholesale Account'}</Text>
-            )}
-          </Pressable>
+          {error ? <Notice tone="red" text={error} /> : null}
+          <Button title={`Create ${isStaff ? 'staff account' : isShopDisplay ? 'POS screen login' : 'wholesale account'}`} onPress={handleSubmit} loading={loading} disabled={loading} />
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>

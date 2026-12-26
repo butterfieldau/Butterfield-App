@@ -3,15 +3,10 @@ import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator, Alert, Platform, Pressable,
-  ScrollView, StyleSheet, Text, View,
-} from 'react-native';
+import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { getFreshAccessToken as getToken } from '@/lib/api';
-import {
-  BG, CARD, BLUE, TEXT, MUTED, BORDER, GREEN, AMBER, PURPLE, PINK, TEAL,
-  GLASS_SHADOW, RADIUS_MD, RADIUS_LG,
-} from './directorColors';
+import { Badge, Button, Card, Row, Section } from './kit';
+import * as T from './kit/theme';
 import { toYMD, fmtDisplayDate } from './reportHelpers';
 import ReportDateRangePicker, {
   type DateRange, type RangePreset, getPresetRange,
@@ -28,7 +23,7 @@ interface ExportDef {
   title:   string;
   desc:    string;
   icon:    React.ComponentProps<typeof Feather>['name'];
-  color:   string;
+  tone:    T.Tone;
   format:  string;
   action:  ExportAction;
 }
@@ -38,7 +33,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Business Report',
     desc:   'Full P&L — orders, revenue, GST, refunds & discounts',
     icon:   'bar-chart-2',
-    color:  BLUE,
+    tone: 'blue',
     format: 'XLSX',
     action: 'excel',
   },
@@ -46,7 +41,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Register Reports',
     desc:   'Daily session summaries with cash & card breakdown',
     icon:   'archive',
-    color:  GREEN,
+    tone: 'green',
     format: 'CSV',
     action: 'soon',
   },
@@ -54,7 +49,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Staff Hours & Wages',
     desc:   'Clock-in / clock-out history with estimated wage costs',
     icon:   'clock',
-    color:  PURPLE,
+    tone: 'navy',
     format: 'CSV',
     action: 'soon',
   },
@@ -62,7 +57,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Wastage Log',
     desc:   'All logged wastage items with estimated cost breakdown',
     icon:   'trash-2',
-    color:  AMBER,
+    tone: 'amber',
     format: 'CSV',
     action: 'soon',
   },
@@ -70,7 +65,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Customer Data',
     desc:   'Customer list with loyalty tier and lifetime spend',
     icon:   'users',
-    color:  PINK,
+    tone: 'blue',
     format: 'CSV',
     action: 'soon',
   },
@@ -78,7 +73,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Sales by Product',
     desc:   'Product-level revenue and units sold for the period',
     icon:   'shopping-bag',
-    color:  TEAL,
+    tone: 'green',
     format: 'CSV',
     action: 'soon',
   },
@@ -86,7 +81,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Wholesale Orders',
     desc:   'All wholesale orders with PO reference and invoice status',
     icon:   'package',
-    color:  '#059669',
+    tone: 'green',
     format: 'CSV',
     action: 'soon',
   },
@@ -94,7 +89,7 @@ const EXPORTS: ExportDef[] = [
     title:  'Loyalty Transactions',
     desc:   'Points earned, redeemed and rewards claimed per customer',
     icon:   'star',
-    color:  '#C9A84C',
+    tone: 'amber',
     format: 'CSV',
     action: 'soon',
   },
@@ -178,7 +173,7 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingBottom: 56 }}
+      contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 40, gap: 14 }}
       showsVerticalScrollIndicator={false}
     >
       {/* Date range */}
@@ -190,155 +185,30 @@ export default function ExportCentreTab({ onDownloadPress }: { onDownloadPress: 
       />
 
       {/* Selected range badge */}
-      <View style={e.rangeRow}>
-        <Feather name="calendar" size={13} color={MUTED} />
-        <Text style={e.rangeText}>{dateLabel}</Text>
+      <View style={{ paddingHorizontal: 2 }}>
+        <Text style={{ fontSize: 12, color: T.MUTED, fontWeight: '500' }}>{dateLabel}</Text>
       </View>
 
       {/* Export rows */}
-      <View style={e.listWrap}>
-        <Text style={e.sectionLabel}>AVAILABLE EXPORTS</Text>
-        <View style={[e.card, GLASS_SHADOW]}>
+      <Section title="Available exports">
+        <Card style={{ paddingHorizontal: 16 }}>
           {EXPORTS.map((exp, i) => (
-            <React.Fragment key={exp.title}>
-              {i > 0 && <View style={e.divider} />}
-              <View style={e.row}>
-                <View style={[e.iconBox, { backgroundColor: exp.color + '18' }]}>
-                  <Feather name={exp.icon} size={20} color={exp.color} />
-                </View>
-                <View style={e.rowBody}>
-                  <Text style={e.rowTitle}>{exp.title}</Text>
-                  <Text style={e.rowDesc} numberOfLines={2}>{exp.desc}</Text>
-                </View>
-                <Pressable
-                  onPress={() => handleExport(exp)}
-                  disabled={downloading && exp.action === 'excel'}
-                  style={[e.dlBtn, { borderColor: exp.color + '40', backgroundColor: exp.color + '12' }]}
-                >
-                  {downloading && exp.action === 'excel' ? (
-                    <ActivityIndicator size="small" color={exp.color} />
-                  ) : (
-                    <>
-                      <Feather name="download" size={11} color={exp.color} />
-                      <Text style={[e.dlBtnText, { color: exp.color }]}>{exp.format}</Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            </React.Fragment>
+            <Row key={exp.title} first={i === 0} title={exp.title} subtitle={exp.desc} icon={exp.icon}
+              tone={exp.tone} onPress={() => handleExport(exp)}
+              right={<Badge label={downloading && exp.action === 'excel' ? '…' : exp.format} tone={exp.tone} />} />
           ))}
-        </View>
-      </View>
+        </Card>
+      </Section>
 
       {/* Scheduled reports CTA */}
-      <View style={e.ctaWrap}>
-        <View style={e.ctaCard}>
-          <View style={e.ctaIcon}>
-            <Feather name="mail" size={20} color={BLUE} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={e.ctaTitle}>Scheduled Reports</Text>
-            <Text style={e.ctaDesc}>
-              Auto-email weekly or monthly reports to your accountant or business email.
-            </Text>
-          </View>
-        </View>
-        <Pressable
-          onPress={() => Alert.alert('Coming Soon', 'Scheduled reports will be available in a future update.')}
-          style={e.ctaBtn}
-        >
-          <Feather name="clock" size={15} color="#fff" />
-          <Text style={e.ctaBtnText}>Set Up Auto Reports</Text>
-        </Pressable>
-      </View>
+      <Section title="Scheduled reports">
+        <Card style={{ padding: 16, gap: 12 }}>
+          <Text style={{ color: T.MUTED, fontSize: 13, lineHeight: 18 }}>
+            Auto-email weekly or monthly reports to your accountant or business email.
+          </Text>
+          <Button title="Set up auto reports" icon="clock" onPress={() => Alert.alert('Coming Soon', 'Scheduled reports will be available in a future update.')} />
+        </Card>
+      </Section>
     </ScrollView>
   );
 }
-
-const e = StyleSheet.create({
-  rangeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  rangeText: { fontSize: 12, color: MUTED, fontWeight: '500' },
-
-  listWrap:    { paddingHorizontal: 16, paddingTop: 4 },
-  sectionLabel:{
-    fontSize: 11, fontWeight: '700', color: MUTED,
-    letterSpacing: 1.1, marginBottom: 10, textTransform: 'uppercase',
-  },
-  card: {
-    backgroundColor: CARD,
-    borderRadius: RADIUS_LG,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: BORDER,
-    overflow: 'hidden',
-  },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: BORDER },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  rowBody: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 14, fontWeight: '600', color: TEXT },
-  rowDesc:  { fontSize: 12, color: MUTED, lineHeight: 17 },
-  dlBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
-    minWidth: 52,
-    justifyContent: 'center',
-  },
-  dlBtnText: { fontSize: 11, fontWeight: '700' },
-
-  ctaWrap: { marginHorizontal: 16, marginTop: 16 },
-  ctaCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: BLUE + '0D',
-    borderRadius: RADIUS_MD,
-    borderWidth: 1,
-    borderColor: BLUE + '30',
-    padding: 14,
-    marginBottom: 10,
-  },
-  ctaIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: BLUE + '18',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ctaTitle: { fontSize: 14, fontWeight: '600', color: BLUE, marginBottom: 2 },
-  ctaDesc:  { fontSize: 12, color: MUTED, lineHeight: 17 },
-  ctaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: BLUE,
-    borderRadius: RADIUS_MD,
-    paddingVertical: 13,
-  },
-  ctaBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
-});

@@ -2,18 +2,18 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, Modal, Pressable,
+  Alert, FlatList, Modal, Pressable,
   ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { 
-  BG, SURFACE, SURFACE_RAISED, BORDER, 
-  TEXT, TEXT_MUTED, TEXT_FAINT, 
-  BRAND, BRAND_DIM, BRAND_TEXT_ON,
-  GREEN, AMBER, RED, BLUE
-} from './commandCenterColors';
+import * as T from './kit/theme';
+import { Button } from './kit';
+const BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
+const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT;
+const BRAND = T.BLUE, BRAND_DIM = T.BLUE_SOFT, BRAND_TEXT_ON = T.CARD;
+const GREEN = T.GREEN, RED = T.RED;
 
 interface CartItem {
   productId: string;
@@ -256,7 +256,7 @@ export function CreateWholesaleOrderSheet({ visible, onClose, onCreated, presele
               )}
             />
             {/* Footer: Continue button appears once an account is selected */}
-            {accountId && (
+            {!!(accountId) && (
               <View style={{ padding: 14, paddingTop: 8, borderTopWidth: 1, borderTopColor: BORDER }}>
                 <Pressable
                   onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStep('items'); }}
@@ -275,7 +275,7 @@ export function CreateWholesaleOrderSheet({ visible, onClose, onCreated, presele
         {/* Step: Items */}
         {step === 'items' && (
           <View style={{ flex: 1 }}>
-            {selectedAccount && (
+            {!!(selectedAccount) && (
               <Pressable onPress={() => setStep('account')}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, paddingHorizontal: 16, backgroundColor: SURFACE_RAISED, borderBottomWidth: 1, borderBottomColor: BORDER }}>
                 <Feather name="briefcase" size={14} color={BRAND} />
@@ -368,7 +368,7 @@ export function CreateWholesaleOrderSheet({ visible, onClose, onCreated, presele
         {step === 'summary' && (
           <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
             {/* Account summary */}
-            {selectedAccount && (
+            {!!(selectedAccount) && (
               <View style={{ backgroundColor: SURFACE, borderRadius: 14, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: BRAND_DIM, alignItems: 'center', justifyContent: 'center' }}>
                   <Text style={{ color: BRAND, fontWeight: '700', fontSize: 14 }}>{(selectedAccount.companyName ?? '?').slice(0, 2).toUpperCase()}</Text>
@@ -459,14 +459,14 @@ export function CreateWholesaleOrderSheet({ visible, onClose, onCreated, presele
         {/* Footer for summary step */}
         {step === 'summary' && (
           <View style={{ padding: 16, paddingBottom: insets.bottom + 8, backgroundColor: BG, borderTopWidth: 1, borderTopColor: BORDER }}>
-            <Pressable
+            <Button
+              title={saving ? 'Creating…' : `Create Order — $${(totalCents / 100).toFixed(2)}`}
+              icon="check"
               onPress={handleCreate}
               disabled={saving}
-              style={{ height: 52, borderRadius: 14, backgroundColor: saving ? TEXT_MUTED : BRAND, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}
-            >
-              {saving ? <ActivityIndicator color={BRAND_TEXT_ON} size="small" /> : <Feather name="check" size={18} color={BRAND_TEXT_ON} />}
-              <Text style={{ color: BRAND_TEXT_ON, fontWeight: '700', fontSize: 16 }}>{saving ? 'Creating…' : `Create Order — $${(totalCents / 100).toFixed(2)}`}</Text>
-            </Pressable>
+              loading={saving}
+              style={{ minHeight: 52, borderRadius: 14 }}
+            />
           </View>
         )}
       </View>

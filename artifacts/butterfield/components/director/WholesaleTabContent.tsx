@@ -6,16 +6,13 @@ import {
   RefreshControl, ScrollView, Text, View,
 } from 'react-native';
 import type { ApiOrder } from '@/lib/api';
-import { STATUS_COLORS, STATUS_LABEL } from '@/lib/orderStatus';
+import { STATUS_LABEL } from '@/lib/orderStatus';
 import { normalizeOrderItems } from '@/lib/orderItems';
 import { isDirectorBrowserMode } from '@/lib/directorBrowserMode';
 import { WholesaleStatementModal } from './WholesaleStatementModal';
-import { 
-  BG, SURFACE, SURFACE_RAISED, BORDER, 
-  TEXT, TEXT_MUTED, TEXT_FAINT, 
-  BRAND, BRAND_DIM, BRAND_TEXT_ON,
-  GREEN, GREEN_DIM, AMBER, AMBER_DIM, RED, RED_DIM, BLUE, BLUE_DIM 
-} from './commandCenterColors';
+import { Badge, Button, Card, Chips, Hero, Row, Stats } from './kit';
+import * as T from './kit/theme';
+const BG = T.BG, BORDER = T.BORDER, SURFACE = T.CARD, TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT, BRAND = T.BLUE;
 
 function fmtCents(cents: number): string {
   return `$${(cents / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -64,80 +61,31 @@ function WholesaleOrderCard({ order, onPress, canViewFinancials }: { order: ApiO
   const exGst    = subtotal - gst;
   const isPaid   = canViewFinancials && isWholesalePaid(order);
 
-  const borderColor = isOverdue ? RED : order.status === 'dispatched' || order.status === 'delivered' ? GREEN : BORDER;
-
-  const statusColors = STATUS_COLORS[order.status] ?? { bg: SURFACE_RAISED, text: TEXT_MUTED };
+  const statusTone = isOverdue ? 'red' : ['dispatched', 'delivered', 'completed'].includes(order.status) ? 'green' : 'blue';
 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => ({
-        backgroundColor: SURFACE,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: isOverdue ? RED : BORDER,
-        borderLeftWidth: isOverdue ? 4 : 1,
-        borderLeftColor: borderColor,
-        padding: 12,
-        marginBottom: 8,
-        opacity: pressed ? 0.92 : 1,
-      })}
+      style={({ pressed }) => ({ marginBottom: 8, opacity: pressed ? 0.92 : 1 })}
     >
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: BRAND }}>
-              #{order.orderNumber ?? (order as any).poReference ?? order.id.slice(0, 8).toUpperCase()}
-            </Text>
-            {isOverdue && (
-              <View style={{ backgroundColor: RED_DIM, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                <Text style={{ color: RED, fontWeight: '800', fontSize: 9 }}>OVERDUE</Text>
-              </View>
-            )}
-            {isPaid && (
-              <View style={{ backgroundColor: GREEN_DIM, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                <Text style={{ color: GREEN, fontWeight: '800', fontSize: 9 }}>PAID</Text>
-              </View>
-            )}
+      <Card style={{ overflow: 'hidden', borderLeftWidth: isOverdue ? 4 : 0, borderLeftColor: T.RED }}>
+        <Row
+          title={`#${order.orderNumber ?? (order as any).poReference ?? order.id.slice(0, 8).toUpperCase()}${order.customerName ? ` · ${order.customerName}` : ''}`}
+          subtitle={`${itemCount} item${itemCount !== 1 ? 's' : ''}${(order as any).scheduledDate ? ` · Delivery ${new Date((order as any).scheduledDate).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}${canViewFinancials && isPaid ? ' · Paid' : ''}`}
+          value={canViewFinancials ? fmtCents(subtotal) : undefined}
+          badge={{ label: isOverdue ? 'Overdue' : STATUS_LABEL[order.status] ?? order.status, tone: statusTone }}
+          icon="truck"
+          tone={statusTone}
+          onPress={onPress}
+          first
+        />
+        {canViewFinancials ? (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 11, color: T.MUTED }}>ex-GST {fmtCents(exGst)}</Text>
+            {isPaid ? <Badge label="Paid" tone="green" /> : null}
           </View>
-          {order.customerName && (
-            <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }} numberOfLines={1}>{order.customerName}</Text>
-          )}
-          {(order as any).scheduledDate && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-              <Feather name="truck" size={11} color={isOverdue ? RED : TEXT_FAINT} />
-              <Text style={{ fontSize: 11, color: isOverdue ? RED : TEXT_MUTED, fontWeight: '500' }}>
-                {new Date((order as any).scheduledDate).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}
-              </Text>
-            </View>
-          )}
-        </View>
-        {canViewFinancials && <View style={{ alignItems: 'flex-end', gap: 5 }}>
-          <Text style={{ fontSize: 15, fontWeight: '800', color: TEXT }}>{fmtCents(subtotal)}</Text>
-          <Text style={{ fontSize: 11, color: TEXT_MUTED }}>ex-GST {fmtCents(exGst)}</Text>
-        </View>}
-      </View>
-
-      <View style={{ height: 1, backgroundColor: BORDER, marginVertical: 10, opacity: 0.5 }} />
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Feather name="package" size={11} color={TEXT_FAINT} />
-            <Text style={{ fontSize: 11, color: TEXT_MUTED, fontWeight: '500' }}>
-              {itemCount} item{itemCount !== 1 ? 's' : ''}
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{ backgroundColor: statusColors.bg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1, borderColor: statusColors.text + '40' }}>
-            <Text style={{ color: statusColors.text, fontWeight: '700', fontSize: 10, textTransform: 'uppercase' }}>
-              {STATUS_LABEL[order.status] ?? order.status}
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={14} color={TEXT_FAINT} />
-        </View>
-      </View>
+        ) : null}
+      </Card>
     </Pressable>
   );
 }
@@ -217,37 +165,20 @@ export function WholesaleTabContent({
       >
         {/* Hero Stat */}
         {canViewFinancials && wholesaleOrders.length > 0 && (
-          <View style={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: BORDER }}>
-            <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED, letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 6 }}>
-                Outstanding Balance
-              </Text>
-              <Text style={{ fontSize: 48, fontWeight: '900', color: TEXT, letterSpacing: -1.5, marginBottom: 0 }}>
-                {fmtCents(kpi.outstandingCents)}
-              </Text>
-              {kpi.overdueAccountsCount > 0 && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED_DIM, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginTop: 4 }}>
-                  <Feather name="alert-circle" size={14} color={RED} />
-                  <Text style={{ color: RED, fontWeight: '600', fontSize: 13 }}>
-                    {kpi.overdueAccountsCount} accounts overdue ({fmtCents(kpi.overdueAmountCents)})
-                  </Text>
-                </View>
-              )}
-            </View>
+          <View style={{ paddingHorizontal: 18, paddingTop: 14 }}>
+            <Hero label="Outstanding balance" value={fmtCents(kpi.outstandingCents)} note={kpi.overdueAccountsCount > 0 ? `${kpi.overdueAccountsCount} accounts overdue · ${fmtCents(kpi.overdueAmountCents)}` : undefined}
+              pairs={[{ label: 'Overdue', value: fmtCents(kpi.overdueAmountCents) }, { label: 'This week', value: String(kpi.thisWeekOrders) }]} />
           </View>
         )}
 
         {/* Sub KPIs */}
         {wholesaleOrders.length > 0 && (
-          <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingTop: 16, marginBottom: 12 }}>
-            {canViewFinancials && <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER }}>
-              <Text style={{ fontSize: 12, fontWeight: '500', color: TEXT_FAINT, marginBottom: 4 }}>Avg Order Value</Text>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{fmtCents(kpi.avgOrderCents)}</Text>
-            </View>}
-            <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER }}>
-              <Text style={{ fontSize: 12, fontWeight: '500', color: TEXT_FAINT, marginBottom: 4 }}>Orders This Week</Text>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{kpi.thisWeekOrders}</Text>
-            </View>
+          <View style={{ paddingHorizontal: 18, paddingTop: 14, marginBottom: 8 }}>
+            <Stats items={[
+              ...(canViewFinancials ? [{ label: 'Avg order', value: fmtCents(kpi.avgOrderCents) }] : []),
+              { label: 'This week', value: kpi.thisWeekOrders },
+              { label: 'Overdue', value: kpi.overdueCount },
+            ]} />
           </View>
         )}
 
@@ -268,33 +199,10 @@ export function WholesaleTabContent({
 
         {/* Filter chips */}
         <View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingVertical: 10 }}
-          >
-            {filterTabs.map((tab) => {
-              const active = filter === tab.key;
-              return (
-                <Pressable
-                  key={tab.key}
-                  onPress={() => { onFilterChange(tab.key); Haptics.selectionAsync(); }}
-                  style={{ 
-                    paddingHorizontal: 16, 
-                    paddingVertical: 8, 
-                    borderRadius: 20, 
-                    borderWidth: 1,
-                    backgroundColor: active ? '#000' : SURFACE, 
-                    borderColor: active ? '#000' : BORDER 
-                  }}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#fff' : TEXT_MUTED }}>
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <View style={{ paddingHorizontal: 18, paddingVertical: 10 }}>
+            <Chips items={filterTabs.map((tab) => ({ key: tab.key, label: tab.label }))} value={filter}
+              onChange={(value) => { onFilterChange(value); Haptics.selectionAsync(); }} />
+          </View>
         </View>
 
         {isLoading && !refreshing ? (
@@ -337,30 +245,12 @@ export function WholesaleTabContent({
 
       {/* FAB */}
       <View style={{ position: 'absolute', bottom: 24, left: 20, right: 20, flexDirection: 'row', justifyContent: 'flex-end' }}>
-        <Pressable
+        <Button
+          title="New Wholesale Order"
+          icon="plus"
           onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); onCreateNew(); }}
-          accessibilityLabel="New Wholesale Order"
-          accessibilityRole="button"
-          style={({ pressed }) => ({
-            flexDirection: 'row', 
-            alignItems: 'center', 
-            gap: 8,
-            backgroundColor: BRAND, 
-            paddingHorizontal: 24, 
-            paddingVertical: 14, 
-            borderRadius: 28,
-            opacity: pressed ? 0.9 : 1,
-            transform: [{ scale: pressed ? 0.96 : 1 }],
-            shadowColor: '#000', 
-            shadowOffset: { width: 0, height: 4 }, 
-            shadowOpacity: 0.3, 
-            shadowRadius: 12, 
-            elevation: 8 
-          })}
-        >
-          <Feather name="plus" size={20} color={BRAND_TEXT_ON} strokeWidth={3} />
-          <Text style={{ color: BRAND_TEXT_ON, fontWeight: '800', fontSize: 15 }}>New Order</Text>
-        </Pressable>
+          style={{ borderRadius: 999, paddingHorizontal: 24 }}
+        />
       </View>
     </View>
   );

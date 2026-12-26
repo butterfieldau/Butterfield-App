@@ -7,7 +7,7 @@
 
 import React, { useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Modal, Pressable, Share, StyleSheet, Text, View,
+  Alert, Modal, Share, StyleSheet, Text, View,
   Platform,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -15,7 +15,8 @@ import QRCode from 'react-native-qrcode-svg';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import { BG, BLUE, NAVY, TEXT, MUTED, BORDER, CARD, GREEN } from '@/components/director/directorColors';
+import { Body, Button, Card, HeaderButton, Notice, Touch } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
 interface Props {
   visible: boolean;
@@ -88,25 +89,25 @@ export function TableQrModal({ visible, onClose, tableLabel, qrUrl }: Props) {
       <View style={st.root}>
         {/* Header */}
         <View style={st.header}>
-          <Pressable onPress={onClose} hitSlop={12} style={st.closeBtn}>
-            <Feather name="x" size={20} color={TEXT} />
-          </Pressable>
+          <HeaderButton icon="x" label="Close QR code" onPress={onClose} />
           <Text style={st.headerTitle}>Table QR Code</Text>
           <View style={{ width: 40 }} />
         </View>
 
         {/* Content */}
-        <View style={st.body}>
+        <Body contentStyle={st.body}>
           {/* QR card */}
-          <View style={st.qrCard} nativeID="table-qr-image">
+          <View nativeID="table-qr-image">
+          <Card style={st.qrCard}>
             <QRCode
               value={qrUrl || ' '}
               size={220}
-              color={NAVY}
-              backgroundColor="#FFFFFF"
+              color={T.NAVY}
+              backgroundColor={T.CARD}
               getRef={(ref: any) => { svgRef.current = ref; }}
               ecl="M"
             />
+          </Card>
           </View>
 
           {/* Label */}
@@ -114,28 +115,14 @@ export function TableQrModal({ visible, onClose, tableLabel, qrUrl }: Props) {
           <Text style={st.urlText} numberOfLines={2}>{qrUrl}</Text>
 
           {/* Instructions */}
-          <View style={st.infoBox}>
-            <Feather name="info" size={14} color={BLUE} />
-            <Text style={st.infoText}>
-              Customers scan this QR code to order from their table. Tap Share to save or send the image for printing.
-            </Text>
-          </View>
+          <Notice tone="blue" icon="info" text="Customers scan this QR code to order from their table. Tap Share to save or send the image for printing." />
 
           {/* Share button */}
-          <Pressable
-            onPress={handleShare}
-            disabled={sharing}
-            style={({ pressed }) => [st.shareBtn, (pressed || sharing) && { opacity: 0.7 }]}
-          >
-            {sharing
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <Feather name="share-2" size={17} color="#fff" />
-            }
-            <Text style={st.shareBtnText}>{sharing ? 'Preparing…' : Platform.OS === 'web' ? 'Download QR (SVG)' : 'Share QR Code'}</Text>
-          </Pressable>
+          <Button onPress={handleShare} loading={sharing}
+            title={Platform.OS === 'web' ? 'Download QR (SVG)' : 'Share QR Code'} icon="share-2" disabled={sharing} />
 
           {/* Copy URL button */}
-          <Pressable
+          <Touch
             onPress={async () => {
               if (Platform.OS !== 'web') {
                 await Share.share({ message: qrUrl, title: `${tableLabel} table ordering link` });
@@ -148,50 +135,36 @@ export function TableQrModal({ visible, onClose, tableLabel, qrUrl }: Props) {
                 Alert.alert('Table ordering link', qrUrl);
               }
             }}
-            style={({ pressed }) => [st.copyBtn, pressed && { opacity: 0.7 }]}
+            label="Copy table ordering link"
+            style={st.copyBtn}
           >
-            <Feather name="link" size={15} color={BLUE} />
+            <Feather name="link" size={15} color={T.BLUE} />
             <Text style={st.copyBtnText}>Copy Link</Text>
-          </Pressable>
-        </View>
+          </Touch>
+        </Body>
       </View>
     </Modal>
   );
 }
 
 const st = StyleSheet.create({
-  root:       { flex: 1, backgroundColor: BG },
+  root:       { flex: 1, backgroundColor: T.BG },
   header:     {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 20, paddingTop: 20, paddingBottom: 14,
-    backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER,
+    backgroundColor: T.BG, borderBottomWidth: 1, borderBottomColor: T.BORDER,
   },
-  closeBtn:   { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
-  headerTitle:{ fontWeight: '700', fontSize: 18, color: TEXT },
-  body:       { flex: 1, alignItems: 'center', paddingHorizontal: 24, paddingTop: 40, gap: 16 },
+  headerTitle:{ fontWeight: '700', fontSize: 18, color: T.NAVY },
+  body:       { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24, paddingTop: 40, gap: 16 },
   qrCard:     {
-    backgroundColor: '#FFFFFF', borderRadius: 24, padding: 24,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10, shadowRadius: 16, elevation: 4,
+    padding: 24,
   },
-  tableLabel: { fontSize: 24, fontWeight: '800', color: TEXT, textAlign: 'center', marginTop: 8 },
-  urlText:    { fontSize: 11, color: MUTED, textAlign: 'center', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', maxWidth: '100%' },
-  infoBox:    {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-    backgroundColor: '#EFF6FF', borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: '#BFDBFE', width: '100%',
-  },
-  infoText:   { flex: 1, fontSize: 13, color: '#1D4ED8', lineHeight: 19 },
-  shareBtn:   {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    backgroundColor: BLUE, borderRadius: 14, paddingVertical: 15, paddingHorizontal: 32,
-    width: '100%', marginTop: 8,
-  },
-  shareBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  tableLabel: { fontSize: 24, fontWeight: '800', color: T.NAVY, textAlign: 'center', marginTop: 8 },
+  urlText:    { fontSize: 11, color: T.MUTED, textAlign: 'center', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', maxWidth: '100%' },
   copyBtn:    {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderRadius: 14, paddingVertical: 13, paddingHorizontal: 24,
-    borderWidth: 1.5, borderColor: BLUE, backgroundColor: '#EFF6FF', width: '100%',
+    borderRadius: T.RADIUS.button, paddingVertical: 13, paddingHorizontal: 24,
+    borderWidth: 1, borderColor: T.BORDER, backgroundColor: T.CARD, width: '100%',
   },
-  copyBtnText:{ fontSize: 15, fontWeight: '600', color: BLUE },
+  copyBtnText:{ fontSize: 15, fontWeight: '600', color: T.BLUE },
 });

@@ -8,16 +8,15 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { PosTransaction, PosSummary } from '@/lib/api';
-import { styles } from './directorOrdersStyles';
 import { fmtTime } from './ordersHelpers';
-import {
-  BG, HEADER_BG, SURFACE, SURFACE_RAISED, BORDER,
-  TEXT, TEXT_MUTED, TEXT_FAINT,
-  BRAND, BRAND_DARK, BRAND_DIM, BRAND_TEXT_ON,
-  GREEN, GREEN_DIM, AMBER, AMBER_DIM,
-  RED, RED_DIM, BLUE, BLUE_DIM,
-  PURPLE, PURPLE_DIM,
-} from './commandCenterColors';
+import { Card, Chips, Hero, Stats } from './kit';
+import * as T from './kit/theme';
+const BG = T.BG, HEADER_BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
+const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT;
+const BRAND = T.BLUE, BRAND_DIM = T.BLUE_SOFT, BRAND_TEXT_ON = T.CARD;
+const GREEN = T.GREEN, GREEN_DIM = T.GREEN_SOFT, AMBER = T.AMBER, AMBER_DIM = T.AMBER_SOFT;
+const RED = T.RED, RED_DIM = T.RED_SOFT, BLUE = T.BLUE;
+const PURPLE = T.NAVY, PURPLE_DIM = T.NAVY_SOFT;
 
 function sydneyDateStr(d: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(d);
@@ -110,7 +109,7 @@ function PosTransactionCard({
   const canReprint  = tx.status !== 'cancelled';
   const canRestore  = tx.status === 'voided';
   return (
-    <View style={{ backgroundColor: SURFACE_RAISED, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: BORDER, gap: 8, marginBottom: 10 }}>
+    <Card style={{ padding: 14, gap: 8, marginBottom: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -199,7 +198,7 @@ function PosTransactionCard({
           )}
         </View>
       )}
-    </View>
+    </Card>
   );
 }
 
@@ -486,28 +485,12 @@ export function PosTabContent({
         )}
       </View>
 
-      <View style={{ backgroundColor: BG, borderBottomWidth: 1, borderBottomColor: BORDER }}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8 }}
-        >
-          {POS_CHIP_FILTERS.map((chip) => {
-            const active = chipFilter === chip.key;
-            const color  = chip.key === 'refunded' ? PURPLE : chip.key === 'voided' ? RED : BLUE;
-            return (
-              <Pressable
-                key={chip.key}
-                onPress={() => { setChipFilter(chip.key); Haptics.selectionAsync(); }}
-                style={[styles.filterChip, { backgroundColor: active ? color : SURFACE, borderColor: active ? color : BORDER }]}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '600', color: active ? BRAND_TEXT_ON : TEXT_MUTED }}>
-                  {chip.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+      <View style={{ backgroundColor: T.BG, paddingHorizontal: 18, paddingVertical: 10 }}>
+        <Chips
+          items={POS_CHIP_FILTERS.map((chip) => ({ key: chip.key, label: chip.label }))}
+          value={chipFilter}
+          onChange={(value) => { setChipFilter(value); Haptics.selectionAsync(); }}
+        />
       </View>
 
       {isLoading && !refreshing ? (
@@ -604,8 +587,6 @@ export function PosTabContent({
                             : 'Total Revenue';
 
             // Accent colour for the hero bar — red for refunded/voided to signal loss
-            const heroBarColor = isNonRevenueView ? RED : BRAND;
-
             let topItem: [string, number] | null = null;
             if (!isNonRevenueView) {
               if (useSummary && summary?.topItem) {
@@ -626,38 +607,15 @@ export function PosTabContent({
 
             return (
               <>
-                <View style={{ backgroundColor: SURFACE_RAISED, borderRadius: 20, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' }}>
-                  <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, backgroundColor: heroBarColor }} />
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: isNonRevenueView ? RED : BRAND, textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 16, textAlign: 'center' }}>{heroTitle}</Text>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={{ fontSize: 44, fontWeight: '900', color: TEXT, letterSpacing: -1 }}>{fmtCents(displayRevenue)}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
-                      <Text style={{ fontSize: 14, color: TEXT_MUTED }}>{displayCount} transaction{displayCount !== 1 ? 's' : ''}</Text>
-                      {isToday && !isFiltered && (
-                        <>
-                          <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: BORDER }} />
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Feather name="trending-up" size={14} color={GREEN} />
-                            <Text style={{ fontSize: 14, color: GREEN, fontWeight: '600' }}>Live</Text>
-                          </View>
-                        </>
-                      )}
-                    </View>
-                  </View>
-                </View>
+                <Hero label={heroTitle} value={fmtCents(displayRevenue)}
+                  note={`${displayCount} transaction${displayCount !== 1 ? 's' : ''}${isToday && !isFiltered ? ' · Live' : ''}`} />
 
                 {/* ── At a glance — hidden for refunded/voided (no meaningful avg or top seller) ── */}
                 {!isNonRevenueView && (
-                <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
-                  <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: BORDER }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Avg Ticket</Text>
-                    <Text style={{ fontSize: 20, fontWeight: '700', color: TEXT }}>{fmtCents(avgCents)}</Text>
-                  </View>
-                  <View style={{ flex: 1, backgroundColor: SURFACE, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: BORDER }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Top Seller</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '700', color: TEXT, marginTop: 3 }} numberOfLines={1}>{topItem ? topItem[0] : '—'}</Text>
-                  </View>
-                </View>
+                <Stats items={[
+                  { label: 'Avg ticket', value: fmtCents(avgCents) },
+                  { label: 'Top seller', value: topItem ? topItem[0] : '—' },
+                ]} />
                 )}
                 {/* EFTPOS/Cash/Other split bar — only meaningful for the combined "All" view */}
                 {!isFiltered && (

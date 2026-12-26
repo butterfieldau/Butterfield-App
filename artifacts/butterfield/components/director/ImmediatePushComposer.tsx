@@ -10,7 +10,8 @@ import { useAuth } from '@/context/AuthContext';
 import { IMMEDIATE_PUSH_MUTATION_OPTIONS } from '@/lib/immediatePushPolicy';
 import { ImmediatePushOptionPicker } from './ImmediatePushOptionPicker';
 import { ImmediatePushPreview } from './ImmediatePushPreview';
-import { BLUE, BORDER, CARD, MUTED, NAVY, RED, TEXT } from './directorColors';
+import { BLUE, BLUE_SOFT, BORDER, CARD, FAINT, GREEN, GREEN_ON, MUTED, NAVY, RED, RAISED, TEXT, TRACK } from './kit';
+import { Card, TextField } from './kit';
 import { styles } from './settingsStyles';
 
 const AUDIENCES = [
@@ -217,7 +218,7 @@ export default function ImmediatePushComposer() {
 
   return (
     <View style={s.section}>
-      <View style={styles.card}>
+      <Card style={{ padding: 16, gap: 12 }}>
         <View style={s.eyebrow}><View style={s.liveDot} /><Text style={s.eyebrowText}>IMMEDIATE PUSH</Text></View>
         <Text style={styles.rowTitle}>Send a push notification</Text>
         <Text style={styles.rowSub}>A one-time phone notification, separate from editable home-feed announcements.</Text>
@@ -245,14 +246,14 @@ export default function ImmediatePushComposer() {
         ) : null}
 
         <Text style={styles.fieldLabel}>Notification</Text>
-        <TextInput accessibilityLabel="Push notification title" data-testid="input-push-title"
-          placeholder="A concise title" placeholderTextColor={MUTED} value={title} onChangeText={setTitle}
-          maxLength={120} editable={!send.isPending && !checkingTarget} style={[styles.input, s.input]} />
+        <TextField accessibilityLabel="Push notification title" data-testid="input-push-title"
+          label="Title" placeholder="A concise title" value={title} onChangeText={setTitle}
+          maxLength={120} editable={!send.isPending && !checkingTarget} style={s.input} />
         <Text style={s.counter}>{title.length}/120 characters</Text>
-        <TextInput accessibilityLabel="Push notification message" data-testid="input-push-message"
-          placeholder="Write the message customers will see" placeholderTextColor={MUTED}
+        <TextField accessibilityLabel="Push notification message" data-testid="input-push-message"
+          label="Message" placeholder="Write the message customers will see"
           value={body} onChangeText={setBody} maxLength={1000} editable={!send.isPending && !checkingTarget}
-          multiline textAlignVertical="top" style={[styles.input, s.input, s.message]} />
+          multiline textAlignVertical="top" style={[s.input, s.message]} />
         <Text style={s.counter}>{body.length}/1,000 characters</Text>
 
         <Text style={styles.fieldLabel}>When someone taps</Text>
@@ -310,9 +311,9 @@ export default function ImmediatePushComposer() {
           onPress={prepare} style={[s.button, send.isPending && s.disabled]}>
           {checkingTarget ? <ActivityIndicator color={CARD} /> : <Text style={s.buttonText}>Review push</Text>}
         </Pressable>
-      </View>
+      </Card>
 
-      <View style={styles.card}>
+      <Card style={{ padding: 16, gap: 12 }}>
         <Text style={styles.rowTitle}>Recent push sends</Text>
         {history.isLoading ? <View style={s.historyLoading}><View style={s.skeleton} /><View style={s.skeletonShort} /></View> : null}
         {history.isError ? (
@@ -329,7 +330,7 @@ export default function ImmediatePushComposer() {
           </View>
         ))}
         <Text style={s.hint}>Counts are devices, not people. Provider acceptance is not guaranteed delivery.</Text>
-      </View>
+      </Card>
 
       <Modal visible={review !== null} transparent animationType="fade"
         onRequestClose={() => { if (!send.isPending) setReview(null); }}>
@@ -365,26 +366,26 @@ export default function ImmediatePushComposer() {
 const s = StyleSheet.create({
   section: { gap: 12, marginBottom: 22 },
   eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#24845B' },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: GREEN_ON },
   eyebrowText: { color: NAVY, fontSize: 10, fontWeight: '700', letterSpacing: 1.15 },
   audiences: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  audience: { flexGrow: 1, flexBasis: 180, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, padding: 11, borderWidth: 1, borderColor: BORDER, backgroundColor: '#FBFCFE' },
-  audienceSelected: { borderColor: BLUE, backgroundColor: '#F0F7FF' },
+  audience: { flexGrow: 1, flexBasis: 180, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, padding: 11, borderWidth: 1, borderColor: BORDER, backgroundColor: RAISED },
+  audienceSelected: { borderColor: BLUE, backgroundColor: BLUE_SOFT },
   audienceCopy: { flex: 1, gap: 2 },
   audienceTitle: { color: TEXT, fontSize: 13, fontWeight: '600' },
   audienceTitleSelected: { color: NAVY },
   audienceNote: { color: MUTED, fontSize: 11, lineHeight: 15 },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: '#AAB4C2', alignItems: 'center', justifyContent: 'center' },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: FAINT, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { borderColor: BLUE },
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BLUE },
-  notice: { backgroundColor: '#F1F6FC', borderWidth: 1, borderColor: '#D6E4F3', borderRadius: 10, padding: 11 },
-  noticeText: { color: '#38516D', fontSize: 12, lineHeight: 18 },
-  input: { color: TEXT, borderColor: BORDER, backgroundColor: '#FBFCFE' },
+  notice: { backgroundColor: BLUE_SOFT, borderWidth: 1, borderColor: BORDER, borderRadius: 10, padding: 11 },
+  noticeText: { color: NAVY, fontSize: 12, lineHeight: 18 },
+  input: { color: TEXT, borderColor: BORDER, backgroundColor: RAISED },
   counter: { alignSelf: 'flex-end', color: MUTED, fontSize: 11, marginTop: -7 },
   message: { minHeight: 106 },
   hint: { color: MUTED, fontSize: 12, lineHeight: 18 },
   destinationChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  destinationChoice: { borderRadius: 9, borderWidth: 1, borderColor: BORDER, paddingVertical: 9, paddingHorizontal: 13, backgroundColor: '#FBFCFE' },
+  destinationChoice: { borderRadius: 9, borderWidth: 1, borderColor: BORDER, paddingVertical: 9, paddingHorizontal: 13, backgroundColor: RAISED },
   destinationChoiceActive: { backgroundColor: NAVY, borderColor: NAVY },
   destinationChoiceText: { fontSize: 12, fontWeight: '600', color: TEXT },
   destinationChoiceTextActive: { color: CARD },
@@ -392,22 +393,22 @@ const s = StyleSheet.create({
   button: { minHeight: 46, backgroundColor: NAVY, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
   buttonText: { color: CARD, fontWeight: '600', fontSize: 14 },
   disabled: { opacity: 0.52 },
-  result: { gap: 4, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#D6E4F3', backgroundColor: '#F1F6FC' },
+  result: { gap: 4, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: BLUE_SOFT },
   resultTitle: { color: NAVY, fontSize: 13, fontWeight: '700' },
   text: { color: TEXT, fontSize: 14, lineHeight: 20 },
   historyLoading: { gap: 8, paddingVertical: 4 },
-  skeleton: { width: '72%', height: 12, borderRadius: 6, backgroundColor: '#E8EDF3' },
-  skeletonShort: { width: '43%', height: 10, borderRadius: 5, backgroundColor: '#EEF1F5' },
+  skeleton: { width: '72%', height: 12, borderRadius: 6, backgroundColor: TRACK },
+  skeletonShort: { width: '43%', height: 10, borderRadius: 5, backgroundColor: TRACK },
   historyRow: { gap: 3, borderTopWidth: 1, borderTopColor: BORDER, paddingTop: 10 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15,28,46,0.48)', alignItems: 'center', justifyContent: 'center', padding: 18 },
-  dialog: { width: '100%', maxWidth: 520, maxHeight: '90%', borderRadius: 16, padding: 20, gap: 12, backgroundColor: CARD, borderWidth: 1, borderColor: '#DCE3EB' },
+  overlay: { flex: 1, backgroundColor: `${NAVY}77`, alignItems: 'center', justifyContent: 'center', padding: 18 },
+  dialog: { width: '100%', maxWidth: 520, maxHeight: '90%', borderRadius: 16, padding: 20, gap: 12, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER },
   dialogScroll: { flexShrink: 1 },
   dialogContent: { gap: 12 },
   dialogEyebrow: { color: MUTED, fontSize: 10, fontWeight: '700', letterSpacing: 1 },
   reviewRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   reviewLabel: { color: MUTED, fontSize: 12 },
   reviewValue: { flex: 1, color: NAVY, fontSize: 12, fontWeight: '600', textAlign: 'right' },
-  reviewCopy: { backgroundColor: '#F7F9FC', borderRadius: 10, padding: 13, gap: 7 },
+  reviewCopy: { backgroundColor: RAISED, borderRadius: 10, padding: 13, gap: 7 },
   reviewTitle: { color: NAVY, fontSize: 15, fontWeight: '700' },
   cancel: { padding: 9, alignItems: 'center' },
   cancelText: { color: NAVY, fontSize: 13, fontWeight: '600' },

@@ -1,111 +1,24 @@
 import { Feather } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
-  Alert, Pressable, ScrollView, StatusBar, StyleSheet, Text, View,
+  Alert, StatusBar, Text, View,
 } from 'react-native';
 import { useFocusStatusBar } from '@/hooks/useScrollStatusBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-import { useLayoutHandledSafeArea } from '@/context/LayoutSafeAreaContext';
 import { api } from '@/lib/api';
-import { BG, CARD, TEXT, MUTED, RED, GOLD } from '@/components/director/directorColors';
+import { Body, Card, Row, Section, Button, Touch } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
+import { DirectorTabScreen } from '@/components/DirectorTabScreen';
 import { buildCategories } from './_moreCategories';
 
-const OBSIDIAN = '#0A0A0A';
-
 // ─── Types ────────────────────────────────────────────────────────────────────
-type NavRow = {
-  icon: string;
-  label: string;
-  iconColor: string;
-  badge?: number;
-  onPress: () => void;
-};
-
-type NavSection = {
-  header?: string;
-  items: NavRow[];
-};
-
-// ─── Section data ─────────────────────────────────────────────────────────────
-function buildSections(
-  canSee: (p: string) => boolean,
-  isDirector: boolean,
-): NavSection[] {
-  // Top quick-access strip — hardcoded UI affordance, not a nav registry entry
-  const quickAccess: NavSection = {
-    items: [
-      { icon: 'bar-chart-2', label: 'Reports',    iconColor: '#007AFF', onPress: () => router.push('/director-reports' as any) },
-      { icon: 'clock',       label: 'Timesheets', iconColor: '#FF9500', onPress: () => router.push({ pathname: '/director-timesheets', params: { tab: 'timesheets' } } as any) },
-      { icon: 'users',       label: 'Staff Hub',  iconColor: '#34C759', onPress: () => router.push('/director-staffhub' as any) },
-    ],
-  };
-
-  const cats = buildCategories(canSee, isDirector);
-
-  const catSections: NavSection[] = cats.map(cat => {
-    const items: NavRow[] = cat.groups
-      .flatMap(g => g.items)
-      .filter(i => !i.soon)
-      .map(i => ({
-        icon: i.icon,
-        label: i.label,
-        iconColor: i.color,
-        onPress: i.onPress ?? (() => {}),
-      }));
-    return { header: cat.label.toUpperCase(), items };
-  }).filter(s => s.items.length > 0);
-
-  return [quickAccess, ...catSections];
-}
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
-function NavRowItem({ row, isLast }: { row: NavRow; isLast: boolean }) {
-  return (
-    <Pressable
-      onPress={() => { Haptics.selectionAsync(); row.onPress(); }}
-      style={({ pressed }) => [s.row, isLast && s.rowLast, pressed && { backgroundColor: '#F5F5F7' }]}
-    >
-      <View style={[s.iconWrap, { backgroundColor: row.iconColor + '18' }]}>
-        <Feather name={row.icon as any} size={18} color={row.iconColor} />
-      </View>
-      <Text style={s.rowLabel} numberOfLines={1}>{row.label}</Text>
-      {row.badge != null && row.badge > 0 ? (
-        <View style={s.badgeBubble}>
-          <Text style={s.badgeText}>{row.badge}</Text>
-        </View>
-      ) : null}
-      <Feather name="chevron-right" size={18} color="#C7C7CC" />
-    </Pressable>
-  );
-}
-
-function SectionCard({ section }: { section: NavSection }) {
-  return (
-    <View>
-      {section.header ? (
-        <Text style={s.sectionHeader}>{section.header}</Text>
-      ) : null}
-      <View style={s.sectionCard}>
-        {section.items.map((item, idx) => (
-          <NavRowItem
-            key={item.label}
-            row={item}
-            isLast={idx === section.items.length - 1}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function MoreScreen() {
   const insets = useSafeAreaInsets();
-  const layoutHandledSA = useLayoutHandledSafeArea();
   const { user, logout } = useAuth();
   useFocusStatusBar('dark-content');
 
@@ -126,146 +39,48 @@ export default function MoreScreen() {
 
   const canSee = (perm: string) => !isManager || managerPerms.includes(perm);
 
-  const sections = useMemo(
-    () => buildSections(canSee, isDirector),
+  const categories = useMemo(() => buildCategories(canSee, isDirector),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isManager, managerPerms.join(','), isDirector],
-  );
+    [isManager, managerPerms.join(','), isDirector]);
+  const shortcuts = [
+    { label: 'Reports', perm: 'reports', icon: 'bar-chart-2' as const, tone: 'blue' as const, href: '/director-reports' },
+    { label: 'Timesheets', perm: 'timesheets', icon: 'clock' as const, tone: 'amber' as const, href: '/director-timesheets?tab=timesheets' },
+    { label: 'Staff Hub', perm: null, icon: 'users' as const, tone: 'green' as const, href: '/director-staffhub' },
+    { label: 'Feedback', perm: null, icon: 'message-square' as const, tone: 'navy' as const, href: '/director-feedback' },
+  ].filter(item => !item.perm || canSee(item.perm));
 
   return (
-    <View style={{ flex: 1, backgroundColor: BG }}>
+    <View style={{ flex: 1, backgroundColor: T.BG }}>
       <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[s.header, { paddingTop: layoutHandledSA ? 12 : insets.top + 12 }]}>
-          <Text style={s.title}>More</Text>
-        </View>
-
-        <View style={{ paddingHorizontal: 16, gap: 24 }}>
-          {sections.map((sec, i) => (
-            <SectionCard key={i} section={sec} />
-          ))}
-
-          {/* ── Vault card — director only, anchored above Sign Out ── */}
-          {isDirector && (
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); router.push('/director-vault' as any); }}
-              style={({ pressed }) => [s.vaultCard, { opacity: pressed ? 0.85 : 1 }]}
-            >
-              <View style={s.vaultIconWrap}>
-                <Feather name="lock" size={20} color={GOLD} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={s.vaultLabel}>Director Vault</Text>
-                  <View style={s.vaultBadge}>
-                    <Text style={s.vaultBadgeText}>DIRECTOR ONLY</Text>
-                  </View>
+      <DirectorTabScreen title="More">
+      <Body contentStyle={{ paddingBottom: insets.bottom + 32 }}>
+          <Card style={{ flexDirection: 'row', paddingVertical: 14, paddingHorizontal: 6 }}>
+            {shortcuts.map(item => (
+              <Touch key={item.label} label={item.label} onPress={() => router.push(item.href as any)} style={{ flex: 1, alignItems: 'center', gap: 7 }}>
+                <View style={{ width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: T.TONES[item.tone][1] }}>
+                  <Feather name={item.icon} size={19} color={T.TONES[item.tone][0]} />
                 </View>
-                <Text style={s.vaultDesc}>Secure recipe & cost repository</Text>
-              </View>
-              <Feather name="chevron-right" size={18} color={GOLD + 'AA'} />
-            </Pressable>
-          )}
-
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              Alert.alert('Sign Out', 'Sign out of your account?', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Sign Out', style: 'destructive', onPress: () => logout() },
-              ]);
-            }}
-            style={({ pressed }) => [s.signOutRow, { opacity: pressed ? 0.75 : 1 }]}
-          >
-            <View style={[s.iconWrap, { backgroundColor: RED + '15' }]}>
-              <Feather name="log-out" size={18} color={RED} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.rowLabel, { color: RED }]}>Sign Out</Text>
-              <Text style={s.signOutEmail}>{user?.email ?? ''}</Text>
-            </View>
-          </Pressable>
-        </View>
-
-        <Text style={s.footer}>
-          Butterfield {isManager ? 'Manager' : 'Director'} Portal
-        </Text>
-      </ScrollView>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: T.TEXT }} numberOfLines={1}>{item.label}</Text>
+              </Touch>
+            ))}
+          </Card>
+          {categories.map(cat => {
+            const items = cat.groups.flatMap(group => group.items).filter(item => !item.soon);
+            if (!items.length) return null;
+            return <Section key={cat.key} title={cat.label}>
+              <Card>
+                {items.map((item, index) => <Row key={`${item.label}-${index}`} title={item.label} subtitle={item.sub}
+                  icon={item.icon as any} onPress={item.onPress} first={index === 0}
+                  badge={item.label === 'Recipe Vault' && isDirector ? { label: 'DIRECTOR ONLY', tone: 'amber' } : undefined} />)}
+              </Card>
+            </Section>;
+          })}
+          <Button title="Sign Out" kind="danger" onPress={() => Alert.alert('Sign Out', 'Sign out of your account?', [
+            { text: 'Cancel', style: 'cancel' }, { text: 'Sign Out', style: 'destructive', onPress: () => logout() },
+          ])} />
+          <Text style={{ textAlign: 'center', color: T.FAINT, fontSize: 12 }}>Butterfield {isManager ? 'Manager' : 'Director'} Portal · {user?.email ?? ''}</Text>
+      </Body>
+      </DirectorTabScreen>
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  header: { paddingHorizontal: 20, paddingBottom: 8 },
-  title:  { fontSize: 34, fontWeight: '700', color: TEXT, letterSpacing: -0.5 },
-
-  sectionHeader: {
-    fontSize: 13, fontWeight: '600', color: MUTED,
-    letterSpacing: 0.8, textTransform: 'uppercase',
-    marginBottom: 8, marginLeft: 4,
-  },
-  sectionCard: {
-    backgroundColor: CARD,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    paddingVertical: 13, paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0',
-    backgroundColor: CARD,
-  },
-  rowLast: { borderBottomWidth: 0 },
-  rowLabel: { flex: 1, fontSize: 16, fontWeight: '500', color: TEXT },
-
-  iconWrap: {
-    width: 34, height: 34, borderRadius: 9,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-
-  badgeBubble: {
-    backgroundColor: '#FF3B30', width: 20, height: 20, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  badgeText: { fontSize: 12, fontWeight: '700', color: '#fff' },
-
-  vaultCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: OBSIDIAN, borderRadius: 20,
-    paddingVertical: 18, paddingHorizontal: 16,
-    borderWidth: 1.5, borderColor: GOLD + '55',
-    shadowColor: GOLD, shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15, shadowRadius: 12, elevation: 3,
-  },
-  vaultIconWrap: {
-    width: 40, height: 40, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: GOLD + '20', borderWidth: 1.5, borderColor: GOLD + '55',
-  },
-  vaultLabel:    { fontSize: 16, fontWeight: '700', color: GOLD },
-  vaultDesc:     { fontSize: 12, color: GOLD + 'AA', marginTop: 2 },
-  vaultBadge:    { backgroundColor: GOLD + '22', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20 },
-  vaultBadgeText:{ fontSize: 10, fontWeight: '700', color: GOLD, letterSpacing: 0.5 },
-
-  signOutRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: RED + '08', borderRadius: 20,
-    paddingVertical: 14, paddingHorizontal: 16,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: RED + '25',
-  },
-  signOutEmail: { fontSize: 12, color: MUTED, marginTop: 1 },
-
-  footer: { textAlign: 'center', fontSize: 12, color: '#C7C7CC', marginTop: 16, marginBottom: 8 },
-});

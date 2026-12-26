@@ -17,44 +17,45 @@ import {
 } from '@/lib/api';
 import { PeopleDirectoryState, PeopleProfileNav } from './PeopleDirectoryComponents';
 import { WholesaleDetailModal } from './WholesaleDetailModal';
+import { AMBER as KIT_AMBER, AMBER_SOFT, BG as KIT_BG, BLUE as KIT_BLUE, BLUE_SOFT, BORDER as KIT_BORDER, CARD as KIT_CARD, GREEN as KIT_GREEN, GREEN_SOFT, MUTED as KIT_MUTED, NAVY as KIT_NAVY, NAVY_SOFT, RED as KIT_RED, RED_SOFT, TEXT as KIT_TEXT, TRACK } from './kit/theme';
 
-const BG     = '#EFF6FF';
-const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const AMBER  = '#F59E0B';
-const RED    = '#EF4444';
-const PURPLE = '#8B5CF6';
+const BG = KIT_BG;
+const CARD = KIT_CARD;
+const BLUE = KIT_BLUE;
+const NAVY = KIT_NAVY;
+const TEXT = KIT_TEXT;
+const MUTED = KIT_MUTED;
+const BORDER = KIT_BORDER;
+const GREEN = KIT_GREEN;
+const AMBER = KIT_AMBER;
+const RED = KIT_RED;
+const PURPLE = KIT_BLUE;
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const TIER_CFG: Record<string, { label: string; color: string; bg: string }> = {
-  blue:     { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
-  bronze:   { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
-  silver:   { label: 'Silver',   color: '#374151', bg: '#F3F4F6' },
-  gold:     { label: 'Gold',     color: '#92400E', bg: '#FDE68A' },
-  black:    { label: 'Black',    color: '#0F172A', bg: '#E2E8F0' },
-  platinum: { label: 'Black',    color: '#0F172A', bg: '#E2E8F0' },
+  blue:     { label: 'Blue',     color: KIT_BLUE, bg: BLUE_SOFT },
+  bronze:   { label: 'Blue',     color: KIT_BLUE, bg: BLUE_SOFT },
+  silver:   { label: 'Silver',   color: KIT_MUTED, bg: TRACK },
+  gold:     { label: 'Gold',     color: KIT_AMBER, bg: AMBER_SOFT },
+  black:    { label: 'Black',    color: KIT_NAVY, bg: NAVY_SOFT },
+  platinum: { label: 'Black',    color: KIT_NAVY, bg: NAVY_SOFT },
 };
 
 const BADGE_CFG: Record<string, { label: string; bg: string; text: string }> = {
-  vip:               { label: 'VIP',           bg: '#EDE9FE', text: '#5B21B6' },
-  loyal:             { label: 'Loyal',          bg: '#DCFCE7', text: '#166534' },
-  returning:         { label: 'Returning',      bg: '#EBF8FF', text: '#0369A1' },
-  new:               { label: 'New',            bg: '#F3F4F6', text: '#6B7280' },
-  high_spend:        { label: 'High Spend',     bg: '#FEF3C7', text: '#92400E' },
-  frequent_buyer:    { label: 'Frequent',       bg: '#DBEAFE', text: '#1E40AF' },
-  inactive:          { label: 'Inactive',       bg: '#FEE2E2', text: '#991B1B' },
-  wholesale_partner: { label: 'Wholesale',      bg: '#D1FAE5', text: '#065F46' },
-  needs_follow_up:   { label: 'Follow Up',      bg: '#FFF7ED', text: '#C2410C' },
-  flagged:           { label: 'Flagged',        bg: '#FEE2E2', text: '#B91C1C' },
-  at_risk:           { label: 'At Risk',        bg: '#FEF3C7', text: '#B45309' },
-  issue:             { label: 'Issue',          bg: '#FEE2E2', text: '#DC2626' },
-  regular:           { label: 'Regular',        bg: '#DCFCE7', text: '#15803D' },
-  birthday_offer:    { label: 'Birthday Offer', bg: '#FDF4FF', text: '#9333EA' },
+  vip:               { label: 'VIP',           bg: NAVY_SOFT, text: KIT_NAVY },
+  loyal:             { label: 'Loyal',          bg: GREEN_SOFT, text: KIT_GREEN },
+  returning:         { label: 'Returning',      bg: BLUE_SOFT, text: KIT_BLUE },
+  new:               { label: 'New',            bg: TRACK, text: KIT_MUTED },
+  high_spend:        { label: 'High Spend',     bg: AMBER_SOFT, text: KIT_AMBER },
+  frequent_buyer:    { label: 'Frequent',       bg: BLUE_SOFT, text: KIT_BLUE },
+  inactive:          { label: 'Inactive',       bg: RED_SOFT, text: KIT_RED },
+  wholesale_partner: { label: 'Wholesale',      bg: GREEN_SOFT, text: KIT_GREEN },
+  needs_follow_up:   { label: 'Follow Up',      bg: AMBER_SOFT, text: KIT_AMBER },
+  flagged:           { label: 'Flagged',        bg: RED_SOFT, text: KIT_RED },
+  at_risk:           { label: 'At Risk',        bg: AMBER_SOFT, text: KIT_AMBER },
+  issue:             { label: 'Issue',          bg: RED_SOFT, text: KIT_RED },
+  regular:           { label: 'Regular',        bg: GREEN_SOFT, text: KIT_GREEN },
+  birthday_offer:    { label: 'Birthday Offer', bg: BLUE_SOFT, text: KIT_BLUE },
 };
 
 const ALL_MANUAL_BADGES = [
@@ -85,7 +86,7 @@ const TIMELINE_ICON: Record<string, { icon: string; color: string }> = {
   order:        { icon: 'shopping-bag', color: BLUE },
   loyalty:      { icon: 'star',         color: AMBER },
   note_deleted: { icon: 'trash-2',      color: RED },
-  stamp:        { icon: 'coffee',       color: '#92400E' },
+  stamp:        { icon: 'coffee',       color: AMBER },
   notification: { icon: 'bell',         color: PURPLE },
   note:         { icon: 'file-text',    color: BLUE },
 };
@@ -181,7 +182,7 @@ function TimelineSection({ customerId }: { customerId: string }) {
             <View style={{ flex: 1, gap: 2, paddingBottom: 16 }}>
               <Text style={{ fontSize: 13, fontWeight: '500', color: TEXT, lineHeight: 18 }}>{ev.summary}</Text>
               <Text style={{ fontSize: 11, color: MUTED }}>{fmtDateTime(ev.date)}</Text>
-              {ev.type === 'note' && ev.meta?.content && (
+              {!!(ev.type === 'note' && ev.meta?.content) && (
                 <Text style={{ fontSize: 12, color: MUTED, fontStyle: 'italic', lineHeight: 16 }} numberOfLines={2}>
                   "{ev.meta.content}"
                 </Text>
@@ -284,10 +285,10 @@ function CrmActionsSection({ customerId, customerName, onRefresh }: {
           <Pressable
             onPress={adjustStamps}
             disabled={savingStamp || !stampDelta.trim() || !stampReason.trim()}
-            style={[det.actionBtn, { backgroundColor: '#92400E', opacity: savingStamp || !stampDelta.trim() || !stampReason.trim() ? 0.5 : 1 }]}
+            style={[det.actionBtn, { backgroundColor: AMBER, opacity: savingStamp || !stampDelta.trim() || !stampReason.trim() ? 0.5 : 1 }]}
           >
-            {savingStamp ? <ActivityIndicator size="small" color="#fff" /> :
-              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Apply Adjustment</Text>}
+            {savingStamp ? <ActivityIndicator size="small" color={CARD} /> :
+              <Text style={{ color: CARD, fontWeight: '700', fontSize: 14 }}>Apply Adjustment</Text>}
           </Pressable>
         </View>
       </View>
@@ -329,10 +330,10 @@ function CrmActionsSection({ customerId, customerName, onRefresh }: {
             disabled={sendingNotify || !notifyTitle.trim() || !notifyBody.trim()}
             style={[det.actionBtn, { backgroundColor: BLUE, opacity: sendingNotify || !notifyTitle.trim() || !notifyBody.trim() ? 0.5 : 1 }]}
           >
-            {sendingNotify ? <ActivityIndicator size="small" color="#fff" /> : (
+            {sendingNotify ? <ActivityIndicator size="small" color={CARD} /> : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Feather name="send" size={14} color="#fff" />
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Send Notification</Text>
+                <Feather name="send" size={14} color={CARD} />
+                <Text style={{ color: CARD, fontWeight: '700', fontSize: 14 }}>Send Notification</Text>
               </View>
             )}
           </Pressable>
@@ -569,7 +570,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
           <ScrollView
             style={{ flex: 1 }}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 60 }}
+            contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 60, gap: 14 }}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
           >
@@ -592,7 +593,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                     {tierCfg && <View style={[det.tag, { backgroundColor: tierCfg.bg }]}><Text style={[det.tagTx, { color: tierCfg.color }]}>{tierCfg.label} tier</Text></View>}
-                    {customer.status !== 'active' && <View style={[det.tag, { backgroundColor: '#FEE2E2' }]}><Text style={[det.tagTx, { color: RED }]}>{customer.status}</Text></View>}
+                    {customer.status !== 'active' && <View style={[det.tag, { backgroundColor: RED_SOFT }]}><Text style={[det.tagTx, { color: RED }]}>{customer.status}</Text></View>}
                   </View>
                 </View>
 
@@ -641,7 +642,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                     {topProducts.map((p, i) => (
                       <View key={p.name} style={[det.infoRow, i < topProducts.length - 1 && { borderBottomWidth: 1, borderBottomColor: BORDER }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#EAF3FF', alignItems: 'center', justifyContent: 'center' }}>
+                          <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: BLUE_SOFT, alignItems: 'center', justifyContent: 'center' }}>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: BLUE }}>{i + 1}</Text>
                           </View>
                           <Text style={det.infoLabel}>{p.name}</Text>
@@ -696,18 +697,18 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                           <Text style={{ color: BLUE, fontSize: 13, fontWeight: '700' }}>Open linked business account</Text>
                         </Pressable>
                       ) : null}
-                      {(mgr || mgrPhone || mgrEmail) && (
+                      {!!(mgr || mgrPhone || mgrEmail) && (
                         <View style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: BORDER }}>
                           <Text style={[det.infoLabel, { marginBottom: 8 }]}>Account Manager</Text>
-                          {mgr && <Text style={{ fontSize: 13, fontWeight: '600', color: TEXT, marginBottom: 4 }}>{mgr}</Text>}
+                          {!!mgr && <Text style={{ fontSize: 13, fontWeight: '600', color: TEXT, marginBottom: 4 }}>{mgr}</Text>}
                           <View style={{ flexDirection: 'row', gap: 8 }}>
-                            {mgrPhone && (
+                            {!!mgrPhone && (
                               <Pressable onPress={() => Linking.openURL(`tel:${mgrPhone.replace(/\s/g,'')}`)} style={det.contactBtn}>
                                 <Feather name="phone" size={13} color={BLUE} />
                                 <Text style={{ color: BLUE, fontSize: 12, fontWeight: '600' }}>Call</Text>
                               </Pressable>
                             )}
-                            {mgrEmail && (
+                            {!!mgrEmail && (
                               <Pressable onPress={() => Linking.openURL(`mailto:${mgrEmail}`)} style={det.contactBtn}>
                                 <Feather name="mail" size={13} color={BLUE} />
                                 <Text style={{ color: BLUE, fontSize: 12, fontWeight: '600' }}>Email</Text>
@@ -779,7 +780,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                         } catch (e: unknown) { Alert.alert('Error', e instanceof Error ? e.message : 'Could not update permission'); }
                       }}
                       trackColor={{ false: BORDER, true: BLUE }}
-                      thumbColor="#fff"
+                      thumbColor={CARD}
                     />
                   </View>
                 </View>
@@ -812,7 +813,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                           disabled={isSavingNote || !noteText.trim()}
                           style={[det.actionBtn, { flex: 2, opacity: isSavingNote || !noteText.trim() ? 0.5 : 1, paddingVertical: 10 }]}
                         >
-                          {isSavingNote ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Save Note</Text>}
+                          {isSavingNote ? <ActivityIndicator size="small" color={CARD} /> : <Text style={{ color: CARD, fontWeight: '700', fontSize: 13 }}>Save Note</Text>}
                         </Pressable>
                       </View>
                     </View>
@@ -822,7 +823,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                   ) : (
                     <View style={{ gap: 10 }}>
                       {(customer.notes ?? []).map((n: any) => (
-                        <View key={n.id} style={{ backgroundColor: '#FAFAFA', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: BORDER }}>
+                        <View key={n.id} style={{ backgroundColor: BG, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: BORDER }}>
                           <Text style={{ fontSize: 13, color: TEXT, lineHeight: 18 }}>{n.content}</Text>
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
                             <Text style={{ fontSize: 11, color: MUTED }}>{fmtDateTime(n.createdAt)}</Text>
@@ -867,7 +868,7 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
                           <Text style={{ color: MUTED, fontSize: 13, fontWeight: '600' }}>Cancel</Text>
                         </Pressable>
                         <Pressable onPress={saveContact} disabled={savingContact} style={[det.actionBtn, { flex: 2 }]}>
-                          {savingContact ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Save</Text>}
+                          {savingContact ? <ActivityIndicator size="small" color={CARD} /> : <Text style={{ color: CARD, fontWeight: '700', fontSize: 14 }}>Save</Text>}
                         </Pressable>
                       </View>
                     </View>
@@ -915,23 +916,23 @@ export function CrmCustomerDetailModal({ customerId, onClose, onDelete }: {
 
 const det = StyleSheet.create({
   header:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: BORDER, backgroundColor: CARD },
-  headerBtn:          { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F0F0F0', alignItems: 'center', justifyContent: 'center' },
+  headerBtn:          { width: 36, height: 36, borderRadius: 18, backgroundColor: BLUE_SOFT, alignItems: 'center', justifyContent: 'center' },
   headerTitle:        { fontSize: 16, fontWeight: '700', color: TEXT },
   tabBar:             { flexDirection: 'row', backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER, paddingHorizontal: 8 },
   tab:                { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabActive:          { borderBottomColor: BLUE },
   tabText:            { fontSize: 13, fontWeight: '600', color: MUTED },
   tabTextActive:      { color: BLUE },
-  heroSection:        { backgroundColor: CARD, paddingHorizontal: 20, paddingVertical: 24, alignItems: 'center', borderBottomWidth: 1, gap: 4 },
+  heroSection:        { backgroundColor: CARD, paddingHorizontal: 20, paddingVertical: 24, alignItems: 'center', borderRadius: 22, borderWidth: 1, borderColor: BORDER, gap: 4 },
   heroAvatarRow:      { marginBottom: 12 },
-  heroAvatarImage:    { width: 80, height: 80, borderRadius: 40, backgroundColor: '#EAF3FF' },
-  heroAvatarFallback: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#EAF3FF', alignItems: 'center', justifyContent: 'center' },
+  heroAvatarImage:    { width: 80, height: 80, borderRadius: 40, backgroundColor: BLUE_SOFT },
+  heroAvatarFallback: { width: 80, height: 80, borderRadius: 40, backgroundColor: BLUE_SOFT, alignItems: 'center', justifyContent: 'center' },
   heroAvatarText:     { fontSize: 28, fontWeight: '700', color: BLUE },
   heroName:           { fontSize: 22, fontWeight: '700', color: TEXT },
   heroSub:            { fontSize: 13, color: MUTED },
   tag:                { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
   tagTx:              { fontSize: 12, fontWeight: '600' },
-  section:            { backgroundColor: CARD, marginTop: 8, paddingHorizontal: 20, paddingVertical: 18, borderBottomWidth: 1 },
+  section:            { backgroundColor: CARD, paddingHorizontal: 18, paddingVertical: 18, borderRadius: 22, borderWidth: 1, borderColor: BORDER, shadowColor: NAVY, shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 1 },
   sectionTitle:       { fontSize: 15, fontWeight: '700', color: TEXT, marginBottom: 12 },
   infoRow:            { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
   infoLabel:          { fontSize: 13, color: MUTED, flex: 1 },
@@ -942,5 +943,5 @@ const det = StyleSheet.create({
   fieldLabel:         { fontSize: 12, fontWeight: '600', color: MUTED, textTransform: 'uppercase', letterSpacing: 0.4 },
   input:              { backgroundColor: CARD, borderWidth: 1, borderColor: BORDER, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: TEXT },
   actionBtn:          { backgroundColor: BLUE, borderRadius: 12, height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  contactBtn:         { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, backgroundColor: '#EAF3FF' },
+  contactBtn:         { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, backgroundColor: BLUE_SOFT },
 });

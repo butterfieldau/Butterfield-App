@@ -19,12 +19,11 @@ import { useAuth } from '@/context/AuthContext';
 import BulkTimesheetApprovalActions from '@/components/director/BulkTimesheetApprovalActions';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import { ShiftTimes, TimeSheet } from '@/components/director/ShiftTimes';
-import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, TRACK, GREEN, GREEN_SOFT, AMBER, AMBER_SOFT, RED, RED_SOFT } from '@/components/director/workforceTheme';
+import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, DIVIDER, TRACK, GREEN, GREEN_SOFT, AMBER, AMBER_SOFT, RED, RED_SOFT } from '@/components/director/kit/theme';
 import { Avatar, Button, Card, EmptyCard, Group, PAGE, Pill, SectionTitle, Segmented, StatTiles } from '@/components/director/workforceUI';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
 const INDIGO     = BLUE; // form accent used by the add / edit sheets
-const GLASS_BDR  = 'rgba(255,255,255,0.9)';
 type FeatherName = ComponentProps<typeof Feather>['name'];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -212,16 +211,16 @@ function buildTimesheetHtml(shifts: DirectorShift[], from: Date, to: Date): stri
   const totalPay = shifts.reduce((a, s) => { const p = calcPay(s); return a + (p ?? 0); }, 0);
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
   <style>
-    body { font-family: -apple-system, sans-serif; margin: 40px; color: #1C1C1E; }
-    h1 { color: #1A2B4A; font-size: 24px; margin-bottom: 4px; }
-    .sub { color: #8E8E93; font-size: 14px; margin-bottom: 24px; }
+    body { font-family: -apple-system, sans-serif; margin: 40px; color: ${TEXT}; }
+    h1 { color: ${NAVY}; font-size: 24px; margin-bottom: 4px; }
+    .sub { color: ${MUTED}; font-size: 14px; margin-bottom: 24px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: #1A2B4A; color: white; padding: 10px 12px; text-align: left; font-size: 11px; letter-spacing: 0.5px; }
-    td { padding: 10px 12px; border-bottom: 1px solid #E5E7EB; }
-    tr:nth-child(even) { background: #F9FAFB; }
-    .total { background: #1C1C1E; color: white; font-weight: bold; }
-    .total td { color: white; }
-    .footer { margin-top: 32px; color: #8E8E93; font-size: 12px; }
+    th { background: ${NAVY}; color: ${CARD}; padding: 10px 12px; text-align: left; font-size: 11px; letter-spacing: 0.5px; }
+    td { padding: 10px 12px; border-bottom: 1px solid ${BORDER}; }
+    tr:nth-child(even) { background: ${BG}; }
+    .total { background: ${NAVY}; color: ${CARD}; font-weight: bold; }
+    .total td { color: ${CARD}; }
+    .footer { margin-top: 32px; color: ${MUTED}; font-size: 12px; }
   </style></head><body>
   <h1>Butterfield Cookies</h1>
   <div class="sub">Timesheet: ${formatDate(from)} – ${formatDate(to)}</div>
@@ -250,7 +249,7 @@ function buildPaySlipHtml(summary: StaffPaySummary, shifts: DirectorShift[], fro
       <td>${s.unpaidBreakMins ? `${s.unpaidBreakMins}m` : '—'}</td>
       <td>${formatHours(hrs)}</td>
       <td>${pay != null ? fmtAUD(pay) : '—'}</td>
-      <td style="color:${s.approvedAt ? '#16a34a' : '#d97706'}">${s.approvedAt ? 'Approved' : 'Pending'}</td>
+      <td style="color:${s.approvedAt ? GREEN : AMBER}">${s.approvedAt ? 'Approved' : 'Pending'}</td>
     </tr>`;
   }).join('');
   const rateCents = staffShifts[0]?.hourlyRateCents;
@@ -260,23 +259,23 @@ function buildPaySlipHtml(summary: StaffPaySummary, shifts: DirectorShift[], fro
   const superAmt = Math.round(summary.totalPayCents * 0.11);
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
   <style>
-    *{box-sizing:border-box}body{font-family:-apple-system,Helvetica,sans-serif;margin:0;padding:40px;color:#1C1C1E;background:#fff}
-    .hdr{background:#1A2B4A;color:#fff;padding:28px 32px;border-radius:12px;margin-bottom:24px}
+    *{box-sizing:border-box}body{font-family:-apple-system,Helvetica,sans-serif;margin:0;padding:40px;color:${TEXT};background:${CARD}}
+    .hdr{background:${NAVY};color:${CARD};padding:28px 32px;border-radius:12px;margin-bottom:24px}
     .hdr h1{font-size:22px;margin:0 0 4px}.hdr .sub{font-size:14px;opacity:.7}.hdr .period{font-size:13px;opacity:.6;margin-top:10px}
-    .emp{display:flex;gap:28px;background:#F9FAFB;border-radius:10px;padding:16px 20px;margin-bottom:20px;border:1px solid #E5E7EB}
-    .emp-field label{font-size:10px;font-weight:700;color:#8E8E93;letter-spacing:.6px;text-transform:uppercase}
+    .emp{display:flex;gap:28px;background:${BG};border-radius:10px;padding:16px 20px;margin-bottom:20px;border:1px solid ${BORDER}}
+    .emp-field label{font-size:10px;font-weight:700;color:${MUTED};letter-spacing:.6px;text-transform:uppercase}
     .emp-field .val{font-size:15px;font-weight:600;margin-top:2px}
-    h3{font-size:12px;font-weight:700;letter-spacing:.6px;color:#8E8E93;text-transform:uppercase;margin:18px 0 8px}
+    h3{font-size:12px;font-weight:700;letter-spacing:.6px;color:${MUTED};text-transform:uppercase;margin:18px 0 8px}
     table{width:100%;border-collapse:collapse;font-size:13px}
-    th{background:#1A2B4A;color:#fff;padding:9px 12px;text-align:left;font-size:11px;letter-spacing:.5px}
-    td{padding:9px 12px;border-bottom:1px solid #F3F4F6}tr:nth-child(even) td{background:#F9FAFB}
+    th{background:${NAVY};color:${CARD};padding:9px 12px;text-align:left;font-size:11px;letter-spacing:.5px}
+    td{padding:9px 12px;border-bottom:1px solid ${DIVIDER}}tr:nth-child(even) td{background:${BG}}
     .totals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
-    .tc{background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:14px 18px}
-    .tc label{font-size:10px;font-weight:700;letter-spacing:.6px;color:#8E8E93;text-transform:uppercase}
+    .tc{background:${BG};border:1px solid ${BORDER};border-radius:10px;padding:14px 18px}
+    .tc label{font-size:10px;font-weight:700;letter-spacing:.6px;color:${MUTED};text-transform:uppercase}
     .tc .amt{font-size:20px;font-weight:800;margin-top:4px}
-    .net{background:#1A2B4A;color:#fff}.net label{opacity:.6}
-    .note{background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:10px 14px;margin-top:16px;font-size:12px;color:#1e40af}
-    .footer{margin-top:28px;padding-top:16px;border-top:1px solid #E5E7EB;color:#8E8E93;font-size:11px;line-height:1.6}
+    .net{background:${NAVY};color:${CARD}}.net label{opacity:.6}
+    .note{background:${BLUE_SOFT};border:1px solid ${BLUE_SOFT};border-radius:8px;padding:10px 14px;margin-top:16px;font-size:12px;color:${BLUE}}
+    .footer{margin-top:28px;padding-top:16px;border-top:1px solid ${BORDER};color:${MUTED};font-size:11px;line-height:1.6}
   </style></head><body>
   <div class="hdr">
     <h1>Pay Slip — ${summary.name}</h1>
@@ -292,12 +291,12 @@ function buildPaySlipHtml(summary: StaffPaySummary, shifts: DirectorShift[], fro
   <h3>Shift Breakdown</h3>
   <table><thead><tr>
     <th>DATE</th><th>CLOCK IN</th><th>CLOCK OUT</th><th>BREAK</th><th>HOURS</th><th>AMOUNT</th><th>STATUS</th>
-  </tr></thead><tbody>${rows.length ? rows : '<tr><td colspan="7" style="color:#8E8E93;text-align:center;padding:20px">No completed shifts in this period</td></tr>'}</tbody></table>
+  </tr></thead><tbody>${rows.length ? rows : `<tr><td colspan="7" style="color:${MUTED};text-align:center;padding:20px">No completed shifts in this period</td></tr>`}</tbody></table>
   <div class="totals">
-    <div class="tc"><label>Gross Pay</label><div class="amt" style="color:#1C1C1E">${summary.hasRate ? fmtAUD(summary.totalPayCents) : '—'}</div></div>
-    <div class="tc"><label>Est. Tax (20%)</label><div class="amt" style="color:#ef4444">${summary.hasRate ? fmtAUD(taxEst) : '—'}</div></div>
-    <div class="tc"><label>Superannuation (11%)</label><div class="amt" style="color:#3b82f6">${summary.hasRate ? fmtAUD(superAmt) : '—'}</div></div>
-    <div class="tc net"><label>Net Pay (Est.)</label><div class="amt" style="color:#34c759">${summary.hasRate ? fmtAUD(net) : '—'}</div></div>
+    <div class="tc"><label>Gross Pay</label><div class="amt" style="color:${TEXT}">${summary.hasRate ? fmtAUD(summary.totalPayCents) : '—'}</div></div>
+    <div class="tc"><label>Est. Tax (20%)</label><div class="amt" style="color:${RED}">${summary.hasRate ? fmtAUD(taxEst) : '—'}</div></div>
+    <div class="tc"><label>Superannuation (11%)</label><div class="amt" style="color:${BLUE}">${summary.hasRate ? fmtAUD(superAmt) : '—'}</div></div>
+    <div class="tc net"><label>Net Pay (Est.)</label><div class="amt" style="color:${GREEN}">${summary.hasRate ? fmtAUD(net) : '—'}</div></div>
   </div>
   <div class="note">Tax deductions are estimates only. Actual withholding depends on individual tax declarations and ATO rates. Verify against your payroll system before payment.</div>
   <div class="footer">
@@ -483,9 +482,9 @@ function RosterTab({ weekSelector, onOpenPerson, onAddShift, onBulkAdd, selected
                 onPress={() => { onSelectDay(i); Haptics.selectionAsync(); }}
                 style={[rs.dayPill, isSelected && rs.dayPillSelected, !isSelected && isToday && rs.dayPillToday]}
               >
-                <Text style={[rs.dayPillLabel, { color: isSelected ? '#fff' : MUTED }]}>{dayName}</Text>
-                <Text style={[rs.dayPillNum, { color: isSelected ? '#fff' : TEXT }]}>{days[i]?.getDate()}</Text>
-                <View style={[rs.dayPillDot, { backgroundColor: daysWithShifts.has(i) ? (isSelected ? '#fff' : BLUE) : 'transparent' }]} />
+                <Text style={[rs.dayPillLabel, { color: isSelected ? CARD : MUTED }]}>{dayName}</Text>
+                <Text style={[rs.dayPillNum, { color: isSelected ? CARD : TEXT }]}>{days[i]?.getDate()}</Text>
+                <View style={[rs.dayPillDot, { backgroundColor: daysWithShifts.has(i) ? (isSelected ? CARD : BLUE) : 'transparent' }]} />
               </Pressable>
             );
           })}
@@ -1004,7 +1003,7 @@ function PayRunTab({
   const sharePaySlip = async (html: string, name: string) => {
     if (Platform.OS === 'web') {
       const iframe = document.createElement('iframe');
-      iframe.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;border:none;z-index:99999;background:#fff;';
+      iframe.style.cssText = `position:fixed;top:0;left:0;width:100%;height:100%;border:none;z-index:99999;background:${CARD};`;
       document.body.appendChild(iframe);
       iframe.contentDocument!.open(); iframe.contentDocument!.write(html); iframe.contentDocument!.close();
       setTimeout(() => { iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1500); }, 400);
@@ -1191,9 +1190,9 @@ function PayRunTab({
 
 const pr = StyleSheet.create({
   heroCard:    { backgroundColor: NAVY, borderRadius: 22, padding: 20, gap: 6 },
-  heroLabel:   { flex: 1, fontSize: 12, fontWeight: '600', color: '#B9C8DC' },
-  heroAmount:  { fontSize: 42, fontWeight: '800', color: '#fff', letterSpacing: -1.4 },
-  heroMeta:    { fontSize: 13, color: '#B9C8DC' },
+  heroLabel:   { flex: 1, fontSize: 12, fontWeight: '600', color: BLUE_SOFT },
+  heroAmount:  { fontSize: 42, fontWeight: '800', color: CARD, letterSpacing: -1.4 },
+  heroMeta:    { fontSize: 13, color: BLUE_SOFT },
   cardTitle:   { fontSize: 16, fontWeight: '800', color: TEXT },
   cardText:    { fontSize: 13, color: MUTED, lineHeight: 19 },
   confirmBox:  { padding: 12, borderRadius: 14, backgroundColor: AMBER_SOFT, gap: 8 },
@@ -1460,7 +1459,7 @@ export function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift,
 
         <ScrollView contentContainerStyle={[PAGE, { paddingHorizontal: 16, paddingBottom: 32, gap: 12 }]}
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          {formError && (
+          {!!(formError) && (
             <View style={tm.errorBanner}>
               <Feather name="alert-circle" size={15} color={RED} />
               <Text style={tm.errorText}>{formError}</Text>
@@ -1509,7 +1508,7 @@ export function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift,
           <View style={[tm.card, { padding: 14, gap: 12 }]}>
             <View style={tm.between}>
               <Text style={tm.cardTitle}>Hours</Text>
-              {totalHoursDisplay && <Pill label={totalHoursDisplay} tone="blue" />}
+              {!!(totalHoursDisplay) && <Pill label={totalHoursDisplay} tone="blue" />}
             </View>
             {visible && (
               <ShiftTimes start={startHHMM} end={endHHMM} onStart={setStartHHMM} onEnd={setEndHHMM} onInvalid={setTimeInvalid} />
@@ -1530,7 +1529,7 @@ export function TimesheetModal({ mode, target = 'timesheet', shift, rosterShift,
                 {[0, 15, 30, 45, 60].map(mins => (
                   <Pressable key={mins} accessibilityRole="button" accessibilityLabel={`${mins} minute break`}
                     onPress={() => { setBreakMins(mins); Haptics.selectionAsync(); }} style={[tm.chip, breakMins === mins && tm.chipActive]}>
-                    <Text style={[tm.chipText, breakMins === mins && { color: '#fff' }]}>{mins}</Text>
+                    <Text style={[tm.chipText, breakMins === mins && { color: CARD }]}>{mins}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -1863,10 +1862,10 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
           </View>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 18 }} showsVerticalScrollIndicator={false}>
-            {formError && (
-              <View style={[tm.statusBanner, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
-                <Feather name="alert-circle" size={15} color="#DC2626" />
-                <Text style={[tm.statusBannerText, { color: '#DC2626', flex: 1 }]}>{formError}</Text>
+            {!!(formError) && (
+              <View style={[tm.statusBanner, { backgroundColor: RED_SOFT, borderColor: RED_SOFT }]}>
+                <Feather name="alert-circle" size={15} color={RED} />
+                <Text style={[tm.statusBannerText, { color: RED, flex: 1 }]}>{formError}</Text>
               </View>
             )}
 
@@ -1898,7 +1897,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
                         style={[bm.staffChip, active && bm.staffChipActive]}
                       >
                         <View style={[bm.staffAvatar, { backgroundColor: active ? INDIGO : INDIGO + '18' }]}>
-                          <Text style={[bm.staffAvatarText, { color: active ? '#fff' : INDIGO }]}>
+                          <Text style={[bm.staffAvatarText, { color: active ? CARD : INDIGO }]}>
                             {initials(person.name)}
                           </Text>
                         </View>
@@ -1911,7 +1910,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
                           </Text>
                         </View>
                         <View style={[bm.checkBox, active && bm.checkBoxActive]}>
-                          {active && <Feather name="check" size={12} color="#fff" />}
+                          {active && <Feather name="check" size={12} color={CARD} />}
                         </View>
                       </Pressable>
                     );
@@ -1970,9 +1969,9 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
                       onPress={() => toggleDate(day.ymd)}
                       style={[bm.dayCard, active && bm.dayCardActive]}
                     >
-                      <Text style={[bm.dayName, active && { color: 'rgba(255,255,255,0.8)' }]}>{day.dayName}</Text>
-                      <Text style={[bm.dayNum, active && { color: '#fff' }]}>{day.date.getDate()}</Text>
-                      <Text style={[bm.dayMonth, active && { color: 'rgba(255,255,255,0.75)' }]}>
+                      <Text style={[bm.dayName, active && { color: `${CARD}CC` }]}>{day.dayName}</Text>
+                      <Text style={[bm.dayNum, active && { color: CARD }]}>{day.date.getDate()}</Text>
+                      <Text style={[bm.dayMonth, active && { color: `${CARD}BF` }]}>
                         {MONTH_NAMES[day.date.getMonth()]}
                       </Text>
                     </Pressable>
@@ -2000,7 +1999,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
                       onPress={() => { setDefaultStart(p.start); setDefaultEnd(p.end); setFormError(null); }}
                       style={[bm.presetChip, active && { backgroundColor: INDIGO, borderColor: INDIGO }]}
                     >
-                      <Text style={[bm.presetChipText, active && { color: '#fff' }]}>{p.label}</Text>
+                      <Text style={[bm.presetChipText, active && { color: CARD }]}>{p.label}</Text>
                     </Pressable>
                   );
                 })}
@@ -2057,30 +2056,30 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
                             style={[
                               bm.shiftRow,
                               idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER },
-                              !row.valid && { backgroundColor: '#FEF2F2' },
+                              !row.valid && { backgroundColor: RED_SOFT },
                             ]}
                           >
                             <Text style={bm.shiftDayLabel}>{fmtYmdShort(row.date)}</Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
                               <Pressable
                                 onPress={() => setActivePicker({ key: row.key, field: 'start', current: row.start })}
-                                style={[tm.timePill, !row.valid && { borderColor: '#DC2626', backgroundColor: '#FEE2E2' }]}
+                                style={[tm.timePill, !row.valid && { borderColor: RED, backgroundColor: RED_SOFT }]}
                               >
-                                <Text style={[tm.timePillText, !row.valid && { color: '#DC2626' }]}>{fmtTimePill(row.start)}</Text>
+                                <Text style={[tm.timePillText, !row.valid && { color: RED }]}>{fmtTimePill(row.start)}</Text>
                               </Pressable>
                               <Text style={{ color: MUTED, fontSize: 12 }}>→</Text>
                               <Pressable
                                 onPress={() => setActivePicker({ key: row.key, field: 'end', current: row.end })}
-                                style={[tm.timePill, !row.valid && { borderColor: '#DC2626', backgroundColor: '#FEE2E2' }]}
+                                style={[tm.timePill, !row.valid && { borderColor: RED, backgroundColor: RED_SOFT }]}
                               >
-                                <Text style={[tm.timePillText, !row.valid && { color: '#DC2626' }]}>{fmtTimePill(row.end)}</Text>
+                                <Text style={[tm.timePillText, !row.valid && { color: RED }]}>{fmtTimePill(row.end)}</Text>
                               </Pressable>
                               {hrs ? (
                                 <View style={tm.hoursBadge}>
                                   <Text style={tm.hoursBadgeText}>{hrs}</Text>
                                 </View>
                               ) : (
-                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#DC2626' }}>Invalid</Text>
+                                <Text style={{ fontSize: 11, fontWeight: '600', color: RED }}>Invalid</Text>
                               )}
                             </View>
                             {target === 'timesheet' && (
@@ -2128,7 +2127,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
                   ? `${totalCount} ${totalCount === 1 ? 'shift' : 'shifts'} ready across ${groupedByStaff.length} ${groupedByStaff.length === 1 ? 'person' : 'people'}`
                   : 'Choose team members and days above'}
               </Text>
-              {totalBatchHours && totalCount > 0 && (
+              {!!(totalBatchHours && totalCount > 0) && (
                 <Text style={bm.summarySecondary}>
                   Total scheduled: {totalBatchHours}{invalidCount > 0 ? ` · ${invalidCount} invalid` : ''}
                 </Text>
@@ -2140,7 +2139,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
               style={[bm.submitBtn, { opacity: (!canSave || saving) ? 0.5 : 1 }]}
             >
               {saving
-                ? <ActivityIndicator color="#fff" size="small" />
+                ? <ActivityIndicator color={CARD} size="small" />
                 : <Text style={bm.submitBtnText}>
                     {totalCount > 0 ? `Add ${totalCount} ${totalCount === 1 ? 'Shift' : 'Shifts'}` : 'Add Shifts'}
                   </Text>}
@@ -2168,7 +2167,7 @@ function BulkAddModal({ target, staffList, visible, onClose, onSaved }: {
 }
 
 const bm = StyleSheet.create({
-  backdrop:        { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  backdrop:        { flex: 1, backgroundColor: `${NAVY}73`, alignItems: 'center', justifyContent: 'center', padding: 20 },
   sheet:           { width: '100%', maxWidth: 680, maxHeight: '90%', backgroundColor: BG, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: BORDER, position: 'relative' },
   header:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
   title:           { fontSize: 17, fontWeight: '700', color: TEXT },
@@ -2206,7 +2205,7 @@ const bm = StyleSheet.create({
   summaryPrimary:  { fontSize: 13, fontWeight: '700', color: TEXT },
   summarySecondary:{ fontSize: 11, color: MUTED, marginTop: 2 },
   submitBtn:       { backgroundColor: INDIGO, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, minWidth: 132, alignItems: 'center' },
-  submitBtnText:   { color: '#fff', fontSize: 14, fontWeight: '700' },
+  submitBtnText:   { color: CARD, fontSize: 14, fontWeight: '700' },
 });
 
 function fmtTimePill(hhmm: string): string {
@@ -2223,7 +2222,7 @@ const tm = StyleSheet.create({
   statusBanner:     { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 14, borderWidth: 1 },
   statusBannerText: { fontSize: 14, fontWeight: '600' },
   hoursBadge:       { backgroundColor: NAVY, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
-  hoursBadgeText:   { fontSize: 12, fontWeight: '700', color: '#fff' },
+  hoursBadgeText:   { fontSize: 12, fontWeight: '700', color: CARD },
   header:       { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 14 },
   title:        { flex: 1, fontSize: 28, fontWeight: '800', letterSpacing: -0.7, color: NAVY },
   closeBtn:     { width: 42, height: 42, borderRadius: 21, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center', shadowColor: NAVY, shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
@@ -2314,7 +2313,7 @@ function DateRangeDropdown({ value, customFrom, customTo, panelOpen, onSelectPre
 const dd = StyleSheet.create({
   trigger:     { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: BLUE + '12', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, maxWidth: 180 },
   triggerText: { fontSize: 13, fontWeight: '600', color: BLUE, flexShrink: 1 },
-  menu:        { position: 'absolute', top: 38, right: 0, backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', minWidth: 170, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 8 },
+  menu:        { position: 'absolute', top: 38, right: 0, backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', minWidth: 170, shadowColor: NAVY, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 8 },
   item:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 13, gap: 8 },
   itemText:    { fontSize: 14, fontWeight: '500', color: TEXT },
 });
@@ -2568,7 +2567,7 @@ export default function DirectorTimesheetsScreen() {
       const html = buildTimesheetHtml(filtered.filter(s => s.clockOut), rangeStart, rangeEnd);
       if (Platform.OS === 'web') {
         const iframe = document.createElement('iframe');
-        iframe.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;border:none;z-index:99999;background:#fff;';
+        iframe.style.cssText = `position:fixed;top:0;left:0;width:100%;height:100%;border:none;z-index:99999;background:${CARD};`;
         document.body.appendChild(iframe);
         iframe.contentDocument!.open(); iframe.contentDocument!.write(html); iframe.contentDocument!.close();
         setTimeout(() => { iframe.contentWindow?.print(); setTimeout(() => document.body.removeChild(iframe), 1500); }, 400);
@@ -2731,7 +2730,7 @@ export default function DirectorTimesheetsScreen() {
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable
                 onPress={() => setPanelOpen(false)}
-                style={[sc.customApplyBtn, { flex: 1, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: BORDER }]}>
+                style={[sc.customApplyBtn, { flex: 1, backgroundColor: BG, borderWidth: 1, borderColor: BORDER }]}>
                 <Text style={[sc.customApplyBtnText, { color: TEXT }]}>Cancel</Text>
               </Pressable>
               <Pressable
@@ -2784,7 +2783,7 @@ export default function DirectorTimesheetsScreen() {
                   <Pressable key={p.id} accessibilityRole="button" accessibilityState={{ selected: active }}
                     onPress={() => { setPersonFilter(p.id); Haptics.selectionAsync(); }}
                     style={[sc.personPill, active && { backgroundColor: NAVY }]}>
-                    <Text style={[sc.personPillText, { color: active ? '#fff' : TEXT }]}>{p.id === 'all' ? p.name : p.name.split(' ')[0]}</Text>
+                    <Text style={[sc.personPillText, { color: active ? CARD : TEXT }]}>{p.id === 'all' ? p.name : p.name.split(' ')[0]}</Text>
                   </Pressable>
                 );
               })}
@@ -2792,7 +2791,7 @@ export default function DirectorTimesheetsScreen() {
           )}
 
           {/* ── Desktop bulk-delete notice / selection toolbar ────────────────── */}
-          {canBulkDelete && bulkDeleteNotice && !selectMode && (
+          {!!(canBulkDelete && bulkDeleteNotice && !selectMode) && (
             <View style={sc.bulkNoticeBar}>
               <Feather name="check-circle" size={14} color={GREEN} />
               <Text style={sc.bulkNoticeText}>{bulkDeleteNotice}</Text>
@@ -2842,7 +2841,7 @@ export default function DirectorTimesheetsScreen() {
                       (visibleSelectedIds.length === 0 || bulkDeleteMutation.isPending) && { opacity: 0.45 },
                     ]}
                   >
-                    <Feather name="trash-2" size={14} color="#fff" />
+                    <Feather name="trash-2" size={14} color={CARD} />
                     <Text style={sc.bulkDeleteBtnText}>
                       Delete selected ({visibleSelectedIds.length})
                     </Text>
@@ -2875,7 +2874,7 @@ export default function DirectorTimesheetsScreen() {
                       style={[sc.bulkDeleteBtn, bulkDeleteMutation.isPending && { opacity: 0.65 }]}
                     >
                       {bulkDeleteMutation.isPending ? (
-                        <ActivityIndicator size="small" color="#fff" />
+                        <ActivityIndicator size="small" color={CARD} />
                       ) : (
                         <Text style={sc.bulkDeleteBtnText}>
                           Confirm delete ({visibleSelectedIds.length})
@@ -2886,7 +2885,7 @@ export default function DirectorTimesheetsScreen() {
                 </View>
               )}
 
-              {bulkDeleteError && (
+              {!!(bulkDeleteError) && (
                 <Text accessibilityRole="alert" style={sc.bulkErrorText}>
                   {bulkDeleteError}
                 </Text>
@@ -3035,7 +3034,7 @@ function ShiftCard({ shift, isManager, selectable = false, selected = false, onP
       style={({ pressed }) => [sc.shiftRow, selectable && selected && { backgroundColor: RED_SOFT }, pressed && { opacity: 0.7 }]}>
       {selectable && (
         <View style={[sc.checkboxBox, selected && sc.checkboxBoxChecked]}>
-          {selected && <Feather name="check" size={13} color="#fff" />}
+          {selected && <Feather name="check" size={13} color={CARD} />}
         </View>
       )}
       <Avatar name={shift.name ?? '?'} tint={isActive ? 0 : isApproved ? 1 : 2} live={isActive} />
@@ -3077,33 +3076,33 @@ const sc = StyleSheet.create({
   timeText:      { fontSize: 13, color: TEXT },
   durationText:  { fontSize: 15, fontWeight: '800', color: TEXT },
   // Desktop bulk-delete controls
-  bulkBar:          { backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: '#FECACA', padding: 14, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  bulkBar:          { backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: RED_SOFT, padding: 14, gap: 12, shadowColor: NAVY, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   bulkBarRow:       { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   bulkBarLeft:      { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bulkBarRight:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bulkCountText:    { fontSize: 13, fontWeight: '600', color: MUTED },
-  bulkSecondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: BORDER, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  bulkSecondaryBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: BG, borderWidth: 1, borderColor: BORDER, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   bulkSecondaryText:{ fontSize: 13, fontWeight: '600', color: TEXT },
   bulkDeleteBtn:    { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, minHeight: 36, justifyContent: 'center' },
-  bulkDeleteBtnText:{ fontSize: 13, fontWeight: '700', color: '#fff' },
-  bulkConfirmBox:   { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, padding: 12 },
-  bulkConfirmTitle: { fontSize: 14, fontWeight: '700', color: '#991B1B' },
-  bulkConfirmSub:   { fontSize: 12, color: '#B91C1C' },
+  bulkDeleteBtnText:{ fontSize: 13, fontWeight: '700', color: CARD },
+  bulkConfirmBox:   { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: RED_SOFT, borderWidth: 1, borderColor: RED_SOFT, borderRadius: 12, padding: 12 },
+  bulkConfirmTitle: { fontSize: 14, fontWeight: '700', color: RED },
+  bulkConfirmSub:   { fontSize: 12, color: RED },
   bulkErrorText:    { fontSize: 12, fontWeight: '600', color: RED },
-  bulkNoticeBar:    { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  bulkNoticeText:   { flex: 1, fontSize: 13, fontWeight: '600', color: '#166534' },
-  selectDayBtn:     { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: BORDER },
+  bulkNoticeBar:    { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: GREEN_SOFT, borderWidth: 1, borderColor: GREEN_SOFT, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  bulkNoticeText:   { flex: 1, fontSize: 13, fontWeight: '600', color: GREEN },
+  selectDayBtn:     { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: BG, borderWidth: 1, borderColor: BORDER },
   selectDayText:    { fontSize: 11, fontWeight: '600', color: TEXT },
-  shiftCardSelected:{ borderColor: '#FCA5A5', backgroundColor: '#FFF5F5' },
+  shiftCardSelected:{ borderColor: RED_SOFT, backgroundColor: RED_SOFT },
   checkboxCol:      { justifyContent: 'center', alignItems: 'center', paddingLeft: 12 },
-  checkboxBox:      { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: '#CBD5E1', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  checkboxBox:      { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: BORDER, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' },
   checkboxBoxChecked:{ backgroundColor: RED, borderColor: RED },
   // Custom date-range panel
-  customPanel:      { marginHorizontal: 16, marginBottom: 12, backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER, padding: 12, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 3 },
+  customPanel:      { marginHorizontal: 16, marginBottom: 12, backgroundColor: CARD, borderRadius: 16, borderWidth: 1, borderColor: BORDER, padding: 12, gap: 12, shadowColor: NAVY, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 3 },
   customPanelRow:   { flexDirection: 'row', gap: 0 },
   customCalCol:     { flex: 1 },
   customCalLabel:   { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, color: MUTED, paddingHorizontal: 4, marginBottom: 6 },
   customPanelDivider: { width: StyleSheet.hairlineWidth, backgroundColor: BORDER, marginHorizontal: 8 },
   customApplyBtn:   { backgroundColor: BLUE, borderRadius: 12, height: 44, alignItems: 'center', justifyContent: 'center' },
-  customApplyBtnText:{ color: '#fff', fontSize: 15, fontWeight: '700' },
+  customApplyBtnText:{ color: CARD, fontSize: 15, fontWeight: '700' },
 });

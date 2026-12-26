@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { BLUE, BORDER, CARD, MUTED, NAVY, RED, TEXT } from './directorColors';
+import { BLUE, BLUE_SOFT, BORDER, CARD, FAINT, MUTED, NAVY, RED, RAISED, TEXT, AMBER } from './kit';
+import { Card } from './kit';
 import { styles } from './settingsStyles';
 
 export interface PushPickerOption {
@@ -29,7 +30,7 @@ export function ImmediatePushOptionPicker({
 }) {
   const visible = options.filter(item => item.title.toLowerCase().includes(search.trim().toLowerCase()));
   return (
-    <View style={s.picker}>
+    <Card style={s.picker}>
       <Text style={s.pickerTitle}>{title}</Text>
       <TextInput accessibilityLabel={`Search ${title.toLowerCase()}`} data-testid={`input-search-${testPrefix}`}
         placeholder={`Search ${testPrefix}`} placeholderTextColor={MUTED} value={search}
@@ -60,28 +61,28 @@ export function ImmediatePushOptionPicker({
         ? <Text style={s.pickerHint}>No options match that search.</Text> : null}
       {selectedId && !loading && !error && !options.some(item => item.id === selectedId)
         ? <Text style={s.warning}>The selected destination is no longer available. Select another option.</Text> : null}
-    </View>
+    </Card>
   );
 }
 
 const s = StyleSheet.create({
-  picker: { gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: '#F8FAFC' },
+  picker: { gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: BORDER, backgroundColor: RAISED },
   pickerTitle: { color: NAVY, fontSize: 13, fontWeight: '600' },
-  input: { color: TEXT, borderColor: BORDER, backgroundColor: '#FBFCFE' },
+  input: { color: TEXT, borderColor: BORDER, backgroundColor: RAISED },
   searchInput: { paddingVertical: 9 },
   pickerHint: { color: MUTED, fontSize: 12, lineHeight: 17 },
-  warning: { color: '#9A5B00', fontSize: 12, lineHeight: 18 },
+  warning: { color: AMBER, fontSize: 12, lineHeight: 18 },
   status: { gap: 8, alignItems: 'flex-start', paddingVertical: 4 },
   retryButton: { borderWidth: 1, borderColor: BORDER, borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },
   retryText: { color: NAVY, fontSize: 12, fontWeight: '600' },
   error: { color: RED, fontSize: 13, lineHeight: 19 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD, borderRadius: 9, padding: 10 },
-  optionSelected: { borderColor: BLUE, backgroundColor: '#F0F7FF' },
+  optionSelected: { borderColor: BLUE, backgroundColor: BLUE_SOFT },
   optionCopy: { flex: 1, gap: 2 },
   optionTitle: { color: TEXT, fontSize: 13, fontWeight: '500' },
   optionTitleSelected: { color: NAVY, fontWeight: '700' },
   optionDetail: { color: MUTED, fontSize: 11 },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: '#AAB4C2', alignItems: 'center', justifyContent: 'center' },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: FAINT, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { borderColor: BLUE },
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BLUE },
   disabled: { opacity: 0.52 },

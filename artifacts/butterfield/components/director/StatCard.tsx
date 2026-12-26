@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { View, Text } from 'react-native';
 import { s } from './reportStyles';
-import { BLUE, TEXT } from './directorColors';
+import { BLUE, TEXT } from './kit/theme';
 
 export default function StatCard({ label, value, sub, color, icon }: {
   label: string; value: string; sub?: string; color?: string; icon?: string;

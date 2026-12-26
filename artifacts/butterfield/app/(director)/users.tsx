@@ -1,6 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { PeopleTabs, type PeopleTab } from '@/components/director/PeopleTabs';
 import React, { useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
@@ -21,19 +22,19 @@ import { PeopleDirectoryRow, PeopleSearchBar, PeopleDirectoryState } from '@/com
 import { StaffProfileModal, WholesaleDetailModal, CreateUserModal, ShopDisplayDetailModal } from '@/components/director';
 import { styles, modal, wdl } from '@/components/director/usersStyles';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, BLUE_SOFT, GREEN_SOFT, AMBER_SOFT, NAVY_SOFT, RED_SOFT, TRACK } from '@/components/director/kit/theme';
+import { Button, Card, FormCard, Row, TextField } from '@/components/director/kit';
 
 type FeatherIconName = ComponentProps<typeof Feather>['name'];
 type InputKeyboardType = ComponentProps<typeof TextInput>['keyboardType'];
-const TABS = ['Staff', 'Wholesale', 'Customers'] as const;
 const ROLE_COLORS: Record<string, { bg: string; text: string }> = {
-  customer:  { bg: '#EBF8FF', text: '#0369A1' },
-  staff:     { bg: '#EDE9FE', text: '#5B21B6' },
-  manager:   { bg: '#E0E7FF', text: '#4338CA' },
-  wholesale: { bg: '#DCFCE7', text: '#166534' },
-  director:  { bg: '#FEF9C3', text: '#854D0E' },
-  master:    { bg: '#E5E7EB', text: '#111827' },
-  shop_display: { bg: '#DBEAFE', text: '#1D4ED8' },
+  customer:  { bg: BLUE_SOFT, text: BLUE },
+  staff:     { bg: NAVY_SOFT, text: NAVY },
+  manager:   { bg: BLUE_SOFT, text: BLUE },
+  wholesale: { bg: GREEN_SOFT, text: GREEN },
+  director:  { bg: AMBER_SOFT, text: AMBER },
+  master:    { bg: TRACK, text: NAVY },
+  shop_display: { bg: BLUE_SOFT, text: BLUE },
 };
 const ACCESS_ROLE_OPTIONS: { key: AccessRole; label: string }[] = [
   { key: 'manager', label: 'Manager' },
@@ -81,19 +82,18 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
   const screenMode = modeOverride ?? routeMode;
   const wholesaleMode = screenMode === 'wholesale';
   const staffMode = screenMode === 'staff';
-  const posMode = screenMode === 'pos';
+  const dedicatedPos = screenMode === 'pos';
   const deletedMode = screenMode === 'deleted';
   const dedicatedMode = Boolean(screenMode);
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const initialTab = ((): (typeof TABS)[number] => {
-    if (params.tab === 'Staff') return 'Staff';
-    if (params.tab === 'Wholesale') return 'Wholesale';
-    if (wholesaleMode) return 'Wholesale';
-    if (staffMode || posMode) return 'Staff';
-    return 'Customers';
-  })();
-  const [tab, setTab] = useState<(typeof TABS)[number]>(initialTab);
+  const paramTab: PeopleTab | undefined = params.tab === 'Staff' || params.tab === 'Customers' || params.tab === 'Devices' ? params.tab : undefined;
+  const [tab, setTab] = useState<PeopleTab>(paramTab ?? (screenMode ? 'Staff' : 'Customers'));
+  useEffect(() => { if (paramTab) setTab(paramTab); }, [paramTab]);
+  const { user: viewer } = useAuth();
+  const viewerIsDirector = viewer?.role === 'director' || viewer?.role === 'master';
+  // POS devices: the dedicated address, or the Devices tab (Director/Master only).
+  const posMode = dedicatedPos || (!dedicatedMode && tab === 'Devices' && viewerIsDirector);
   const [createType, setCreateType] = useState<CreateType>('staff');
   const [showCreate, setShowCreate] = useState(false);
   const [selectedWholesaleUser, setSelectedWholesaleUser] = useState<DirectorUserSummary | null>(null);
@@ -121,7 +121,6 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     if (staffMode)     return (u.role === 'staff' || u.role === 'manager' || u.role === 'director' || u.role === 'master') && u.status !== 'inactive';
     if (posMode)       return u.role === 'shop_display';
     if (tab === 'Staff')     return (u.role === 'staff' || u.role === 'manager' || u.role === 'director' || u.role === 'master') && u.status !== 'inactive';
-    if (tab === 'Wholesale') return u.role === 'wholesale';
     return false;
   });
   // ── Deleted accounts ───────────────────────────────────────────────────────
@@ -208,11 +207,13 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
     await qc.invalidateQueries({ queryKey: ['director-users'] });
   };
   const canGoBack = router.canGoBack();
+  if (!dedicatedMode && params.tab === 'Wholesale') return <Redirect href={'/director-wholesale-accounts' as any} />;
+
   return (
     <DirectorTabScreen
-      title={deletedMode ? 'Deleted Accounts' : wholesaleMode ? 'Wholesale Accounts' : staffMode ? 'Staff Accounts' : posMode ? 'POS Screens' : 'People'}
-      backgroundColor="#F4F6F9"
-      headerBackgroundColor="#F4F6F9"
+      title={deletedMode ? 'Deleted Accounts' : wholesaleMode ? 'Wholesale Accounts' : staffMode ? 'Staff Accounts' : dedicatedPos ? 'POS Screens' : 'People'}
+      backgroundColor={BG}
+      headerBackgroundColor={BG}
       headerLeft={(dedicatedMode || deletedMode) && canGoBack ? (
         <Pressable
           onPress={() => { Haptics.selectionAsync(); router.back(); }}
@@ -223,25 +224,7 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
         </Pressable>
       ) : undefined}
       headerBottom={!dedicatedMode ? (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#F4F6F9' }}>
-          <View style={{ flexDirection: 'row', backgroundColor: '#E5E5EA', borderRadius: 9, padding: 2, gap: 0 }}>
-            {TABS.map((t) => {
-              const active = tab === t;
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => { setTab(t); Haptics.selectionAsync(); }}
-                  style={[
-                    { flex: 1, paddingVertical: 7, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-                    active && { backgroundColor: '#fff', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.12, shadowRadius: 2, elevation: 2 },
-                  ]}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: active ? '#000' : 'rgba(0,0,0,0.55)' }}>{t}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+        <PeopleTabs value={tab} onChange={(next) => (next === 'Roles' ? router.push('/director-settings-managers' as any) : setTab(next))} />
       ) : undefined}
     >
       {/* Add strip — only shown for Staff/Wholesale/POS, not Customers or Deleted */}
@@ -251,38 +234,31 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
         {!showTerminated && (
           <View style={[styles.addStrip, { borderTopColor: BORDER }]}>
             <Text style={[styles.addStripLabel, { color: MUTED }]}>Add new:</Text>
-            {(wholesaleMode || (!dedicatedMode && tab === 'Wholesale')) && (
-              <Pressable onPress={() => openCreate('wholesale')} style={[styles.addBtn, { backgroundColor: '#DCFCE7' }]}>
-                <Feather name="briefcase" size={13} color="#166534" />
-                <Text style={[styles.addBtnText, { color: '#166534' }]}>Wholesale Account</Text>
+            {wholesaleMode && (
+              <Pressable onPress={() => openCreate('wholesale')} style={[styles.addBtn, { backgroundColor: GREEN_SOFT }]}>
+                <Feather name="briefcase" size={13} color={GREEN} />
+                <Text style={[styles.addBtnText, { color: GREEN }]}>Wholesale Account</Text>
               </Pressable>
             )}
             {(staffMode || (!dedicatedMode && tab === 'Staff')) && (
               <>
-                <Pressable onPress={() => openCreate('staff')} style={[styles.addBtn, { backgroundColor: '#EDE9FE' }]}>
-                  <Feather name="user-plus" size={13} color="#5B21B6" />
-                  <Text style={[styles.addBtnText, { color: '#5B21B6' }]}>Staff Member</Text>
+                <Pressable onPress={() => openCreate('staff')} style={[styles.addBtn, { backgroundColor: NAVY_SOFT }]}>
+                  <Feather name="user-plus" size={13} color={NAVY} />
+                  <Text style={[styles.addBtnText, { color: NAVY }]}>Staff Member</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => { setShowInviteModal(true); setGeneratedInvite(null); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
-                  style={[styles.addBtn, { backgroundColor: '#DBEAFE' }]}
+                  style={[styles.addBtn, { backgroundColor: BLUE_SOFT }]}
                 >
-                  <Feather name="link" size={13} color="#1D4ED8" />
-                  <Text style={[styles.addBtnText, { color: '#1D4ED8' }]}>Invite Link</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => { Haptics.selectionAsync(); router.push('/director-settings-managers' as any); }}
-                  style={[styles.addBtn, { backgroundColor: '#EEF4FF' }]}
-                >
-                  <Feather name="shield" size={13} color={BLUE} />
-                  <Text style={[styles.addBtnText, { color: BLUE }]}>Roles & Permissions</Text>
+                  <Feather name="link" size={13} color={BLUE} />
+                  <Text style={[styles.addBtnText, { color: BLUE }]}>Invite Link</Text>
                 </Pressable>
               </>
             )}
             {posMode && (
-              <Pressable onPress={() => openCreate('shop_display')} style={[styles.addBtn, { backgroundColor: '#DBEAFE' }]}>
-                <Feather name="monitor" size={13} color="#1D4ED8" />
-                <Text style={[styles.addBtnText, { color: '#1D4ED8' }]}>POS Screen</Text>
+              <Pressable onPress={() => openCreate('shop_display')} style={[styles.addBtn, { backgroundColor: BLUE_SOFT }]}>
+                <Feather name="monitor" size={13} color={BLUE} />
+                <Text style={[styles.addBtnText, { color: BLUE }]}>POS Screen</Text>
               </Pressable>
             )}
           </View>
@@ -295,24 +271,24 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
               style={{
                 flexDirection: 'row', alignItems: 'center', gap: 5,
                 paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-                backgroundColor: !showTerminated ? '#EDE9FE' : '#F3F4F6',
-                borderWidth: 1, borderColor: !showTerminated ? '#8B5CF6' : BORDER,
+                backgroundColor: !showTerminated ? NAVY_SOFT : TRACK,
+                borderWidth: 1, borderColor: !showTerminated ? NAVY : BORDER,
               }}
             >
-              <Feather name="check-circle" size={12} color={!showTerminated ? '#5B21B6' : MUTED} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: !showTerminated ? '#5B21B6' : MUTED }}>Active</Text>
+              <Feather name="check-circle" size={12} color={!showTerminated ? NAVY : MUTED} />
+              <Text style={{ fontSize: 12, fontWeight: '600', color: !showTerminated ? NAVY : MUTED }}>Active</Text>
             </Pressable>
             <Pressable
               onPress={() => { setShowTerminated(true); Haptics.selectionAsync(); }}
               style={{
                 flexDirection: 'row', alignItems: 'center', gap: 5,
                 paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-                backgroundColor: showTerminated ? '#FEE2E2' : '#F3F4F6',
-                borderWidth: 1, borderColor: showTerminated ? '#EF4444' : BORDER,
+                backgroundColor: showTerminated ? RED_SOFT : TRACK,
+                borderWidth: 1, borderColor: showTerminated ? RED : BORDER,
               }}
             >
-              <Feather name="user-x" size={12} color={showTerminated ? '#991B1B' : MUTED} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: showTerminated ? '#991B1B' : MUTED }}>Terminated</Text>
+              <Feather name="user-x" size={12} color={showTerminated ? RED : MUTED} />
+              <Text style={{ fontSize: 12, fontWeight: '600', color: showTerminated ? RED : MUTED }}>Terminated</Text>
             </Pressable>
           </View>
         )}
@@ -349,9 +325,9 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
             renderItem={({ item: a }) => {
               const roleColors = ROLE_COLORS[a.role] ?? { bg: BG, text: MUTED };
               return (
-                <View style={[styles.userCard, { backgroundColor: CARD, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 }]}>
+                <Card style={{ padding: 0, overflow: 'hidden' }}>
                   <View style={styles.userTop}>
-                    <View style={[styles.avatar, { backgroundColor: '#F3F4F6' }]}>
+                    <View style={[styles.avatar, { backgroundColor: TRACK }]}>
                       <Text style={[styles.avatarText, { color: MUTED }]}>{initials(a.name)}</Text>
                     </View>
                     <View style={{ flex: 1, gap: 3 }}>
@@ -378,13 +354,13 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
                           ],
                         );
                       }}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: '#DCFCE7' }}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: GREEN_SOFT }}
                     >
-                      <Feather name="refresh-cw" size={13} color="#166534" />
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#166534' }}>Restore</Text>
+                      <Feather name="refresh-cw" size={13} color={GREEN} />
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: GREEN }}>Restore</Text>
                     </Pressable>
                   </View>
-                </View>
+                </Card>
               );
             }}
           />
@@ -404,7 +380,7 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
           {filtered.length === 0 ? (
             <DirectorEmptyState icon="users" title="No users in this category" />
           ) : (
-            <View style={u$.listCard}>
+            <Card style={{ overflow: 'hidden' }}>
               {filtered.map((user, index) => {
                 const isLast = index === filtered.length - 1;
                 const roleLabel = getUserRoleLabel(user);
@@ -414,23 +390,23 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
                 const canOpenStaff = user.role === 'staff' || user.role === 'manager' || user.role === 'director' || user.role === 'master';
 
                 // Status badge values
-                let statusBg = '#F3F4F6', statusText = MUTED, statusLabel = '';
+                let statusBg = TRACK, statusText = MUTED, statusLabel = '';
                 if (sp) {
                   if (showTerminated) {
-                    statusBg  = '#FEE2E2'; statusText = '#991B1B'; statusLabel = 'Terminated';
+                    statusBg  = RED_SOFT; statusText = RED; statusLabel = 'Terminated';
                   } else {
-                    statusBg  = sp.approvedByAdmin ? '#D1FAE5' : '#FEF3C7';
-                    statusText = sp.approvedByAdmin ? '#065F46' : '#92400E';
+                    statusBg  = sp.approvedByAdmin ? GREEN_SOFT : AMBER_SOFT;
+                    statusText = sp.approvedByAdmin ? GREEN : AMBER;
                     statusLabel = sp.approvedByAdmin ? 'Approved' : 'Pending';
                   }
                 } else if (wa) {
-                  statusBg  = wa.status === 'approved' ? '#D1FAE5' : wa.status === 'rejected' ? '#FEE2E2' : '#FEF3C7';
-                  statusText = wa.status === 'approved' ? '#065F46' : wa.status === 'rejected' ? '#991B1B' : '#92400E';
+                  statusBg  = wa.status === 'approved' ? GREEN_SOFT : wa.status === 'rejected' ? RED_SOFT : AMBER_SOFT;
+                  statusText = wa.status === 'approved' ? GREEN : wa.status === 'rejected' ? RED : AMBER;
                   statusLabel = wa.status === 'approved' ? (wa.isSuspended ? 'Suspended' : 'Approved') : wa.status === 'rejected' ? 'Rejected' : 'Pending';
-                  if (wa.isSuspended) { statusBg = '#FEE2E2'; statusText = '#991B1B'; }
+                  if (wa.isSuspended) { statusBg = RED_SOFT; statusText = RED; }
                 } else if (user.role === 'shop_display') {
-                  statusBg  = user.status === 'active' ? '#D1FAE5' : '#FEE2E2';
-                  statusText = user.status === 'active' ? '#065F46' : '#991B1B';
+                  statusBg  = user.status === 'active' ? GREEN_SOFT : RED_SOFT;
+                  statusText = user.status === 'active' ? GREEN : RED;
                   statusLabel = user.status === 'active' ? 'Active' : 'Inactive';
                 }
 
@@ -459,63 +435,33 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
                     {/* Approve / Remove buttons for pending staff */}
                     {isPendingStaff && !showTerminated && (
                       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-                        <Pressable
-                          onPress={(e) => { e.stopPropagation?.(); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); approveStaff(user.id, true); }}
-                          style={u$.approveBtn}
-                        >
-                          <Text style={u$.approveBtnText}>Approve</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                            Alert.alert(
-                              'Remove Staff Member',
-                              `Archive ${user.name}'s account? They will be removed from the staff list and blocked from logging in.`,
-                              [
-                                { text: 'Cancel', style: 'cancel' },
-                                { text: 'Remove', style: 'destructive', onPress: async () => {
-                                  try {
-                                    await api.director.terminateStaff(user.id);
-                                    await qc.invalidateQueries({ queryKey: ['director-users'] });
-                                  } catch (error) { Alert.alert('Error', getErrorMessage(error)); }
-                                }},
-                              ]
-                            );
-                          }}
-                          style={u$.rejectBtn}
-                        >
-                          <Text style={u$.rejectBtnText}>Remove</Text>
-                        </Pressable>
+                        <Button title="Approve" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); approveStaff(user.id, true); }} />
+                        <Button title="Remove" kind="danger" onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          Alert.alert('Remove Staff Member', `Archive ${user.name}'s account? They will be removed from the staff list and blocked from logging in.`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Remove', style: 'destructive', onPress: async () => {
+                              try { await api.director.terminateStaff(user.id); await qc.invalidateQueries({ queryKey: ['director-users'] }); }
+                              catch (error) { Alert.alert('Error', getErrorMessage(error)); }
+                            }},
+                          ]);
+                        }} />
                       </View>
                     )}
                     {/* Reinstate button for terminated staff */}
                     {showTerminated && (
                       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                            Alert.alert(
-                              'Reinstate Staff Member',
-                              `Reinstate ${user.name}? Their account will be reactivated and they'll be able to log in again.`,
-                              [
-                                { text: 'Cancel', style: 'cancel' },
-                                { text: 'Reinstate', onPress: () => reinstateMut.mutate(user.id) },
-                              ],
-                            );
-                          }}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: '#D1FAE5' }}
-                        >
-                          <Feather name="user-check" size={13} color="#065F46" />
-                          <Text style={{ fontSize: 13, fontWeight: '600', color: '#065F46' }}>Reinstate</Text>
-                        </Pressable>
+                        <Button title="Reinstate" icon="user-check" kind="secondary" onPress={() => {
+                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          Alert.alert('Reinstate Staff Member', `Reinstate ${user.name}? Their account will be reactivated and they'll be able to log in again.`,
+                            [{ text: 'Cancel', style: 'cancel' }, { text: 'Reinstate', onPress: () => reinstateMut.mutate(user.id) }]);
+                        }} />
                       </View>
                     )}
                   </View>
                 );
               })}
-            </View>
+            </Card>
           )}
         </ScrollView>
       )}
@@ -559,7 +505,7 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
       >
         <View style={{ flex: 1, backgroundColor: BG }}>
           {/* Header */}
-          <View style={{ backgroundColor: CARD, paddingTop: 20, paddingBottom: 18, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
+          <View style={{ backgroundColor: BG, paddingTop: 18, paddingBottom: 14, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: TEXT, fontSize: 18, fontWeight: '700' }}>Staff Invite Link</Text>
               <Text style={{ color: MUTED, fontSize: 13, marginTop: 2 }}>
@@ -571,109 +517,58 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} showsVerticalScrollIndicator={false}>
-            {/* Generate section */}
-            <View style={{ backgroundColor: CARD, borderRadius: 18, padding: 18, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 }}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>Generate new code</Text>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: MUTED, textTransform: 'uppercase', letterSpacing: 0.5 }}>Note (optional)</Text>
-              <TextInput
-                style={{ backgroundColor: BG, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: TEXT, borderWidth: 1, borderColor: BORDER }}
-                value={inviteNote}
-                onChangeText={setInviteNote}
-                placeholder="e.g. For Sam — weekend barista"
-                placeholderTextColor={MUTED}
-              />
-              <Pressable
-                onPress={handleGenerateInvite}
-                disabled={inviteGenerating}
-                style={{ backgroundColor: BLUE, borderRadius: 14, paddingVertical: 14, alignItems: 'center', opacity: inviteGenerating ? 0.6 : 1 }}
-              >
-                {inviteGenerating
-                  ? <ActivityIndicator color="#fff" />
-                  : <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Generate Code</Text>
-                }
-              </Pressable>
-            </View>
+          <ScrollView style={{ backgroundColor: BG }} contentContainerStyle={{ padding: 18, gap: 14 }} showsVerticalScrollIndicator={false}>
+            <FormCard title="Generate new code">
+              <TextField label="Note (optional)" value={inviteNote} onChangeText={setInviteNote} placeholder="e.g. For Sam — weekend barista" />
+              <Button title="Generate code" icon="link" onPress={handleGenerateInvite} loading={inviteGenerating} disabled={inviteGenerating} />
+            </FormCard>
 
             {/* Generated code display */}
             {generatedInvite && (
-              <View style={{ backgroundColor: CARD, borderRadius: 18, padding: 18, gap: 12, borderWidth: 2, borderColor: GREEN, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Feather name="check-circle" size={18} color={GREEN} />
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: GREEN }}>Code generated!</Text>
-                </View>
-                <View style={{ backgroundColor: '#F0FDF4', borderRadius: 14, paddingVertical: 16, alignItems: 'center' }}>
+              <FormCard title="Invite code created">
+                <Card style={{ backgroundColor: GREEN_SOFT, paddingVertical: 16, alignItems: 'center' }}>
                   <Text style={{ fontSize: 26, fontWeight: '800', color: TEXT, letterSpacing: 3, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>
                     {generatedInvite.token}
                   </Text>
                   <Text style={{ fontSize: 12, color: MUTED, marginTop: 6 }}>
                     Expires {new Date(generatedInvite.expiresAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}
                   </Text>
-                </View>
+                </Card>
                 {generatedInvite.note ? (
                   <Text style={{ fontSize: 13, color: MUTED, textAlign: 'center' }}>Note: {generatedInvite.note}</Text>
                 ) : null}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <Pressable
-                    onPress={async () => {
-                      await Share.share({ message: `You've been invited to join Butterfield Cookies staff!\n\nYour registration code is:\n\n${generatedInvite.token}\n\nOpen the Butterfield app → Staff Login → "Register with invite code" and enter this code. It expires in 7 days.` });
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    }}
-                    style={{ flex: 1, backgroundColor: BLUE, borderRadius: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-                  >
-                    <Feather name="share-2" size={15} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>Share</Text>
-                  </Pressable>
-                </View>
-              </View>
+                <Button title="Share invite" icon="share-2" onPress={async () => {
+                  await Share.share({ message: `You've been invited to join Butterfield Cookies staff!\n\nYour registration code is:\n\n${generatedInvite.token}\n\nOpen the Butterfield app → Staff Login → "Register with invite code" and enter this code. It expires in 7 days.` });
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }} />
+              </FormCard>
             )}
 
             {/* Active invites list */}
             {activeInvites.length > 0 && (
-              <View style={{ backgroundColor: CARD, borderRadius: 18, padding: 18, gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 }}>
-                <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>Active codes ({activeInvites.length})</Text>
-                {activeInvites.map((inv) => (
-                  <View key={inv.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: BG, borderRadius: 12, padding: 12 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', letterSpacing: 1 }}>{inv.token}</Text>
-                      {inv.note ? <Text style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>{inv.note}</Text> : null}
-                      <Text style={{ fontSize: 11, color: MUTED, marginTop: 2 }}>
-                        Expires {new Date(inv.expiresAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}
-                      </Text>
-                    </View>
-                    <Pressable
-                      onPress={() => Alert.alert('Revoke code?', `Revoke invite code ${inv.token}? Staff will not be able to register with it.`, [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Revoke', style: 'destructive', onPress: () => handleRevokeInvite(inv.id) },
-                      ])}
-                      style={{ padding: 8 }}
-                      hitSlop={8}
-                    >
-                      <Feather name="trash-2" size={16} color={RED} />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
+              <FormCard title={`Active codes (${activeInvites.length})`}>
+                <Card>{activeInvites.map((inv, index) => (
+                  <Row key={inv.id} first={index === 0} title={inv.token}
+                    subtitle={`${inv.note ? `${inv.note} · ` : ''}Expires ${new Date(inv.expiresAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`}
+                    icon="link" right={<Pressable onPress={() => Alert.alert('Revoke code?', `Revoke invite code ${inv.token}? Staff will not be able to register with it.`, [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Revoke', style: 'destructive', onPress: () => handleRevokeInvite(inv.id) },
+                    ])} accessibilityLabel={`Revoke invite ${inv.token}`}><Feather name="trash-2" size={16} color={RED} /></Pressable>} />
+                ))}</Card>
+              </FormCard>
             )}
 
             {/* Instructions */}
-            <View style={{ backgroundColor: '#EFF6FF', borderRadius: 14, padding: 16, gap: 8 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Feather name="info" size={15} color={BLUE} />
-                <Text style={{ fontSize: 13, fontWeight: '700', color: BLUE }}>How it works</Text>
-              </View>
+            <FormCard title="How it works">
               {[
                 'Generate a code and share it with your new staff member',
                 'They open the app → Staff Login → "Register with invite code"',
                 'They enter the code and fill in their details',
                 'Their account is created pending your approval in the Staff tab',
               ].map((step, i) => (
-                <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
-                  <Text style={{ fontSize: 13, color: '#1D4ED8', fontWeight: '700', width: 18 }}>{i + 1}.</Text>
-                  <Text style={{ fontSize: 13, color: '#1D4ED8', flex: 1, lineHeight: 19 }}>{step}</Text>
-                </View>
+                <Row key={i} title={`${i + 1}. ${step}`} icon="check-circle" first={i === 0} />
               ))}
-            </View>
+            </FormCard>
           </ScrollView>
         </View>
       </Modal>
@@ -682,66 +577,3 @@ export function DirectorUsersScreen({ modeOverride }: { modeOverride?: UsersMode
 }
 
 export default DirectorUsersScreen;
-
-const u$ = StyleSheet.create({
-  listCard: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
-  },
-  row: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#fff',
-  },
-  rowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  avatarText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  name:  { fontSize: 16, fontWeight: '600', color: '#1C1C1E' },
-  sub:   { fontSize: 14, color: '#8E8E93' },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    flexShrink: 0,
-  },
-  badgeText: { fontSize: 13, fontWeight: '600' },
-  approveBtn: {
-    flex: 1,
-    backgroundColor: '#34C759',
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  approveBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  rejectBtn: {
-    flex: 1,
-    backgroundColor: '#FF3B3015',
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#FF3B3030',
-  },
-  rejectBtnText: { fontSize: 14, fontWeight: '700', color: '#FF3B30' },
-});

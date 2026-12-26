@@ -65,7 +65,7 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'Hardware & Devices',
         items: [
-          { icon: 'monitor', label: 'POS Devices',      sub: 'Counter iPad logins, store assignments & permissions', color: BLUE, directorOnly: true, href: { pathname: '/director-users', params: { mode: 'pos' } } as unknown as Href, onPress: () => router.push({ pathname: '/(director)/users', params: { mode: 'pos' } } as any) },
+          { icon: 'monitor', label: 'POS Devices',      sub: 'Counter iPad logins, store assignments & permissions', color: BLUE, directorOnly: true, href: { pathname: '/director-users', params: { tab: 'Devices' } } as unknown as Href, onPress: () => router.push({ pathname: '/(director)/users', params: { tab: 'Devices' } } as any) },
           { icon: 'server',  label: 'Kitchen Printers', sub: 'Kitchen display & order tickets',                      color: BLUE, directorOnly: true, soon: true },
         ],
       },
@@ -95,12 +95,6 @@ const ALL_CATEGORIES: Category[] = [
         ],
       },
       {
-        label: 'Delivery',
-        items: [
-          { icon: 'truck', label: 'Delivery Settings', sub: 'Cutoff times, delivery windows & order reminders', color: BLUE, directorOnly: true, href: '/director-wholesale-delivery' as Href, onPress: () => router.push('/director-wholesale-delivery' as any) },
-        ],
-      },
-      {
         label: 'Security & Compliance',
         items: [
           { icon: 'shield', label: 'Wholesale Security Logs', sub: 'Pricing views, screenshots & terms acceptances', color: BLUE, perm: 'users', href: '/director-wholesale-security' as Href, onPress: () => router.push('/director-wholesale-security' as any) },
@@ -112,7 +106,7 @@ const ALL_CATEGORIES: Category[] = [
   // ── SALES & MARKETING ──────────────────────────────────────────────────────
   {
     key: 'sales',
-    label: 'Sales & Marketing',
+    label: 'Marketing',
     icon: 'trending-up',
     color: BLUE,
     description: 'Analytics, rewards, promotions & announcements',
@@ -151,12 +145,6 @@ const ALL_CATEGORIES: Category[] = [
           { icon: 'list',     label: 'Announcement History',    sub: 'Past sends & open rates',                color: BLUE, perm: 'announcements', soon: true },
         ],
       },
-      {
-        label: 'Customer Feedback',
-        items: [
-          { icon: 'message-square', label: 'Feedback Inbox', sub: 'Star ratings, comments & order reviews', color: BLUE, perm: 'announcements', href: '/director-feedback' as Href, onPress: () => router.push('/director-feedback' as any) },
-        ],
-      },
     ],
   },
 
@@ -171,7 +159,9 @@ const ALL_CATEGORIES: Category[] = [
       {
         label: 'General',
         items: [
-          { icon: 'settings', label: 'Settings', sub: 'Store open toggle, daily special, geo-fence & demo accounts', color: BLUE, href: '/director-settings' as Href, onPress: () => router.push('/director-settings' as any) },
+          { icon: 'settings', label: 'Settings', sub: 'Store open toggle, daily special, geo-fence & demo accounts', color: BLUE, perm: 'settings', href: '/director-settings' as Href, onPress: () => router.push('/director-settings' as any) },
+          { icon: 'user', label: 'My Profile', sub: 'Account, alerts and sign out', color: BLUE, href: '/(director)/profile' as Href, onPress: () => router.push('/(director)/profile' as any) },
+          { icon: 'lock', label: 'Recipe Vault', sub: 'PIN-protected recipes and costs', color: BLUE, directorOnly: true, href: '/director-vault' as Href, onPress: () => router.push('/director-vault' as any) },
         ],
       },
       {
@@ -185,7 +175,6 @@ const ALL_CATEGORIES: Category[] = [
         label: 'POS',
         items: [
           { icon: 'lock',         label: 'POS Thresholds',   sub: 'Require manager PIN for refunds & large discounts', color: BLUE, directorOnly: true, href: '/director-pos-thresholds' as Href, onPress: () => router.push('/director-pos-thresholds' as any) },
-          { icon: 'shopping-bag', label: 'POS Transactions', sub: 'Read-only terminal sales history',                  color: BLUE, directorOnly: true, href: '/director-pos-orders' as Href, onPress: () => router.push('/director-pos-orders' as any) },
         ],
       },
       {

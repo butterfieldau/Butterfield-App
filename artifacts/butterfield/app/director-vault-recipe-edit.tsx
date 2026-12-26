@@ -9,7 +9,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -19,17 +18,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVault } from '@/context/VaultContext';
 import { api } from '@/lib/api';
+import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { Tabs, Button, Footer, FormCard, Section, Chips } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
-const BG      = '#FFFFFF';
-const SURFACE = '#F5F6FA';
-const BORD    = '#E5E7EB';
-const TEXT    = '#1A1A1A';
-const TEXTD   = '#6B7280';
-const MUTED   = '#9CA3AF';
-const GOLD    = '#40C0F2';
-const GOLD_BG = '#EDF8FE';
-const GREEN   = '#16A34A';
-const ERROR   = '#EF4444';
+const BG = T.BG;
+const SURFACE = T.RAISED;
+const BORD = T.BORDER;
+const TEXT = T.TEXT;
+const TEXTD = T.MUTED;
+const MUTED = T.FAINT;
+const GOLD = T.BLUE;
+const GOLD_BG = T.BLUE_SOFT;
+const ERROR = T.RED;
 
 const DEFAULT_CATEGORIES = ['cookies', 'coffee', 'desserts', 'sauces', 'seasonal'];
 const CAT_STORAGE_KEY    = 'vault:categories';
@@ -189,52 +190,31 @@ export default function VaultRecipeEditScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <StatusBar barStyle="dark-content" backgroundColor={BG} />
-
-        {/* Header */}
-        <View style={s.header}>
-          <Pressable onPress={handleBack} style={s.backBtn}>
-            <Feather name="x" size={20} color={MUTED} />
-          </Pressable>
-          <Text style={s.headerTitle}>{isEdit ? 'Edit Recipe' : 'New Recipe'}</Text>
-          <Pressable onPress={handleSave} disabled={loading} style={[s.saveBtn, loading && { opacity: 0.6 }]}>
-            <Text style={s.saveBtnText}>{loading ? 'Saving…' : 'Save'}</Text>
-          </Pressable>
-        </View>
-
-        {/* Step tabs */}
-        <View style={s.stepRow}>
-          {['Details', 'Ingredients'].map((label, i) => (
-            <Pressable key={label} onPress={() => setStep(i)} style={[s.stepTab, step === i && s.stepTabActive]}>
-              <Text style={[s.stepText, step === i && s.stepTextActive]}>{label}</Text>
-            </Pressable>
-          ))}
+      <DirectorStandaloneScreen title={isEdit ? 'Edit Recipe' : 'New Recipe'} onBack={handleBack}
+        headerRight={<Button title={loading ? 'Saving…' : 'Save'} onPress={handleSave} disabled={loading} />}>
+      <View style={s.container}>
+        <View style={{ paddingHorizontal: 18, paddingTop: 8 }}>
+          <Tabs items={[{ key: '0', label: 'Details' }, { key: '1', label: 'Ingredients' }]}
+            value={String(step)} onChange={value => setStep(Number(value))} />
         </View>
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 
         <ScrollView
-          contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 100 }}
+          contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: insets.bottom + 100 }}
           keyboardShouldPersistTaps="handled"
         >
           {/* ── Details step ── */}
           {step === 0 && (
             <>
+              <FormCard title="Recipe details">
               <Field label="Recipe Name *">
                 <Input value={name} onChangeText={t => { setName(t); mark(); }} placeholder="e.g. Classic Choc Chip" />
               </Field>
 
               <Field label="Category">
-                <View style={s.catRow}>
-                  {categories.map(cat => (
-                    <Pressable key={cat} onPress={() => { setCategory(cat); mark(); }} style={[s.catChip, category === cat && s.catChipActive]}>
-                      <Text style={[s.catChipText, category === cat && s.catChipTextActive]}>
-                        {cat.charAt(0).toUpperCase() + cat.slice(1)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <Chips items={categories.map(cat => ({ key: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) }))}
+                  value={category} onChange={cat => { setCategory(cat); mark(); }} />
               </Field>
 
               <Field label="Description">
@@ -275,15 +255,16 @@ export default function VaultRecipeEditScreen() {
                   placeholder="Tips, variations, allergens…" multiline numberOfLines={4}
                   style={{ height: 90, textAlignVertical: 'top' }} />
               </Field>
+              </FormCard>
             </>
           )}
 
           {/* ── Ingredients step ── */}
           {step === 1 && (
             <>
+              <Section title={`Ingredients (${ingredients.length})`}>
               <View style={s.ingHeader}>
-                <Text style={s.sectionLabel}>INGREDIENTS ({ingredients.length})</Text>
-                <Text style={{ color: MUTED, fontSize: 12 }}>Cost per unit in AUD (e.g. 0.05 = 5¢)</Text>
+                <Text style={s.sectionLabel}>Cost per unit in AUD (e.g. 0.05 = 5¢)</Text>
               </View>
 
               {ingredients.map((ing, i) => (
@@ -341,63 +322,39 @@ export default function VaultRecipeEditScreen() {
                   <Text style={s.totalValue}>${(totalBatchCostCents / 100).toFixed(2)}</Text>
                 </View>
               )}
+              </Section>
             </>
           )}
         </ScrollView>
 
         {/* ── Sticky save button ── */}
-        <View style={[s.stickyFooter, { paddingBottom: insets.bottom + 12 }]}>
-          <Pressable
-            onPress={handleSave}
-            disabled={loading}
-            style={({ pressed }) => [s.stickyBtn, loading && { opacity: 0.6 }, pressed && { opacity: 0.8 }]}
-          >
-            <Feather name="check" size={18} color="#FFF" />
-            <Text style={s.stickyBtnText}>{loading ? 'Saving…' : 'Save Recipe'}</Text>
-          </Pressable>
-        </View>
+        <Footer><Button title={loading ? 'Saving…' : 'Save Recipe'} icon="check" onPress={handleSave} disabled={loading} /></Footer>
       </View>
+      </DirectorStandaloneScreen>
     </KeyboardAvoidingView>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: BG },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 10, borderBottomWidth: 1, borderBottomColor: BORD },
-  backBtn: { padding: 6 },
-  headerTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: TEXT },
-  saveBtn: { backgroundColor: GREEN, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 },
-  saveBtnText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
   error: { color: ERROR, fontSize: 12, textAlign: 'center', marginHorizontal: 16, marginVertical: 4 },
-
-  stepRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: BORD, marginHorizontal: 16, marginBottom: 4 },
-  stepTab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
-  stepTabActive: { borderBottomWidth: 2, borderBottomColor: GOLD },
-  stepText: { fontSize: 14, fontWeight: '500', color: MUTED },
-  stepTextActive: { color: GOLD, fontWeight: '600' },
 
   field: { gap: 6 },
   fieldLabel: { fontSize: 12, fontWeight: '600', color: TEXTD, letterSpacing: 0.4 },
   input: {
-    backgroundColor: SURFACE, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10,
+    backgroundColor: SURFACE, borderRadius: T.RADIUS.control, paddingHorizontal: 12, paddingVertical: 10,
     color: TEXT, fontSize: 14, borderWidth: 1, borderColor: BORD,
   },
-
-  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  catChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORD },
-  catChipActive: { backgroundColor: GOLD_BG, borderColor: GOLD + '66' },
-  catChipText: { fontSize: 13, color: MUTED },
-  catChipTextActive: { color: GOLD, fontWeight: '600' },
 
   sectionLabel: { fontSize: 11, fontWeight: '700', color: MUTED, letterSpacing: 0.8 },
   ingHeader: { gap: 4 },
 
-  ingCard: { backgroundColor: SURFACE, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: BORD, gap: 0 },
+  ingCard: { backgroundColor: T.CARD, borderRadius: T.RADIUS.card, padding: 14, borderWidth: 1, borderColor: BORD, gap: 0, ...T.SHADOW },
   ingCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  ingNumBadge: { backgroundColor: GOLD_BG, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: GOLD + '44' },
+  ingNumBadge: { backgroundColor: GOLD_BG, borderRadius: T.RADIUS.control, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: T.BORDER },
   ingNumText: { fontSize: 11, fontWeight: '700', color: GOLD },
   ingCardName: { flex: 1, fontSize: 13, fontWeight: '500', color: TEXTD },
-  ingDeleteBtn: { padding: 6, backgroundColor: ERROR + '10', borderRadius: 8 },
+  ingDeleteBtn: { padding: 6, backgroundColor: T.RED_SOFT, borderRadius: T.RADIUS.control },
 
   miniLabel: { fontSize: 11, fontWeight: '600', color: MUTED, marginBottom: 4, letterSpacing: 0.3 },
 
@@ -407,25 +364,16 @@ const s = StyleSheet.create({
 
   addIngBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center',
-    borderRadius: 12, borderWidth: 1.5, borderColor: GOLD + '66', borderStyle: 'dashed',
+    borderRadius: T.RADIUS.control, borderWidth: 1.5, borderColor: T.BORDER, borderStyle: 'dashed',
     paddingVertical: 14, backgroundColor: GOLD_BG,
   },
   addIngText: { color: GOLD, fontWeight: '600', fontSize: 14 },
 
   totalCard: {
-    backgroundColor: GOLD_BG, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: GOLD + '44',
+    backgroundColor: GOLD_BG, borderRadius: T.RADIUS.card, padding: 16, borderWidth: 1, borderColor: T.BORDER,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
   },
   totalLabel: { color: TEXTD, fontSize: 14 },
   totalValue: { color: GOLD, fontSize: 22, fontWeight: '800' },
 
-  stickyFooter: {
-    paddingHorizontal: 16, paddingTop: 12,
-    backgroundColor: BG, borderTopWidth: 1, borderTopColor: BORD,
-  },
-  stickyBtn: {
-    backgroundColor: GOLD, borderRadius: 14, paddingVertical: 15,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  stickyBtnText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
 });

@@ -27,8 +27,10 @@ import {
   type ScheduledNotificationStatus,
 } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { MarketingTabs } from '@/components/director/MarketingTabs';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, RED, BLUE_SOFT, GREEN_SOFT, RED_SOFT, NAVY_SOFT, TRACK, RAISED } from '@/components/director/kit';
+import { Badge, Body, Card, Empty, HeaderButton, Loading, Notice } from '@/components/director/kit';
 
 type SupportedAudienceType = 'all_customers' | 'loyalty_tier' | 'active_rewards' | 'inactive_customers';
 
@@ -54,11 +56,11 @@ const TIER_OPTIONS = [
 ] as const;
 
 const STATUS_META: Record<ScheduledNotificationStatus, { label: string; bg: string; fg: string }> = {
-  draft: { label: 'Draft', bg: '#E5E7EB', fg: '#4B5563' },
-  scheduled: { label: 'Scheduled', bg: '#DBEAFE', fg: '#1D4ED8' },
-  sent: { label: 'Sent', bg: '#DCFCE7', fg: '#166534' },
-  cancelled: { label: 'Cancelled', bg: '#F3F4F6', fg: '#6B7280' },
-  failed: { label: 'Failed', bg: '#FEE2E2', fg: '#B91C1C' },
+  draft: { label: 'Draft', bg: TRACK, fg: MUTED },
+  scheduled: { label: 'Scheduled', bg: BLUE_SOFT, fg: BLUE },
+  sent: { label: 'Sent', bg: GREEN_SOFT, fg: GREEN },
+  cancelled: { label: 'Cancelled', bg: TRACK, fg: MUTED },
+  failed: { label: 'Failed', bg: RED_SOFT, fg: RED },
 };
 
 type FormState = {
@@ -182,15 +184,13 @@ function ScheduledNotificationCard({
   const canCancel = item.status === 'draft' || item.status === 'scheduled';
 
   return (
-    <View style={styles.card}>
+    <Card style={{ padding: 16, gap: 12 }}>
       <View style={styles.cardHeader}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.cardTitle}>{item.title}</Text>
           <Text style={styles.cardPreview} numberOfLines={2}>{item.message}</Text>
         </View>
-        <View style={[styles.statusChip, { backgroundColor: meta.bg }]}>
-          <Text style={[styles.statusText, { color: meta.fg }]}>{meta.label}</Text>
-        </View>
+        <Badge label={meta.label} tone={item.status === 'sent' ? 'green' : item.status === 'failed' ? 'red' : item.status === 'cancelled' ? 'navy' : item.status === 'draft' ? 'amber' : 'blue'} />
       </View>
 
       <View style={styles.metaGrid}>
@@ -231,7 +231,7 @@ function ScheduledNotificationCard({
           ) : null}
         </View>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
@@ -466,7 +466,7 @@ function ScheduleNotificationModal({
                         onPress={() => setForm((current) => ({ ...current, loyaltyTier: tier.key }))}
                         style={[styles.tierChip, active ? styles.tierChipActive : null]}
                       >
-                        <Text style={[styles.tierChipText, active ? { color: '#fff' } : null]}>{tier.label}</Text>
+                        <Text style={[styles.tierChipText, active ? { color: CARD } : null]}>{tier.label}</Text>
                       </Pressable>
                     );
                   })}
@@ -514,7 +514,7 @@ function ScheduleNotificationModal({
               {savingStatus === 'draft' ? <ActivityIndicator color={MUTED} /> : <Text style={[styles.footerBtnText, { color: TEXT }]}>Save Draft</Text>}
             </Pressable>
             <Pressable style={[styles.footerBtn, styles.scheduleBtn]} onPress={() => submit('scheduled')} disabled={savingStatus !== null}>
-              {savingStatus === 'scheduled' ? <ActivityIndicator color="#fff" /> : <Text style={[styles.footerBtnText, { color: '#fff' }]}>Schedule</Text>}
+              {savingStatus === 'scheduled' ? <ActivityIndicator color={CARD} /> : <Text style={[styles.footerBtnText, { color: CARD }]}>Schedule</Text>}
             </Pressable>
           </View>
         </View>
@@ -545,9 +545,7 @@ function SectionBlock({
         </View>
       </View>
       {items.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>{empty}</Text>
-        </View>
+        <Empty title={empty} />
       ) : (
         items.map((item) => (
           <ScheduledNotificationCard key={item.id} item={item} onEdit={onEdit} onCancel={onCancel} />
@@ -644,32 +642,21 @@ export default function ScheduledNotificationsSettingsPage() {
 
   return (
     <DirectorStandaloneScreen
-      title="Scheduled Notifications"
-      subtitle="Plan customer pushes ahead without touching your live send screen."
+      title="Messages"
+      subtitle="Push notifications and announcements"
+      headerBottom={<MarketingTabs area="messages" active="settings-scheduled-notifications" />}
       headerRight={
-        <Pressable style={styles.scheduleFabInline} onPress={openNew}>
-          <Feather name="plus" size={16} color="#fff" />
-          <Text style={styles.scheduleFabInlineText}>Schedule</Text>
-        </Pressable>
+        <HeaderButton icon="plus" label="Schedule notification" onPress={openNew} />
       }
     >
       {query.isLoading ? (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator color={BLUE} />
-        </View>
+        <Loading />
       ) : (
-        <ScrollView
-          style={{ flex: 1, backgroundColor: BG }}
-          contentContainerStyle={styles.container}
+        <Body
+          contentStyle={styles.container}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-          showsVerticalScrollIndicator={false}
         >
-          <View style={styles.infoCard}>
-            <Feather name="clock" size={16} color={BLUE} />
-            <Text style={styles.infoText}>
-              Scheduled notifications wait quietly until their selected send time. Immediate Push Notifications still work separately.
-            </Text>
-          </View>
+          <Notice tone="blue" icon="clock" text="Scheduled notifications wait quietly until their selected send time. Immediate Push Notifications still work separately." />
 
           <SectionBlock
             title="Upcoming scheduled notifications"
@@ -706,7 +693,7 @@ export default function ScheduledNotificationsSettingsPage() {
             onEdit={openEdit}
             onCancel={confirmCancel}
           />
-        </ScrollView>
+        </Body>
       )}
 
       <ScheduleNotificationModal
@@ -727,28 +714,6 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingBottom: 120,
   },
-  loadingWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: BG,
-  },
-  infoCard: {
-    flexDirection: 'row',
-    gap: 10,
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: '#EBF8FF',
-    borderWidth: 1,
-    borderColor: `${BLUE}40`,
-    alignItems: 'flex-start',
-  },
-  infoText: {
-    flex: 1,
-    color: BLUE,
-    fontSize: 13,
-    lineHeight: 18,
-  },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -766,25 +731,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: '#E0E7FF',
+    backgroundColor: NAVY_SOFT,
     alignItems: 'center',
   },
   countChipText: {
     color: TEXT,
     fontSize: 12,
     fontWeight: '700',
-  },
-  card: {
-    backgroundColor: CARD,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
-    padding: 16,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
   },
   cardHeader: {
     flexDirection: 'row',
@@ -800,17 +753,6 @@ const styles = StyleSheet.create({
     color: MUTED,
     fontSize: 14,
     lineHeight: 20,
-  },
-  statusChip: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   metaGrid: {
     flexDirection: 'row',
@@ -847,31 +789,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   editBtn: {
-    backgroundColor: '#EBF8FF',
+    backgroundColor: BLUE_SOFT,
     borderColor: `${BLUE}40`,
   },
   cancelBtn: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: RED_SOFT,
+    borderColor: `${RED}40`,
   },
   actionText: {
     fontSize: 13,
     fontWeight: '700',
   },
-  emptyCard: {
-    backgroundColor: 'rgba(255,255,255,0.6)',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
-    padding: 18,
-  },
-  emptyText: {
-    color: MUTED,
-    fontSize: 14,
-  },
   modalWrap: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.38)',
+    backgroundColor: `${NAVY}66`,
     justifyContent: 'flex-end',
   },
   modalCard: {
@@ -900,7 +831,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: TRACK,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -915,7 +846,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: BORDER,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: RAISED,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 13,
@@ -931,7 +862,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: `${BLUE}30`,
-    backgroundColor: '#EBF8FF',
+    backgroundColor: BLUE_SOFT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -951,7 +882,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 140,
     borderRadius: 16,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: TRACK,
   },
   removeImageBtn: {
     flexDirection: 'row',
@@ -961,9 +892,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: RED_SOFT,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: `${RED}40`,
   },
   removeImageText: {
     color: RED,
@@ -982,11 +913,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: BORDER,
     padding: 14,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: RAISED,
   },
   audienceCardActive: {
     borderColor: `${BLUE}55`,
-    backgroundColor: '#EBF8FF',
+    backgroundColor: BLUE_SOFT,
   },
   audienceCardDisabled: {
     opacity: 0.72,
@@ -1011,7 +942,7 @@ const styles = StyleSheet.create({
   },
   comingSoonChip: {
     borderRadius: 999,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: TRACK,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -1031,7 +962,7 @@ const styles = StyleSheet.create({
     borderColor: BORDER,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: RAISED,
   },
   tierChipActive: {
     backgroundColor: BLUE,
@@ -1055,7 +986,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   draftBtn: {
-    backgroundColor: '#E0E7FF',
+    backgroundColor: NAVY_SOFT,
   },
   scheduleBtn: {
     backgroundColor: BLUE,
@@ -1064,26 +995,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  scheduleFabInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: BLUE,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  scheduleFabInlineText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
   errorBanner: {
     borderRadius: 14,
     padding: 12,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: RED_SOFT,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: `${RED}40`,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,

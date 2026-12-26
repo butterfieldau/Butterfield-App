@@ -6,7 +6,7 @@ import * as Sharing from 'expo-sharing';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Platform, Pressable, RefreshControl,
-  ScrollView, Text, TextInput, View,
+  ScrollView, Text, View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
@@ -15,13 +15,14 @@ import type { RegisterSessionReport } from '@/lib/api';
 import ZReportModal from '@/components/ZReportModal';
 import { sendRegisterSummaryPrint } from '@/lib/printer';
 import { s } from './reportStyles';
-import { BLUE, MUTED, GREEN, RED } from './directorColors';
+import { BLUE, MUTED, GREEN, RED } from './kit/theme';
 import { toYMD, fmtDisplayDate, fmtDateTime, csvCell, buildRegisterSummaryPrintLines, buildZReportHtml } from './reportHelpers';
 import ReportDateRangePicker, { type DateRange, type RangePreset, getPresetRange } from './ReportDateRangePicker';
 import ReportSectionHeader from './ReportSectionHeader';
 import EmptyState from './EmptyState';
 import SectionLoader from './SectionLoader';
 import { fmtAUD } from './reportHelpers';
+import { Chips, SearchBox, Button } from './kit';
 
 function RegisterReportDetailModal({
   reportId,
@@ -260,53 +261,23 @@ export default function RegisterReportsTab() {
         <View style={s.section}>
           <ReportSectionHeader title="DAILY REGISTER REPORTS" icon="archive" />
           <View style={s.card}>
-            <TextInput
-              value={registerFilter}
-              onChangeText={setRegisterFilter}
-              placeholder="Filter by register"
-              placeholderTextColor={MUTED}
-              style={s.filterInput}
-              autoCorrect={false}
-            />
+            <SearchBox value={registerFilter} onChangeText={setRegisterFilter} placeholder="Filter by register" />
 
             <Text style={s.filterLabel}>Staff</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterChipRow}>
-              <Pressable onPress={() => setStaffUserId('all')} style={[s.filterChip, staffUserId === 'all' && s.filterChipActive]}>
-                <Text style={[s.filterChipText, staffUserId === 'all' && s.filterChipTextActive]}>All Staff</Text>
-              </Pressable>
-              {staffMembers.map((member) => (
-                <Pressable key={member.id} onPress={() => setStaffUserId(member.id)} style={[s.filterChip, staffUserId === member.id && s.filterChipActive]}>
-                  <Text style={[s.filterChipText, staffUserId === member.id && s.filterChipTextActive]}>{member.name}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <Chips items={[{ key: 'all', label: 'All staff' }, ...staffMembers.map(member => ({ key: member.id, label: member.name }))]}
+              value={staffUserId} onChange={setStaffUserId} />
 
             <Text style={s.filterLabel}>Close Method</Text>
-            <View style={s.filterChipWrap}>
-              {[{ key: 'all', label: 'All' }, { key: 'manual', label: 'Manual Close' }, { key: 'auto', label: 'Auto Close' }].map((option) => (
-                <Pressable key={option.key} onPress={() => setCloseMethod(option.key as any)} style={[s.filterChip, closeMethod === option.key && s.filterChipActive]}>
-                  <Text style={[s.filterChipText, closeMethod === option.key && s.filterChipTextActive]}>{option.label}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Chips items={[{ key: 'all', label: 'All' }, { key: 'manual', label: 'Manual close' }, { key: 'auto', label: 'Auto close' }]}
+              value={closeMethod} onChange={value => setCloseMethod(value as 'all' | 'manual' | 'auto')} />
 
             <Text style={s.filterLabel}>Cash Variance</Text>
-            <View style={s.filterChipWrap}>
-              {[{ key: 'all', label: 'All' }, { key: 'with_variance', label: 'With Variance' }, { key: 'without_variance', label: 'No Variance' }].map((option) => (
-                <Pressable key={option.key} onPress={() => setVariance(option.key as any)} style={[s.filterChip, variance === option.key && s.filterChipActive]}>
-                  <Text style={[s.filterChipText, variance === option.key && s.filterChipTextActive]}>{option.label}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Chips items={[{ key: 'all', label: 'All' }, { key: 'with_variance', label: 'With variance' }, { key: 'without_variance', label: 'No variance' }]}
+              value={variance} onChange={value => setVariance(value as 'all' | 'with_variance' | 'without_variance')} />
 
             <Text style={s.filterLabel}>Session Activity</Text>
-            <View style={s.filterChipWrap}>
-              {[{ key: 'meaningful', label: 'Active Only' }, { key: 'all', label: 'All' }, { key: 'empty', label: 'Empty Only' }].map((option) => (
-                <Pressable key={option.key} onPress={() => { Haptics.selectionAsync(); setActivity(option.key as any); }} style={[s.filterChip, activity === option.key && s.filterChipActive]}>
-                  <Text style={[s.filterChipText, activity === option.key && s.filterChipTextActive]}>{option.label}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Chips items={[{ key: 'meaningful', label: 'Active only' }, { key: 'all', label: 'All' }, { key: 'empty', label: 'Empty only' }]}
+              value={activity} onChange={value => { Haptics.selectionAsync(); setActivity(value); }} />
           </View>
         </View>
 
@@ -394,10 +365,7 @@ export default function RegisterReportsTab() {
           )}
         </View>
 
-        <Pressable onPress={handleExport} style={[s.downloadBtn, exporting && { opacity: 0.7 }]} disabled={exporting}>
-          {exporting ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="download" size={16} color="#fff" />}
-          <Text style={s.downloadBtnText}>{exporting ? 'Exporting…' : 'Export Filtered Register Reports'}</Text>
-        </Pressable>
+        <Button title="Export filtered register reports" icon="download" onPress={handleExport} loading={exporting} disabled={exporting} />
       </ScrollView>
 
       <RegisterReportDetailModal

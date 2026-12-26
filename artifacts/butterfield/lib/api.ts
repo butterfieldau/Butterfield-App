@@ -1357,6 +1357,8 @@ export const api = {
 
     // CRM — Customer profiles
     customers: {
+      create:       (data: { name: string; email: string; phone?: string; birthday?: string }) =>
+        request<{ data: { id: string; name: string; email: string; phone: string | null; role: 'customer' } }>('/director/customers', { method: 'POST', body: JSON.stringify(data) }),
       list:         (params?: {
         search?: string; filter?: string; segment?: string;
         searchOrders?: string;

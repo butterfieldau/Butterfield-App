@@ -1,14 +1,15 @@
+// Values mirror ./kit/theme.ts (the single Director palette).
 export const BG          = '#F4F6F9';
 export const CARD        = '#FFFFFF';
-export const BLUE        = '#007AFF';
-export const NAVY        = '#1A2B4A';
-export const TEXT        = '#1C1C1E';
-export const MUTED       = '#8E8E93';
-export const BORDER      = '#E5E7EB';
-export const BORD        = '#E5E7EB';
-export const GREEN       = '#34C759';
-export const AMBER       = '#F59E0B';
-export const RED         = '#FF3B30';
+export const BLUE        = '#087EA8';
+export const NAVY        = '#10253F';
+export const TEXT        = '#14273B';
+export const MUTED       = '#657387';
+export const BORDER      = '#E5EAF0';
+export const BORD        = '#E5EAF0';
+export const GREEN       = '#067647';
+export const AMBER       = '#B54708';
+export const RED         = '#B42318';
 export const PURPLE      = '#8B5CF6';
 export const PINK        = '#EC4899';
 export const TEAL        = '#06B6D4';
@@ -26,12 +27,12 @@ export const RADIUS_MD   = 16;
 export const RADIUS_LG   = 20;
 
 export const CHIP_ACTIVE = {
-  height: 34, borderRadius: 17, backgroundColor: '#000',
+  height: 34, borderRadius: 17, backgroundColor: '#10253F',
   paddingHorizontal: 14, alignItems: 'center' as const, justifyContent: 'center' as const,
 };
 
 export const CHIP_INACTIVE = {
-  height: 34, borderRadius: 17, backgroundColor: '#F1F5F9',
+  height: 34, borderRadius: 17, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DCE3EB',
   paddingHorizontal: 14, alignItems: 'center' as const, justifyContent: 'center' as const,
 };
 

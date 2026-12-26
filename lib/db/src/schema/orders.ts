@@ -81,6 +81,7 @@ export const ordersTable = pgTable("orders", {
   // These index definitions are the durable schema-level record. The actual
   // CREATE INDEX statements are also applied at runtime in ensurePosSchemaReady()
   // so they exist immediately on first boot without requiring drizzle-kit push.
+  index("idx_orders_created_at").on(table.createdAt),
   index("idx_orders_source_created_at").on(table.source, table.createdAt),
   index("idx_orders_status_source_created_at").on(table.status, table.source, table.createdAt),
   index("idx_orders_store_source_created_at").on(table.storeId, table.source, table.createdAt),

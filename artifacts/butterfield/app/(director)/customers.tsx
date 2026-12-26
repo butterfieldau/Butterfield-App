@@ -21,7 +21,7 @@ import {
   type LoyaltyTransaction,
 } from '@/lib/api';
 import { normalizeOrderItems } from '@/lib/orderItems';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED } from '@/components/director/kit/theme';
 
 const TIER_CFG: Record<string, { label: string; color: string; bg: string }> = {
   blue:     { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
@@ -129,7 +129,7 @@ function ShopifyCustomerRow({ item, onPress, isLast }: { item: CrmCustomer; onPr
       )}
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={row.name}>{item.name}</Text>
-        {loc && <Text style={row.location}>{loc}</Text>}
+        {!!(loc) && <Text style={row.location}>{loc}</Text>}
         <Text style={row.meta}>
           {fmtAUD(item.totalSpentCents)}
           <Text style={row.metaDot}> • </Text>
@@ -499,7 +499,7 @@ export function ShopifyCustomerDetailModal({ customerId, onClose, onDelete }: { 
                       </View>
                     </>
                   )}
-                  {customer.profile?.birthday && (
+                  {!!(customer.profile?.birthday) && (
                     <View style={[det.infoRow, { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: BORDER }]}>
                       <Text style={det.infoLabel}>Birthday</Text>
                       <Text style={det.infoValue}>{isoToDdMmYyyy(customer.profile.birthday)}</Text>
@@ -710,7 +710,7 @@ export function ShopifyCustomerDetailModal({ customerId, onClose, onDelete }: { 
                               {statusLabel(order.status)}
                             </Text>
                           </View>
-                          {order.type && (
+                          {!!(order.type) && (
                             <View style={[det.statusPill, { backgroundColor: BG }]}>
                               <Text style={{ fontSize: 11, fontWeight: '400', color: MUTED }}>
                                 {order.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}
@@ -795,7 +795,7 @@ export default function DirectorCustomersScreen() {
           )}
         />
       )}
-      {selectedId && (
+      {!!(selectedId) && (
         <ShopifyCustomerDetailModal
           customerId={selectedId}
           onClose={() => setSelectedId(null)}

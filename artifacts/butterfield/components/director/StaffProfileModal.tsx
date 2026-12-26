@@ -17,19 +17,8 @@ import { useAuth } from '@/context/AuthContext';
 import { modal } from '@/components/director/usersStyles';
 import type { AccessRole, DirectorStaffMember, DirectorUserSummary, LoginHistoryEntry, StaffInviteToken, StaffLeaveRequest, StaffShift, StaffStoreAssignment, StaffRosterRecord, StoreSummary } from '@/lib/api';
 import { PeopleDirectoryState, PeopleProfileNav } from './PeopleDirectoryComponents';
+import { AMBER, AMBER_SOFT, BG, BLUE, BORDER, CARD, GREEN, GREEN_SOFT, MUTED, NAVY, RED, RED_SOFT, TEXT, TRACK } from './kit/theme';
 
-const BG     = '#EFF6FF';
-const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER      = '#E5E7EB';
-const GLASS_BG    = 'rgba(255,255,255,0.6)';
-const GLASS_BORDER= 'rgba(255,255,255,0.85)';
-const GREEN  = '#22C55E';
-const AMBER  = '#F59E0B';
-const RED    = '#EF4444';
 type FeatherIconName = ComponentProps<typeof Feather>['name'];
 type InputKeyboardType = ComponentProps<typeof TextInput>['keyboardType'];
 const ACCESS_ROLE_OPTIONS: { key: AccessRole; label: string }[] = [
@@ -391,9 +380,9 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
     }
   };
   const LEAVE_STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-    pending:  { bg: '#FEF9C3', text: '#854D0E' },
-    approved: { bg: '#DCFCE7', text: '#166534' },
-    rejected: { bg: '#FEE2E2', text: '#991B1B' },
+    pending:  { bg: AMBER_SOFT, text: AMBER },
+    approved: { bg: GREEN_SOFT, text: GREEN },
+    rejected: { bg: RED_SOFT, text: RED },
   };
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
@@ -425,7 +414,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
             profileScrollRef.current?.scrollTo({ y: sectionOffsets.current[section] ?? 0, animated: true });
           }}
         />
-        <ScrollView ref={profileScrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={profileScrollRef} style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 60, gap: 14 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {!u ? (
             isError ? (
               <PeopleDirectoryState title="Profile could not be loaded" description="Check the connection and try again." onRetry={() => { void refetch(); }} />
@@ -571,7 +560,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                   ) : null}
                   <Pressable style={[sp_s.saveBtn, saving && { opacity: 0.7 }]} onPress={handleSave} disabled={saving}>
                     {saving
-                      ? <ActivityIndicator color="#fff" size="small" />
+                      ? <ActivityIndicator color={CARD} size="small" />
                       : <Text style={sp_s.saveBtnText}>Save Changes</Text>
                     }
                   </Pressable>
@@ -639,8 +628,8 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                         Alert.alert('Error', getErrorMessage(error, 'Could not update permission.'));
                       }
                     }}
-                    trackColor={{ false: '#E5E7EB', true: '#BBF7D0' }}
-                    thumbColor={canViewOrders ? '#16A34A' : '#9CA3AF'}
+                    trackColor={{ false: TRACK, true: GREEN_SOFT }}
+                    thumbColor={canViewOrders ? GREEN : MUTED}
                   />
                 </View>
               </View>
@@ -686,7 +675,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                       }}
                       style={[modal.chip, { backgroundColor: pinInput.length === 4 ? BLUE : BG, borderColor: pinInput.length === 4 ? BLUE : BORDER, paddingVertical: 10, paddingHorizontal: 14 }]}
                     >
-                      {pinSaving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={[modal.chipText, { color: pinInput.length === 4 ? '#fff' : MUTED }]}>Set PIN</Text>}
+                      {pinSaving ? <ActivityIndicator color={CARD} size="small" /> : <Text style={[modal.chipText, { color: pinInput.length === 4 ? CARD : MUTED }]}>Set PIN</Text>}
                     </Pressable>
                     <Pressable
                       onPress={() => {
@@ -704,12 +693,12 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                           }},
                         ]);
                       }}
-                      style={[modal.chip, { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5', paddingVertical: 10, paddingHorizontal: 14 }]}
+                      style={[modal.chip, { backgroundColor: RED_SOFT, borderColor: RED, paddingVertical: 10, paddingHorizontal: 14 }]}
                     >
                       <Text style={[modal.chipText, { color: RED }]}>Clear</Text>
                     </Pressable>
                   </View>
-                  {pinMsg ? <Text style={{ fontSize: 12, fontWeight: '700', color: pinMsg.includes('✓') || pinMsg.includes('cleared') ? '#16A34A' : RED }}>{pinMsg}</Text> : null}
+                  {pinMsg ? <Text style={{ fontSize: 12, fontWeight: '700', color: pinMsg.includes('✓') || pinMsg.includes('cleared') ? GREEN : RED }}>{pinMsg}</Text> : null}
                 </View>
               </View>
               {/* ── Menu rows ────────────────────────────────────────── */}
@@ -786,7 +775,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                   ) : (
                     <View style={sp_s.infoCard}>
                       {leaveRequests.map((lr, idx) => {
-                        const sc = LEAVE_STATUS_COLORS[lr.status] ?? { bg: '#F3F4F6', text: MUTED };
+                        const sc = LEAVE_STATUS_COLORS[lr.status] ?? { bg: TRACK, text: MUTED };
                         const isPending = lr.status === 'pending';
                         const leaveType = lr.type?.replace('_', ' ') ?? 'leave';
                         return (
@@ -803,13 +792,13 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                             </View>
                             {isPending && (
                               <View style={{ gap: 6, marginLeft: 10 }}>
-                                <Pressable style={[sp_s.leaveBtn, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}
+                                <Pressable style={[sp_s.leaveBtn, { backgroundColor: GREEN_SOFT, borderColor: GREEN }]}
                                   onPress={() => approveLeave.mutate({ id: lr.id, approved: true })}>
-                                  <Text style={[sp_s.leaveBtnText, { color: '#166534' }]}>Approve</Text>
+                                  <Text style={[sp_s.leaveBtnText, { color: GREEN }]}>Approve</Text>
                                 </Pressable>
-                                <Pressable style={[sp_s.leaveBtn, { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' }]}
+                                <Pressable style={[sp_s.leaveBtn, { backgroundColor: RED_SOFT, borderColor: RED }]}
                                   onPress={() => approveLeave.mutate({ id: lr.id, approved: false })}>
-                                  <Text style={[sp_s.leaveBtnText, { color: '#991B1B' }]}>Reject</Text>
+                                  <Text style={[sp_s.leaveBtnText, { color: RED }]}>Reject</Text>
                                 </Pressable>
                               </View>
                             )}
@@ -862,7 +851,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                                 </View>
                               )}
                             </View>
-                            {a.storeSuburb && <Text style={sp_s.menuSub}>{a.storeSuburb}</Text>}
+                            {!!(a.storeSuburb) && <Text style={sp_s.menuSub}>{a.storeSuburb}</Text>}
                           </View>
                           <View style={{ gap: 4 }}>
                             {!a.isPrimary && (
@@ -994,7 +983,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
               {/* ── Terminate employment (staff/manager only) ─────────── */}
               {(u?.role === 'staff' || u?.role === 'manager') && (
                 <Pressable
-                  style={[sp_s.deleteBtn, { borderColor: '#F97316', backgroundColor: '#FFF7ED' }]}
+                  style={[sp_s.deleteBtn, { borderColor: AMBER, backgroundColor: AMBER_SOFT }]}
                   onPress={() => Alert.alert(
                     'Terminate Employment',
                     `This will archive ${u?.name ?? 'this staff member'}'s account. They will be removed from the staff list and blocked from logging in. This cannot be undone from here.`,
@@ -1012,8 +1001,8 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
                     ]
                   )}
                 >
-                  <Feather name="user-x" size={15} color="#F97316" />
-                  <Text style={[sp_s.deleteBtnText, { color: '#F97316' }]}>Terminate Employment</Text>
+                  <Feather name="user-x" size={15} color={AMBER} />
+                  <Text style={[sp_s.deleteBtnText, { color: AMBER }]}>Terminate Employment</Text>
                 </Pressable>
               )}
               {/* ── Delete account ───────────────────────────────────── */}
@@ -1046,7 +1035,7 @@ function StaffProfileModal({ userId, visible, onClose, onRefresh, onDelete }: {
 }
 
 const sp_s = StyleSheet.create({
-  header:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 60, paddingBottom: 18, gap: 12, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
+  header:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 20, paddingBottom: 14, gap: 12, backgroundColor: BG, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
   backBtn:       { width: 36, height: 36, borderRadius: 18, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   headerTitle:   { flex: 1, color: TEXT, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   editBtn:       { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: BORDER },
@@ -1060,14 +1049,14 @@ const sp_s = StyleSheet.create({
   startShiftBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 16, marginBottom: 16, paddingVertical: 14, borderRadius: 12, borderWidth: 1.5, borderColor: BLUE },
   startShiftText:{ color: BLUE, fontSize: 15, fontWeight: '600' },
   actionRow:     { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginBottom: 20 },
-  actionBtn:     { flex: 1, backgroundColor: CARD, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, paddingVertical: 16, alignItems: 'center', gap: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  actionBtn:     { flex: 1, backgroundColor: CARD, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, paddingVertical: 16, alignItems: 'center', gap: 8, shadowColor: NAVY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 14, elevation: 1 },
   actionLabel:   { color: TEXT, fontSize: 12, fontWeight: '500' },
   sectionLabel:  { color: MUTED, fontSize: 11, fontWeight: '600', letterSpacing: 1.2, marginBottom: 8 },
-  infoCard:      { backgroundColor: CARD, borderRadius: 16, marginHorizontal: 16, marginBottom: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  infoCard:      { backgroundColor: CARD, borderRadius: 22, marginHorizontal: 0, marginBottom: 0, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', shadowColor: NAVY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 14, elevation: 1 },
   infoRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: BORDER },
   infoLabel:     { color: MUTED, fontSize: 13, fontWeight: '400', flex: 1 },
   infoValue:     { color: TEXT, fontSize: 13, fontWeight: '500', flex: 2, textAlign: 'right' },
-  menuSection:   { backgroundColor: CARD, borderRadius: 16, marginHorizontal: 16, marginBottom: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  menuSection:   { backgroundColor: CARD, borderRadius: 22, marginHorizontal: 0, marginBottom: 0, borderWidth: 1, borderColor: BORDER, overflow: 'hidden', shadowColor: NAVY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 14, elevation: 1 },
   menuRow:       { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 16 },
   menuLabel:     { color: TEXT, fontSize: 15, fontWeight: '500' },
   menuSub:       { color: MUTED, fontSize: 11, fontWeight: '400', marginTop: 1 },
@@ -1085,10 +1074,10 @@ const sp_s = StyleSheet.create({
   fieldRow:      { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: 52, borderWidth: 1, borderColor: BORDER, borderRadius: 12, backgroundColor: CARD },
   fieldInput:    { flex: 1, color: TEXT, fontSize: 15, fontWeight: '400', paddingVertical: 10 },
   fieldHint:     { color: MUTED, fontSize: 11, fontWeight: '400', marginTop: 4, marginLeft: 2 },
-  errBox:        { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF2F2', borderRadius: 10, padding: 12, marginTop: 8 },
+  errBox:        { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: RED_SOFT, borderRadius: 10, padding: 12, marginTop: 8 },
   errText:       { flex: 1, color: RED, fontSize: 13, fontWeight: '400' },
   saveBtn:       { backgroundColor: BLUE, borderRadius: 14, height: 54, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  saveBtnText:   { color: '#fff', fontSize: 16, fontWeight: '700' },
+  saveBtnText:   { color: CARD, fontSize: 16, fontWeight: '700' },
   shiftRow:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
   shiftDate:     { color: TEXT, fontSize: 13, fontWeight: '500' },
   shiftTime:     { color: MUTED, fontSize: 12, fontWeight: '400', marginTop: 2 },

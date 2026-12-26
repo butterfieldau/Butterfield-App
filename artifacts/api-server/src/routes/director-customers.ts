@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
+import bcrypt from 'bcryptjs';
 import {
   db, usersTable, customerProfilesTable, ordersTable,
   wholesaleAccountsTable, userAddressesTable,
@@ -16,6 +17,50 @@ const router = Router();
 const allowedRoles = requireRole('director', 'manager', 'master');
 const requireUsers = requireManagerPermission('users');
 const CUSTOMER_ORDER_COUNTS_AS_VALID = sql`${ordersTable.status} NOT IN ('cancelled','refunded')`;
+
+// Directors and managers with Users access can create customer records without
+// issuing a password to the browser. The unshared credential is intentionally
+// random; the customer can establish their own password through account recovery.
+router.post('/customers', allowedRoles, requireUsers, async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const birthday = typeof req.body?.birthday === 'string' ? req.body.birthday.trim() : '';
+  if (!name || name.length > 160) return res.status(400).json({ error: 'A name of 1–160 characters is required.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
+    return res.status(400).json({ error: 'Enter a valid email address.' });
+  }
+  if (phone.length > 40) return res.status(400).json({ error: 'Phone must be 40 characters or fewer.' });
+  if (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) {
+    return res.status(400).json({ error: 'Birthday must use YYYY-MM-DD format.' });
+  }
+  if (birthday) {
+    const parsed = new Date(`${birthday}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== birthday) {
+      return res.status(400).json({ error: 'Enter a valid birthday.' });
+    }
+  }
+  const [existing] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  if (existing) return res.status(409).json({ error: 'An account with this email already exists.' });
+
+  const userId = randomUUID();
+  const passwordHash = await bcrypt.hash(randomUUID(), 12);
+  const referralCode = `BF-${randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`;
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(usersTable).values({
+        id: userId, email, passwordHash, role: 'customer' as any, name, phone: phone || null,
+      });
+      await tx.insert(customerProfilesTable).values({
+        userId, referralCode, loyaltyPoints: 0, loyaltyTier: 'blue', birthday: birthday || null,
+      });
+    });
+  } catch (error: any) {
+    if (error?.code === '23505') return res.status(409).json({ error: 'An account with this email already exists.' });
+    throw error;
+  }
+  return res.status(201).json({ data: { id: userId, name, email, phone: phone || null, role: 'customer' } });
+});
 
 router.param('id', async (req, res, next, id) => {
   try {

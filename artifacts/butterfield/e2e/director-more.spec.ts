@@ -91,24 +91,25 @@ test.beforeAll(async ({ request }) => {
 test.describe('Director More screen — section visibility', () => {
   test.setTimeout(240_000);
 
-  test('director sees all four category sections and director-only items', async ({ page }) => {
+  test('director sees the four unified sections and director-only destinations', async ({ page }) => {
     await goToAs(page, _directorToken, _directorUserJson, '/(director)/more');
 
-    await expect(page.locator('text=OPERATIONS').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('text=WHOLESALE').first()).toBeVisible({ timeout: 12_000 });
-    await expect(page.locator('text=SALES & MARKETING').first()).toBeVisible({ timeout: 12_000 });
-    await expect(page.locator('text=SYSTEM').first()).toBeVisible({ timeout: 12_000 });
+    for (const group of ['Operations', 'Wholesale', 'Marketing', 'System']) {
+      await expect(page.getByText(group, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    }
 
-    await expect(page.locator('text=Director Vault').first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText('Recipe Vault', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
     await expect(page.getByText('Security Log', { exact: true }).first()).toBeVisible({ timeout: 12_000 });
     await expect(page.locator('text=Sign Out').first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByText('Delivery Settings', { exact: true })).toHaveCount(1);
+    await expect(page.getByText(/coming soon/i)).toHaveCount(0);
   });
 
   test('manager does not see director-only Vault or Security Log', async ({ page }) => {
     await goToAs(page, _managerToken, _managerUserJson, '/(director)/more');
 
     await expect(page.locator('text=Sign Out').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('text=Director Vault')).toHaveCount(0);
+    await expect(page.getByText('Recipe Vault', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Security Log', { exact: true })).toHaveCount(0);
   });
 });
@@ -161,15 +162,13 @@ test.describe('Director More — standalone screen navigation', () => {
     await expect(page.locator('text=More').first()).toBeVisible({ timeout: 12_000 });
   });
 
-  test('Director Vault card is visible for director and routes to director-vault screen', async ({ page }) => {
+  test('Recipe Vault is visible for director and routes to director-vault screen', async ({ page }) => {
     await goToAs(page, _directorToken, _directorUserJson, '/(director)/more');
 
-    const vaultCard = page.locator('text=Director Vault').first();
+    const vaultCard = page.getByText('Recipe Vault', { exact: true }).first();
     await vaultCard.waitFor({ state: 'visible', timeout: 20_000 });
     await vaultCard.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
-
-    await expect(page.locator('text=DIRECTOR ONLY').first()).toBeVisible({ timeout: 12_000 });
 
     await vaultCard.click();
     await page.waitForLoadState('networkidle', { timeout: 30_000 });

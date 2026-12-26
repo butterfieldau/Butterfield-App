@@ -363,7 +363,7 @@ export function StaffDashboard() {
                   {a.suburb ? <Text style={{ fontWeight: '400', fontSize: 12, color: MUTED, marginTop: 2 }}>{a.suburb}</Text> : null}
                   {a.address ? <Text style={{ fontWeight: '400', fontSize: 12, color: MUTED }}>{a.address}</Text> : null}
                 </View>
-                {a.isPrimary && (
+                {!!(a.isPrimary) && (
                   <View style={{ backgroundColor: '#EFF6FF', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
                     <Text style={{ fontSize: 10, fontWeight: '600', color: BLUE }}>Primary</Text>
                   </View>

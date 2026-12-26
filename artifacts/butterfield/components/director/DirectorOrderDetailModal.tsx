@@ -9,17 +9,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { normalizeOrderItems } from '@/lib/orderItems';
 import {
-  STATUS_COLORS, STATUS_LABEL, ACTION_LABEL, WHOLESALE_NEXT,
+  STATUS_LABEL, ACTION_LABEL, WHOLESALE_NEXT,
   WHOLESALE_FORWARD, WHOLESALE_ALL_STATUSES,
   getCustomerNextStatuses, isWholesaleOrderPaid,
 } from '@/lib/orderStatus';
 import type { ApiOrder } from '@/lib/api';
 import { api } from '@/lib/api';
 import { fmtTime, openMap, openMapWithChoice } from './ordersHelpers';
-import {
-  BG, SURFACE, SURFACE_RAISED, BORDER, TEXT, TEXT_MUTED, TEXT_FAINT, BRAND, BRAND_TEXT_ON,
-  GREEN, GREEN_DIM, AMBER, AMBER_DIM, RED, RED_DIM, PURPLE, PURPLE_DIM,
-} from './commandCenterColors';
+import * as T from './kit/theme';
+import { Badge } from './kit';
+const BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
+const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT, BRAND = T.BLUE;
+const GREEN = T.GREEN, GREEN_DIM = T.GREEN_SOFT, AMBER = T.AMBER, AMBER_DIM = T.AMBER_SOFT;
+const RED = T.RED, RED_DIM = T.RED_SOFT, PURPLE = T.NAVY, PURPLE_DIM = T.NAVY_SOFT;
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -63,10 +65,10 @@ function TimelineStep({ label, done, current }: { label: string; done: boolean; 
         d.timelineDot,
         done    && { backgroundColor: GREEN },
         current && { backgroundColor: BRAND, shadowColor: BRAND, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 2 },
-        !done && !current && { backgroundColor: '#E5E7EB' },
+        !done && !current && { backgroundColor: T.TRACK },
       ]}>
-        {done && <Feather name="check" size={12} color="#fff" />}
-        {current && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' }} />}
+        {done && <Feather name="check" size={12} color={T.CARD} />}
+        {current && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: T.CARD }} />}
       </View>
       <Text style={{ fontSize: 15, fontWeight: current ? '600' : '400', color: done || current ? TEXT : TEXT_MUTED }}>
         {label}
@@ -84,7 +86,7 @@ function SecondaryActionRow({ icon, label, onPress, loading, border = true }: {
       style={({ pressed }) => [
         d.actionRow,
         !border && { borderBottomWidth: 0 },
-        pressed && { backgroundColor: '#F8F8F8' },
+        pressed && { backgroundColor: T.RAISED },
       ]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 12 }}>
@@ -94,7 +96,7 @@ function SecondaryActionRow({ icon, label, onPress, loading, border = true }: {
         }
         <Text style={{ fontSize: 16, color: TEXT }}>{label}</Text>
       </View>
-      <Feather name="chevron-right" size={18} color="#C7C7CC" />
+      <Feather name="chevron-right" size={18} color={T.FAINT} />
     </Pressable>
   );
 }
@@ -137,7 +139,6 @@ export default function DirectorOrderDetailModal({
 
   const isWholesale = order.orderSource === 'wholesale' || order.type === 'wholesale';
   const items  = normalizeOrderItems(order.items);
-  const colors = STATUS_COLORS[order.status] ?? { bg: '#F3F4F6', text: '#6B7280' };
   const label  = STATUS_LABEL[order.status] ?? order.status;
   const orderRef = isWholesale
     ? `#${order.orderNumber ?? order.poReference ?? order.id.slice(0, 8).toUpperCase()}`
@@ -261,7 +262,7 @@ export default function DirectorOrderDetailModal({
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: 8, marginBottom: 20 }}>
             <View style={{ flex: 1, marginRight: 12 }}>
               <Text style={d.heroOrder}>{orderRef}</Text>
-              {order.customerName && <Text style={d.heroName}>{order.customerName}</Text>}
+              {!!(order.customerName) && <Text style={d.heroName}>{order.customerName}</Text>}
               <Text style={d.heroDate}>
                 {new Date(order.createdAt).toLocaleDateString([], {
                   weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
@@ -282,7 +283,7 @@ export default function DirectorOrderDetailModal({
             if (!order.customerPhone && !order.customerEmail && !hasDeliveryAddr) return null;
             return (
               <View style={{ flexDirection: 'row', gap: 12, marginBottom: 20 }}>
-                {order.customerPhone && (
+                {!!(order.customerPhone) && (
                   <Pressable
                     onPress={() => { Haptics.selectionAsync(); Linking.openURL(`tel:${order.customerPhone}`); }}
                     style={({ pressed }) => [d.contactCard, { opacity: pressed ? 0.8 : 1 }]}
@@ -291,7 +292,7 @@ export default function DirectorOrderDetailModal({
                     <Text style={d.contactLabel}>Call</Text>
                   </Pressable>
                 )}
-                {order.customerEmail && (
+                {!!(order.customerEmail) && (
                   <Pressable
                     onPress={() => { Haptics.selectionAsync(); Linking.openURL(`mailto:${order.customerEmail}`); }}
                     style={({ pressed }) => [d.contactCard, { opacity: pressed ? 0.8 : 1 }]}
@@ -342,10 +343,10 @@ export default function DirectorOrderDetailModal({
                 disabled={accepting}
                 style={{ backgroundColor: accepting ? TEXT_MUTED : AMBER, borderRadius: 12, height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
               >
-                {accepting ? <ActivityIndicator color="#fff" size="small" /> : (
+                {accepting ? <ActivityIndicator color={T.CARD} size="small" /> : (
                   <>
-                    <Feather name="check-circle" size={14} color="#fff" />
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Accept & Confirm {order.type === 'delivery' ? 'Delivery' : 'Pickup'}</Text>
+                    <Feather name="check-circle" size={14} color={T.CARD} />
+                    <Text style={{ color: T.CARD, fontWeight: '700', fontSize: 14 }}>Accept & Confirm {order.type === 'delivery' ? 'Delivery' : 'Pickup'}</Text>
                   </>
                 )}
               </Pressable>
@@ -370,9 +371,9 @@ export default function DirectorOrderDetailModal({
             const scheduledTs = order.scheduledFor ?? (order as any).scheduledDate;
             const isDelivery = order.type === 'delivery' || (order as any).deliveryType === 'delivery';
             return (
-              <View style={{ backgroundColor: '#EFF6FF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#BFDBFE', flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                <Feather name="calendar" size={14} color="#1D4ED8" />
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#1D4ED8', flex: 1 }}>
+              <View style={{ backgroundColor: T.BLUE_SOFT, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: T.BLUE_SOFT, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                <Feather name="calendar" size={14} color={T.BLUE} />
+                <Text style={{ fontSize: 13, fontWeight: '600', color: T.BLUE, flex: 1 }}>
                   {isDelivery ? 'Scheduled Delivery · ' : 'Scheduled Pickup · '}
                   {new Date(scheduledTs).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Australia/Sydney' })}
                   {' at '}
@@ -389,10 +390,10 @@ export default function DirectorOrderDetailModal({
                 <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: AMBER }} />
                 <Text style={{ fontSize: 14, fontWeight: '700', color: AMBER, flex: 1 }}>Awaiting Customer Approval</Text>
               </View>
-              {(order as any).modificationReason && (
+              {!!((order as any).modificationReason) && (
                 <Text style={{ fontSize: 13, color: AMBER, fontStyle: 'italic' }}>Reason: "{(order as any).modificationReason}"</Text>
               )}
-              {(order as any).modificationExpiresAt && (
+              {!!((order as any).modificationExpiresAt) && (
                 <Text style={{ fontSize: 13, color: AMBER }}>
                   Customer must respond by {new Date((order as any).modificationExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })} — auto-cancels if unanswered
                 </Text>
@@ -433,9 +434,7 @@ export default function DirectorOrderDetailModal({
           {/* Cancelled / refunded status badge */}
           {isCancelledOrRefunded && (
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-              <View style={[d.typeBadge, { backgroundColor: colors.bg, borderColor: colors.bg }]}>
-                <Text style={[d.typeBadgeText, { color: colors.text }]}>{label.toUpperCase()}</Text>
-              </View>
+              <Badge label={label.toUpperCase()} tone={order.status === 'cancelled' ? 'red' : 'amber'} />
               {next.length > 0 && (
                 <Pressable onPress={handleChangeStatus} disabled={updating} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   {updating ? <ActivityIndicator color={BRAND} size="small" /> : (
@@ -456,7 +455,7 @@ export default function DirectorOrderDetailModal({
                 style={({ pressed }) => [d.primaryBtn, { opacity: pressed || updating ? 0.8 : 1 }]}
               >
                 {updating
-                  ? <ActivityIndicator color="#fff" size="small" />
+                  ? <ActivityIndicator color={T.CARD} size="small" />
                   : <Text style={d.primaryBtnText}>
                       {ACTION_LABEL[WHOLESALE_FORWARD[order.status]] ??
                        `Mark as ${STATUS_LABEL[WHOLESALE_FORWARD[order.status]] ?? ''}`}
@@ -473,7 +472,7 @@ export default function DirectorOrderDetailModal({
                 style={({ pressed }) => [d.primaryBtn, { opacity: pressed || updating ? 0.8 : 1 }]}
               >
                 {updating
-                  ? <ActivityIndicator color="#fff" size="small" />
+                  ? <ActivityIndicator color={T.CARD} size="small" />
                   : <Text style={d.primaryBtnText}>
                       {ACTION_LABEL[next.filter(s => s !== 'cancelled' && s !== 'refunded')[0]] ??
                        `Mark as ${STATUS_LABEL[next.filter(s => s !== 'cancelled' && s !== 'refunded')[0]] ?? ''}`}
@@ -547,7 +546,7 @@ export default function DirectorOrderDetailModal({
               </View>
             ))}
             {/* Summary footer */}
-            {(!isWholesale || canViewFinancials) && <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, paddingTop: 14, marginTop: 2, gap: 8, backgroundColor: '#FAFAFA', marginHorizontal: -16, paddingHorizontal: 16 }}>
+            {(!isWholesale || canViewFinancials) && <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: BORDER, paddingTop: 14, marginTop: 2, gap: 8, backgroundColor: T.RAISED, marginHorizontal: -16, paddingHorizontal: 16 }}>
               {discountCents > 0 && (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                   <Text style={{ fontSize: 14, color: TEXT_MUTED }}>Discount</Text>
@@ -601,14 +600,14 @@ export default function DirectorOrderDetailModal({
               onPress={onPrintReceipt}
               loading={printing}
             />}
-            {isWholesale && canViewFinancials && (order.invoicePdfUrl || order.invoiceUrl || order.stripeInvoiceId) && (
+            {!!(isWholesale && canViewFinancials && (order.invoicePdfUrl || order.invoiceUrl || order.stripeInvoiceId)) && (
               <SecondaryActionRow
                 icon="file-text"
                 label={`View Invoice ${order.invoiceNumber ?? ''}`}
                 onPress={onViewInvoice}
               />
             )}
-            {order.customerEmail && (
+            {!!(order.customerEmail) && (
               <SecondaryActionRow
                 icon="user"
                 label="Message Customer"
@@ -687,7 +686,7 @@ export default function DirectorOrderDetailModal({
                     Dine-in{tableNumber ? ` · Table ${tableNumber}` : ''}
                   </Text>
                 </View>
-                {(order.contactName || order.contactPhone) && (
+                {!!((order.contactName || order.contactPhone)) && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Feather name="user" size={15} color={TEXT_MUTED} />
                     <Text style={{ fontSize: 14, color: TEXT }}>
@@ -700,7 +699,7 @@ export default function DirectorOrderDetailModal({
           )}
 
           {/* ── Delivery / pickup details ───────────────────────────── */}
-          {!isDineIn && (order.deliveryAddress || order.street || order.scheduledFor || (order as any).scheduledDate || order.contactName) && (
+          {!!(!isDineIn && (order.deliveryAddress || order.street || order.scheduledFor || (order as any).scheduledDate || order.contactName)) && (
             <View style={[d.card, { marginBottom: 20 }]}>
               <Text style={d.cardTitle}>
                 {order.type === 'delivery' || order.deliveryType === 'delivery' ? 'Delivery Details' : (order.scheduledFor ?? (order as any).scheduledDate) ? 'Pickup Details' : 'ASAP Pickup'}
@@ -731,13 +730,13 @@ export default function DirectorOrderDetailModal({
                     </View>
                   );
                 })()}
-                {order.contactName && (
+                {!!(order.contactName) && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Feather name="user" size={15} color={TEXT_MUTED} />
                     <Text style={{ fontSize: 14, color: TEXT }}>{order.contactName}</Text>
                   </View>
                 )}
-                {order.contactPhone && (
+                {!!(order.contactPhone) && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Feather name="phone" size={15} color={TEXT_MUTED} />
                     <Text style={{ fontSize: 14, color: TEXT }}>{order.contactPhone}</Text>
@@ -748,7 +747,7 @@ export default function DirectorOrderDetailModal({
           )}
 
           {/* ── Notes ──────────────────────────────────────────────── */}
-          {order.notes && (
+          {!!(order.notes) && (
             <View style={[d.card, { marginBottom: 20 }]}>
               <Text style={d.cardTitle}>Notes</Text>
               <Text style={{ fontSize: 14, color: TEXT, marginTop: 10, lineHeight: 20 }}>{order.notes}</Text>
@@ -756,7 +755,7 @@ export default function DirectorOrderDetailModal({
           )}
 
           {/* ── Cancellation reason ────────────────────────────────── */}
-          {order.cancelReason && (
+          {!!(order.cancelReason) && (
             <View style={{ backgroundColor: RED_DIM, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: RED + '40', gap: 8, marginBottom: 20 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Feather name="x-circle" size={14} color={RED} />
@@ -767,7 +766,7 @@ export default function DirectorOrderDetailModal({
           )}
 
           {/* ── PO reference (wholesale) ───────────────────────────── */}
-          {isWholesale && order.poReference && (
+          {!!(isWholesale && order.poReference) && (
             <View style={[d.card, { marginBottom: 20, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
               <Feather name="file-text" size={15} color={TEXT_MUTED} />
               <Text style={{ fontSize: 14, color: TEXT_MUTED }}>PO Reference: </Text>
@@ -784,7 +783,7 @@ export default function DirectorOrderDetailModal({
           onRequestClose={() => { Keyboard.dismiss(); setShowModifySheet(false); }}
         >
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+            <View style={{ flex: 1, backgroundColor: `${T.NAVY}8C` }}>
               <Pressable style={{ flex: 1 }} onPress={() => { Keyboard.dismiss(); setShowModifySheet(false); }} />
               <View style={{ backgroundColor: SURFACE_RAISED, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%', borderWidth: 1, borderBottomWidth: 0, borderColor: BORDER }}>
                 {/* Header */}
@@ -916,8 +915,8 @@ export default function DirectorOrderDetailModal({
                           style={({ pressed }) => [{ backgroundColor: canSend && !modifyLoading ? BRAND : TEXT_FAINT, borderRadius: 14, height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: pressed ? 0.8 : 1 }]}
                         >
                           {modifyLoading
-                            ? <ActivityIndicator color="#fff" size="small" />
-                            : <><Feather name="send" size={16} color="#fff" /><Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>Send for Approval</Text></>
+                            ? <ActivityIndicator color={T.CARD} size="small" />
+                            : <><Feather name="send" size={16} color={T.CARD} /><Text style={{ color: T.CARD, fontWeight: '700', fontSize: 15 }}>Send for Approval</Text></>
                           }
                         </Pressable>
                         <Pressable onPress={() => { Keyboard.dismiss(); setShowModifySheet(false); }} style={{ height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -941,7 +940,7 @@ export default function DirectorOrderDetailModal({
         >
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <Pressable
-              style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', paddingHorizontal: 20 }}
+              style={{ flex: 1, backgroundColor: `${T.NAVY}99`, justifyContent: 'center', paddingHorizontal: 20 }}
               onPress={() => { Keyboard.dismiss(); setShowCancelModal(false); setCancelReasonText(''); }}
             >
               <Pressable onPress={() => {}} style={{ backgroundColor: SURFACE_RAISED, borderRadius: 20, padding: 24, gap: 16, borderWidth: 1, borderColor: BORDER }}>
@@ -978,7 +977,7 @@ export default function DirectorOrderDetailModal({
                     disabled={!cancelReasonText.trim()}
                     style={({ pressed }) => ({ flex: 2, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: cancelReasonText.trim() ? RED : TEXT_FAINT, opacity: pressed ? 0.8 : 1 })}
                   >
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>
+                    <Text style={{ color: T.CARD, fontWeight: '700', fontSize: 14 }}>
                       {pendingStatus === 'refunded' ? 'Confirm Refund' : 'Cancel Order'}
                     </Text>
                   </Pressable>
@@ -998,19 +997,19 @@ const d = StyleSheet.create({
   heroName:     { fontSize: 22, fontWeight: '600', color: TEXT + 'CC', lineHeight: 28, marginTop: 2 },
   heroDate:     { fontSize: 13, color: TEXT_MUTED, marginTop: 4 },
 
-  typeBadge:    { backgroundColor: SURFACE, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  typeBadge:    { backgroundColor: SURFACE, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, ...T.SHADOW },
   typeBadgeText:{ fontSize: 13, fontWeight: '700', color: TEXT, textTransform: 'uppercase', letterSpacing: 0.5 },
 
-  contactCard:  { flex: 1, backgroundColor: SURFACE, borderRadius: 14, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 1 },
+  contactCard:  { flex: 1, backgroundColor: SURFACE, borderRadius: 14, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, ...T.SHADOW },
   contactLabel: { fontSize: 11, fontWeight: '600', color: BRAND },
 
-  card:         { backgroundColor: SURFACE, borderRadius: 20, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
+  card:         { backgroundColor: SURFACE, borderRadius: T.RADIUS.card, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, ...T.SHADOW },
   cardTitle:    { fontSize: 15, fontWeight: '600', color: TEXT },
 
   timelineDot:  { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
 
   primaryBtn:   { backgroundColor: BRAND, borderRadius: 14, height: 56, alignItems: 'center', justifyContent: 'center', marginBottom: 16, shadowColor: BRAND, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 10, elevation: 4 },
-  primaryBtnText:{ fontSize: 17, fontWeight: '700', color: '#fff' },
+  primaryBtnText:{ fontSize: 17, fontWeight: '700', color: T.CARD },
 
   actionRow:    { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
 });

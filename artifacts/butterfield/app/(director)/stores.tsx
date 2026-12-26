@@ -16,8 +16,12 @@ import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { sendTestPrint, sendOpenDrawer } from '@/lib/printer';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { Badge, Card, Chips, Empty, HeaderButton, Loading } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 import { TableQrModal } from './table-qr';
+
+const BG = T.BG, CARD = T.CARD, BLUE = T.BLUE, NAVY = T.NAVY, TEXT = T.TEXT, MUTED = T.MUTED, BORDER = T.BORDER;
+const GREEN = T.GREEN, AMBER = T.AMBER, RED = T.RED, PURPLE = T.BLUE;
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -82,7 +86,8 @@ function StoreCard({ store, onPress }: { store: StoreSummary; onPress: () => voi
   const isPendingDeletion = !!store.deletedAt;
   const sc = isPendingDeletion ? RED : statusColor(store.status ?? '');
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>
+    <Card style={s.card}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${store.name}`} onPress={onPress} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={[s.storeIcon, { backgroundColor: sc + '33', borderColor: sc + '55' }]}>
           <Feather name="map-pin" size={18} color={sc} />
@@ -93,18 +98,18 @@ function StoreCard({ store, onPress }: { store: StoreSummary; onPress: () => voi
             {[store.address, store.suburb, store.state].filter(Boolean).join(', ') || 'No address set'}
           </Text>
         </View>
-        <View style={[s.badge, { backgroundColor: sc + '18' }]}>
-          <Text style={[s.badgeText, { color: sc }]}>{isPendingDeletion ? 'Pending Delete' : statusLabel(store.status ?? '')}</Text>
-        </View>
+        <Badge label={isPendingDeletion ? 'Pending Delete' : statusLabel(store.status ?? '')}
+          tone={isPendingDeletion ? 'red' : store.status === 'open' ? 'green' : store.status === 'coming_soon' ? 'blue' : store.status === 'temporarily_closed' ? 'amber' : 'navy'} />
         <Feather name="chevron-right" size={16} color={MUTED} />
       </View>
       <View style={{ flexDirection: 'row', gap: 12, marginTop: 10, paddingLeft: 50 }}>
-        {isPendingDeletion && <View style={[s.chip, { backgroundColor: '#FEF2F2' }]}><Feather name="trash-2" size={11} color={RED} /><Text style={[s.chipText, { color: RED }]}>{deletionTimeLabel(store.purgeAt)}</Text></View>}
+        {isPendingDeletion && <View style={[s.chip, { backgroundColor: T.RED_SOFT }]}><Feather name="trash-2" size={11} color={RED} /><Text style={[s.chipText, { color: RED }]}>{deletionTimeLabel(store.purgeAt)}</Text></View>}
         {store.pickupAvailable   && <View style={s.chip}><Feather name="shopping-bag" size={11} color={BLUE} /><Text style={s.chipText}>Pickup</Text></View>}
         {store.deliveryAvailable && <View style={s.chip}><Feather name="truck"        size={11} color={PURPLE} /><Text style={[s.chipText, { color: PURPLE }]}>Delivery</Text></View>}
-        {store.geofenceRadius    && <View style={s.chip}><Feather name="radio"        size={11} color={MUTED} /><Text style={[s.chipText, { color: MUTED }]}>{store.geofenceRadius}m fence</Text></View>}
+        {!!(store.geofenceRadius)    && <View style={s.chip}><Feather name="radio"        size={11} color={MUTED} /><Text style={[s.chipText, { color: MUTED }]}>{store.geofenceRadius}m fence</Text></View>}
       </View>
     </Pressable>
+    </Card>
   );
 }
 
@@ -502,38 +507,26 @@ function StoreEditorModal({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={s.modalHeader}>
-          <Pressable onPress={onClose} hitSlop={12}><Feather name="x" size={22} color={TEXT} /></Pressable>
+          <HeaderButton icon="x" label="Close store editor" onPress={onClose} />
           <Text style={s.modalTitle}>{store ? 'Edit Store' : 'New Store'}</Text>
-          {saving
-            ? <ActivityIndicator size="small" color={BLUE} />
-            : <Pressable onPress={handleSave} hitSlop={12}>
-                <Text style={{ color: BLUE, fontWeight: '600', fontSize: 16 }}>Save</Text>
-              </Pressable>
-          }
+          <HeaderButton icon={saving ? 'clock' : 'check'} label="Save store" onPress={() => { if (!saving) handleSave(); }} />
         </View>
 
         <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-          <View style={s.tabRow}>
-            {STORE_EDITOR_TABS.map((tab) => (
-              <Pressable
-                key={tab}
-                onPress={() => { setActiveTab(tab); Haptics.selectionAsync(); }}
-                style={[s.tabChip, activeTab === tab && s.tabChipActive]}
-              >
-                <Text style={[s.tabChipText, activeTab === tab && s.tabChipTextActive]}>{tab}</Text>
-              </Pressable>
-            ))}
+          <View style={{ paddingHorizontal: 18, paddingTop: 14 }}>
+            <Chips items={STORE_EDITOR_TABS.map(tab => ({ key: tab, label: tab }))} value={activeTab}
+              onChange={(tab) => { setActiveTab(tab); Haptics.selectionAsync(); }} />
           </View>
 
           {activeTab === 'Details' && (
           <>
-          {store?.deletedAt && (
+          {!!(store?.deletedAt) && (
             <View style={s.section}>
-              <View style={[s.infoBanner, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+              <View style={[s.infoBanner, { backgroundColor: T.RED_SOFT, borderColor: T.RED }]}>
                 <Feather name="trash-2" size={15} color={RED} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[s.infoBannerTitle, { color: '#991B1B' }]}>Store pending deletion</Text>
-                  <Text style={[s.infoBannerText, { color: '#B91C1C' }]}>
+                  <Text style={[s.infoBannerTitle, { color: T.RED }]}>Store pending deletion</Text>
+                  <Text style={[s.infoBannerText, { color: T.RED }]}>
                     {deletionTimeLabel(store.purgeAt)}. Restore this store any time before then.
                   </Text>
                 </View>
@@ -556,7 +549,7 @@ function StoreEditorModal({
                   if (r.lng != null) setLongitude(r.lng.toFixed(6));
                 }}
               />
-              {latitude && longitude && (
+              {!!(latitude && longitude) && (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                   <View style={{ flex: 1, backgroundColor: BG, borderRadius: 8, padding: 8 }}>
                     <Text style={{ fontSize: 10, color: MUTED, fontWeight: '500' }}>LATITUDE</Text>
@@ -608,7 +601,7 @@ function StoreEditorModal({
               </View>
               {imageUrl.trim() ? (
                 <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
-                  <Image source={{ uri: imageUrl.trim() }} style={{ width: '100%', height: 150, borderRadius: 14, backgroundColor: '#F3F4F6' }} contentFit="cover" />
+                  <Image source={{ uri: imageUrl.trim() }} style={{ width: '100%', height: 150, borderRadius: 14, backgroundColor: T.BG }} contentFit="cover" />
                 </View>
               ) : null}
             </View>
@@ -619,12 +612,12 @@ function StoreEditorModal({
               <View style={[s.toggleRow, { borderTopWidth: 0 }]}>
                 <Feather name="shopping-bag" size={15} color={BLUE} />
                 <Text style={s.toggleLabel}>Pickup Available</Text>
-                <Switch value={pickupAvailable} onValueChange={setPickupAvailable} trackColor={{ false: BORDER, true: '#BBF7D0' }} thumbColor={pickupAvailable ? GREEN : '#9CA3AF'} />
+                <Switch value={pickupAvailable} onValueChange={setPickupAvailable} trackColor={{ false: BORDER, true: T.GREEN_SOFT }} thumbColor={pickupAvailable ? GREEN : T.FAINT} />
               </View>
               <View style={[s.toggleRow, { borderTopWidth: 1, borderTopColor: BORDER }]}>
                 <Feather name="truck" size={15} color={PURPLE} />
                 <Text style={s.toggleLabel}>Delivery Available</Text>
-                <Switch value={deliveryAvailable} onValueChange={setDeliveryAvailable} trackColor={{ false: BORDER, true: '#DDD6FE' }} thumbColor={deliveryAvailable ? PURPLE : '#9CA3AF'} />
+                <Switch value={deliveryAvailable} onValueChange={setDeliveryAvailable} trackColor={{ false: BORDER, true: T.BLUE_SOFT }} thumbColor={deliveryAvailable ? PURPLE : T.FAINT} />
               </View>
               <StoreField label="Pickup Order Cutoff" value={orderCutoffTime} onChangeText={setOrderCutoffTime} placeholder="e.g. 16:00" keyboardType="numbers-and-punctuation" autoCapitalize="none" />
               <View style={{ borderTopWidth: 1, borderTopColor: BORDER }}>
@@ -675,7 +668,7 @@ function StoreEditorModal({
                     onPress={() => { Haptics.selectionAsync(); setStatus(opt.value); }}
                     style={[s.statusBtn, status === opt.value && { backgroundColor: opt.color, borderColor: opt.color }]}
                   >
-                    <Text style={[s.statusBtnText, status === opt.value && { color: '#fff' }]}>{opt.label}</Text>
+                    <Text style={[s.statusBtnText, status === opt.value && { color: T.CARD }]}>{opt.label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -695,8 +688,8 @@ function StoreEditorModal({
                     <Switch
                       value={!h.isClosed}
                       onValueChange={v => updateHour(h.dayOfWeek, 'isClosed', !v)}
-                      trackColor={{ false: BORDER, true: '#BBF7D0' }}
-                      thumbColor={!h.isClosed ? GREEN : '#9CA3AF'}
+                      trackColor={{ false: BORDER, true: T.GREEN_SOFT }}
+                      thumbColor={!h.isClosed ? GREEN : T.FAINT}
                       style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
                     />
                     {h.isClosed ? (
@@ -777,7 +770,7 @@ function StoreEditorModal({
                         flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center',
                         borderWidth: 1.5,
                         borderColor: printerBrand === brand ? BLUE : BORDER,
-                        backgroundColor: printerBrand === brand ? '#EFF6FF' : CARD,
+                        backgroundColor: printerBrand === brand ? T.BLUE_SOFT : CARD,
                       }}
                     >
                       <Text style={{ fontSize: 13, fontWeight: '600', color: printerBrand === brand ? BLUE : TEXT }}>
@@ -822,7 +815,7 @@ function StoreEditorModal({
                           flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center',
                           borderWidth: 1.5,
                           borderColor: drawerPin === pin ? BLUE : BORDER,
-                          backgroundColor: drawerPin === pin ? '#EFF6FF' : CARD,
+                          backgroundColor: drawerPin === pin ? T.BLUE_SOFT : CARD,
                         }}
                       >
                         <Text style={{ fontSize: 13, fontWeight: '600', color: drawerPin === pin ? BLUE : TEXT }}>
@@ -840,10 +833,10 @@ function StoreEditorModal({
                 <View style={{
                   flexDirection: 'row', alignItems: 'flex-start', gap: 8,
                   marginHorizontal: 14, marginBottom: 8, padding: 10, borderRadius: 8,
-                  backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FCD34D',
+                  backgroundColor: T.AMBER_SOFT, borderWidth: 1, borderColor: T.AMBER,
                 }}>
                   <Feather name="alert-triangle" size={14} color={AMBER} style={{ marginTop: 1 }} />
-                  <Text style={{ flex: 1, fontSize: 12, color: '#92400E', lineHeight: 17 }}>
+                  <Text style={{ flex: 1, fontSize: 12, color: T.AMBER, lineHeight: 17 }}>
                     <Text style={{ fontWeight: '600' }}>Unsaved changes</Text>
                     {' — Test Print uses the current form settings. Order printing uses the last saved values. Tap Save to apply your changes.'}
                   </Text>
@@ -877,7 +870,7 @@ function StoreEditorModal({
                     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
                     gap: 8, paddingVertical: 11, borderRadius: 10,
                     borderWidth: 1.5, borderColor: printerIp.trim() ? BLUE : BORDER,
-                    backgroundColor: printerIp.trim() ? '#EFF6FF' : '#F9FAFB',
+                    backgroundColor: printerIp.trim() ? T.BLUE_SOFT : T.RAISED,
                     opacity: testPrinting ? 0.6 : 1,
                   }}
                 >
@@ -893,7 +886,7 @@ function StoreEditorModal({
                   <View style={{
                     flexDirection: 'row', alignItems: 'center', gap: 6,
                     marginTop: 8, padding: 9, borderRadius: 8,
-                    backgroundColor: testPrintResult.ok ? '#F0FDF4' : '#FEF2F2',
+                    backgroundColor: testPrintResult.ok ? T.GREEN_SOFT : T.RED_SOFT,
                   }}>
                     <Feather
                       name={testPrintResult.ok ? 'check-circle' : 'alert-circle'}
@@ -926,7 +919,7 @@ function StoreEditorModal({
                       flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
                       gap: 8, paddingVertical: 11, borderRadius: 10, marginTop: 8,
                       borderWidth: 1.5, borderColor: printerIp.trim() ? GREEN : BORDER,
-                      backgroundColor: printerIp.trim() ? '#F0FDF4' : '#F9FAFB',
+                      backgroundColor: printerIp.trim() ? T.GREEN_SOFT : T.RAISED,
                       opacity: drawerBusy ? 0.6 : 1,
                     }}
                   >
@@ -1003,10 +996,10 @@ function StoreEditorModal({
                   }]}
                 >
                   {savingTable
-                    ? <ActivityIndicator size="small" color="#fff" />
-                    : <Feather name="plus" size={14} color="#fff" />
+                    ? <ActivityIndicator size="small" color={T.CARD} />
+                    : <Feather name="plus" size={14} color={T.CARD} />
                   }
-                  <Text style={{ fontWeight: '600', fontSize: 14, color: '#fff' }}>
+                  <Text style={{ fontWeight: '600', fontSize: 14, color: T.CARD }}>
                     {savingTable ? 'Adding…' : 'Add Table'}
                   </Text>
                 </Pressable>
@@ -1072,7 +1065,7 @@ function StoreEditorModal({
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <View style={{
                             borderRadius: 99, paddingHorizontal: 7, paddingVertical: 3,
-                            backgroundColor: table.isActive ? '#DCFCE7' : '#F3F4F6',
+                            backgroundColor: table.isActive ? T.GREEN_SOFT : T.BG,
                           }}>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: table.isActive ? GREEN : MUTED }}>
                               {table.isActive ? 'Active' : 'Inactive'}
@@ -1149,7 +1142,7 @@ function StoreEditorModal({
               disabled={saving}
             >
               {saving
-                ? <ActivityIndicator size="small" color="#fff" />
+                ? <ActivityIndicator size="small" color={T.CARD} />
                 : <Text style={s.saveBtnText}>{store ? 'Save Changes' : 'Create Store'}</Text>
               }
             </Pressable>
@@ -1165,7 +1158,7 @@ function StoreEditorModal({
               </Pressable>
               </>
             )}
-            {store?.deletedAt && (
+            {!!(store?.deletedAt) && (
               <Pressable style={s.restoreBtn} onPress={handleRestore}>
                 <Feather name="rotate-ccw" size={14} color={GREEN} />
                 <Text style={s.restoreBtnText}>Restore Store</Text>
@@ -1176,7 +1169,7 @@ function StoreEditorModal({
       </KeyboardAvoidingView>
 
       {/* QR code modal for a selected table */}
-      {qrTable && qrStoreId && (
+      {!!(qrTable && qrStoreId) && (
         <TableQrModal
           visible={!!qrTable}
           onClose={() => setQrTable(null)}
@@ -1220,35 +1213,22 @@ export default function DirectorStoresScreen() {
     <DirectorStandaloneScreen
       title="Store Locations"
       subtitle={`${stores.length} location${stores.length !== 1 ? 's' : ''} configured`}
-      headerRight={
-        <Pressable style={s.addBtn} onPress={openAdd}>
-          <Feather name="plus" size={18} color="#fff" />
-          <Text style={s.addBtnText}>Add Store</Text>
-        </Pressable>
-      }
+      headerRight={<HeaderButton icon="plus" label="Add store" onPress={openAdd} />}
     >
 
       {isLoading ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={BLUE} />
-        </View>
+        <Loading />
       ) : stores.length === 0 ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 32 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: BLUE + '33', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: BLUE + '55' }}>
-            <Feather name="map-pin" size={28} color={BLUE} />
-          </View>
-          <Text style={{ fontWeight: '700', fontSize: 18, color: TEXT, textAlign: 'center' }}>No stores yet</Text>
-          <Text style={{ fontWeight: '400', fontSize: 14, color: MUTED, textAlign: 'center' }}>Add your first Butterfield location to enable geofence clock-in and public store listings.</Text>
-          <Pressable style={s.addBtn} onPress={openAdd}>
-            <Feather name="plus" size={16} color="#fff" />
-            <Text style={s.addBtnText}>Add First Store</Text>
-          </Pressable>
+        <View style={{ padding: 18 }}>
+          <Empty icon="map-pin" title="No stores yet"
+            text="Add your first Butterfield location to enable geofence clock-in and public store listings."
+            action="Add first store" onAction={openAdd} />
         </View>
       ) : (
         <FlatList
           data={stores}
           keyExtractor={item => item.id}
-          contentContainerStyle={{ padding: 16, gap: 10 }}
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24, gap: 10 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefreshStores} tintColor={BLUE} />}
           renderItem={({ item }) => (
             <StoreCard store={item} onPress={() => openEdit(item)} />
@@ -1267,30 +1247,18 @@ export default function DirectorStoresScreen() {
 }
 
 const s = StyleSheet.create({
-  header:         { paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: BG },
-  headerTitle:    { fontWeight: '700', fontSize: 28, color: TEXT },
-  headerSub:      { fontWeight: '400', fontSize: 13, color: MUTED, marginTop: 2 },
-  addBtn:         { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: BLUE, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  addBtnText:     { fontWeight: '600', fontSize: 13, color: '#fff' },
-  card:           { backgroundColor: CARD, borderRadius: 16, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  card:           { backgroundColor: CARD, borderRadius: T.RADIUS.card, padding: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: T.NAVY, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
   storeIcon:      { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   storeName:      { fontWeight: '600', fontSize: 15, color: TEXT },
   storeSub:       { fontWeight: '400', fontSize: 12, color: MUTED, marginTop: 2 },
-  badge:          { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeText:      { fontWeight: '600', fontSize: 10 },
   chip:           { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: BLUE + '12', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   chipText:       { fontWeight: '500', fontSize: 11, color: BLUE },
   // Modal
   modalHeader:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 14, backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER },
   modalTitle:     { fontWeight: '700', fontSize: 18, color: TEXT },
-  tabRow:         { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 16 },
-  tabChip:        { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER },
-  tabChipActive:  { backgroundColor: '#000', borderColor: '#000' },
-  tabChipText:    { fontWeight: '600', fontSize: 12, color: TEXT },
-  tabChipTextActive: { color: '#fff' },
   section:        { paddingHorizontal: 16, paddingTop: 20 },
   sectionTitle:   { fontWeight: '600', fontSize: 11, color: MUTED, letterSpacing: 1.2, marginBottom: 8, paddingHorizontal: 4 },
-  sectionCard:    { backgroundColor: CARD, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  sectionCard:    { backgroundColor: CARD, borderRadius: T.RADIUS.card, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, overflow: 'hidden', shadowColor: T.NAVY, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
   fieldRow:       { paddingHorizontal: 14, paddingVertical: 12 },
   fieldLabel:     { fontWeight: '500', fontSize: 11, color: MUTED, marginBottom: 4 },
   fieldInput:     { fontWeight: '400', fontSize: 15, color: TEXT },
@@ -1305,18 +1273,15 @@ const s = StyleSheet.create({
   breakLabel:     { fontWeight: '500', fontSize: 11, color: MUTED, width: 36 },
   breakInput:     { fontWeight: '400', fontSize: 12, color: TEXT, borderWidth: 1, borderColor: BORDER, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 3, width: 52, textAlign: 'center' },
   breakHint:      { fontWeight: '400', fontSize: 10, color: MUTED, marginLeft: 4, fontStyle: 'italic' },
-  searchDropdown: { backgroundColor: CARD, borderTopWidth: 1, borderTopColor: BORDER },
-  searchResult:   { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 10, alignItems: 'flex-start' },
-  searchResultText:{ fontWeight: '400', fontSize: 13, color: TEXT, flex: 1 },
   saveBtn:        { backgroundColor: BLUE, borderRadius: 12, paddingVertical: 16, alignItems: 'center' },
-  saveBtnText:    { fontWeight: '600', fontSize: 16, color: '#fff' },
+  saveBtnText:    { fontWeight: '600', fontSize: 16, color: T.CARD },
   deactivateBtn:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 14, borderWidth: 1.5, borderColor: AMBER },
   deactivateBtnText:{ fontWeight: '600', fontSize: 14, color: AMBER },
-  deleteBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 14, borderWidth: 1.5, borderColor: '#FECACA', backgroundColor: '#FEF2F2' },
+  deleteBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 14, borderWidth: 1.5, borderColor: T.RED, backgroundColor: T.RED_SOFT },
   deleteBtnText:  { fontWeight: '600', fontSize: 14, color: RED },
-  restoreBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 14, borderWidth: 1.5, borderColor: '#BBF7D0', backgroundColor: '#F0FDF4' },
+  restoreBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 14, borderWidth: 1.5, borderColor: T.GREEN, backgroundColor: T.GREEN_SOFT },
   restoreBtnText: { fontWeight: '600', fontSize: 14, color: GREEN },
-  imageUploadBtn: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
+  imageUploadBtn: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: T.BLUE, backgroundColor: T.BLUE_SOFT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
   imageUploadBtnText: { fontWeight: '600', fontSize: 14, color: BLUE },
   imageUploadHint: { fontWeight: '400', fontSize: 12, color: MUTED, lineHeight: 17 },
   infoBanner:     { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 14, borderRadius: 14, borderWidth: 1 },

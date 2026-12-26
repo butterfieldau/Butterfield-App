@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { s } from './reportStyles';
-import { GREEN, BLUE } from './directorColors';
+import { GREEN, BLUE } from './kit/theme';
 import { fmtDateShort } from './reportHelpers';
 import ReportSectionHeader from './ReportSectionHeader';
 import StatCard from './StatCard';

@@ -10,14 +10,8 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { api, type DirectorReward, type DirectorProduct, type DirectorRewardClaim } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { styles } from './settingsStyles';
+import { Badge, Button, Card, Chips, Empty, Notice, BLUE, TEXT, MUTED, BORDER, GREEN, RED, AMBER, CARD, RED_SOFT, GREEN_SOFT, AMBER_SOFT, BLUE_SOFT, TRACK, RAISED } from './kit';
 
-const BLUE   = '#1493FF';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
 
 const REWARD_CATEGORIES = ['food', 'drink', 'discount', 'experience', 'merchandise'];
 
@@ -34,18 +28,6 @@ function daysUntilPurge(deletedAt: string): number {
   const purgeMs   = deletedMs + 14 * 24 * 60 * 60 * 1000;
   return Math.max(0, Math.ceil((purgeMs - Date.now()) / (24 * 60 * 60 * 1000)));
 }
-
-const rwStyles = StyleSheet.create({
-  subTabBar:       { flexDirection: 'row', borderBottomWidth: 1 },
-  subTab:          { flex: 1, alignItems: 'center', paddingVertical: 10, flexDirection: 'row', justifyContent: 'center', gap: 6 },
-  subTabText:      { fontSize: 13, fontWeight: '600' },
-  subTabBadge:     { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 },
-  subTabBadgeText: { fontSize: 11, fontWeight: '700' },
-  purgeNote:       { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, marginBottom: 4 },
-  purgeNoteText:   { fontSize: 12, fontWeight: '500', flex: 1 },
-  deletedBanner:   { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: '#FCA5A520' },
-  deletedBannerText: { fontSize: 12, fontWeight: '500' },
-});
 
 function ProductPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (id: string) => void }) {
   const [search, setSearch] = useState('');
@@ -67,7 +49,7 @@ function ProductPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
       ) : (
         <>
           {selectedProduct ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: '#F0F7FF', borderRadius: 10, borderWidth: 1, borderColor: '#BAD8F7' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: BLUE_SOFT, borderRadius: 10, borderWidth: 1, borderColor: BORDER }}>
               <Feather name="check-circle" size={16} color={BLUE} />
               <Text style={{ flex: 1, fontSize: 14, color: TEXT, fontWeight: '500' }} numberOfLines={1}>{selectedProduct.name}</Text>
               <Pressable onPress={() => { onSelect(''); setSearch(''); Haptics.selectionAsync(); }}>
@@ -89,10 +71,10 @@ function ProductPicker({ selectedId, onSelect }: { selectedId: string; onSelect:
                   key={p.id}
                   onPress={() => { onSelect(p.id); setSearch(''); Haptics.selectionAsync(); }}
                   style={[styles.chip, {
-                    backgroundColor: selectedId === p.id ? BLUE : '#F3F4F6',
+                    backgroundColor: selectedId === p.id ? BLUE : TRACK,
                     borderColor: selectedId === p.id ? BLUE : BORDER,
                   }]}>
-                  <Text style={[styles.chipText, { color: selectedId === p.id ? '#fff' : TEXT }]} numberOfLines={1}>
+                  <Text style={[styles.chipText, { color: selectedId === p.id ? CARD : TEXT }]} numberOfLines={1}>
                     {p.name}
                   </Text>
                 </Pressable>
@@ -226,8 +208,8 @@ function RewardModal({ visible, reward, onClose, onSuccess }: {
                 { value: 'cookie_any',    label: 'Free cookie' },
               ] as const).map(({ value: rt, label }) => (
                 <Pressable key={rt} onPress={() => { setRewardType(rt); Haptics.selectionAsync(); }}
-                  style={[styles.chip, { flex: 1, justifyContent: 'center', backgroundColor: rewardType === rt ? BLUE : '#F3F4F6', borderColor: rewardType === rt ? BLUE : BORDER }]}>
-                  <Text style={[styles.chipText, { color: rewardType === rt ? '#fff' : TEXT }]}>{label}</Text>
+                  style={[styles.chip, { flex: 1, justifyContent: 'center', backgroundColor: rewardType === rt ? BLUE : TRACK, borderColor: rewardType === rt ? BLUE : BORDER }]}>
+                  <Text style={[styles.chipText, { color: rewardType === rt ? CARD : TEXT }]}>{label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -275,8 +257,8 @@ function RewardModal({ visible, reward, onClose, onSuccess }: {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {REWARD_CATEGORIES.map(c => (
                 <Pressable key={c} onPress={() => setCategory(c)}
-                  style={[styles.chip, { backgroundColor: category === c ? BLUE : '#F3F4F6', borderColor: category === c ? BLUE : BORDER }]}>
-                  <Text style={[styles.chipText, { color: category === c ? '#fff' : TEXT }]}>{c}</Text>
+                  style={[styles.chip, { backgroundColor: category === c ? BLUE : TRACK, borderColor: category === c ? BLUE : BORDER }]}>
+                  <Text style={[styles.chipText, { color: category === c ? CARD : TEXT }]}>{c}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -305,8 +287,8 @@ function RewardModal({ visible, reward, onClose, onSuccess }: {
                   <Pressable key={tier} onPress={() => {
                     Haptics.selectionAsync();
                     setTierRestriction(prev => selected ? prev.filter(t => t !== tier) : [...prev, tier]);
-                  }} style={[styles.chip, { backgroundColor: selected ? BLUE : '#F3F4F6', borderColor: selected ? BLUE : BORDER }]}>
-                    <Text style={[styles.chipText, { color: selected ? '#fff' : TEXT }]}>{labels[tier]}</Text>
+                  }} style={[styles.chip, { backgroundColor: selected ? BLUE : TRACK, borderColor: selected ? BLUE : BORDER }]}>
+                    <Text style={[styles.chipText, { color: selected ? CARD : TEXT }]}>{labels[tier]}</Text>
                   </Pressable>
                 );
               })}
@@ -359,17 +341,17 @@ function RewardModal({ visible, reward, onClose, onSuccess }: {
           <View style={styles.switchRow}>
             <Text style={styles.fieldLabel}>Claimable by customers in app</Text>
             <Switch value={customerRedeemable} onValueChange={v => { setCustomerRedeemable(v); Haptics.selectionAsync(); }}
-              trackColor={{ false: '#D1D5DB', true: GREEN }} thumbColor="#fff" ios_backgroundColor="#D1D5DB" />
+              trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
           </View>
           <View style={styles.switchRow}>
             <Text style={styles.fieldLabel}>App-only reward</Text>
             <Switch value={isAppOnly} onValueChange={v => { setIsAppOnly(v); Haptics.selectionAsync(); }}
-              trackColor={{ false: '#D1D5DB', true: BLUE }} thumbColor="#fff" ios_backgroundColor="#D1D5DB" />
+              trackColor={{ false: BORDER, true: BLUE }} thumbColor={CARD} ios_backgroundColor={BORDER} />
           </View>
           <View style={styles.switchRow}>
             <Text style={styles.fieldLabel}>Active</Text>
             <Switch value={isActive} onValueChange={v => { setIsActive(v); Haptics.selectionAsync(); }}
-              trackColor={{ false: '#D1D5DB', true: GREEN }} thumbColor="#fff" ios_backgroundColor="#D1D5DB" />
+              trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -378,11 +360,11 @@ function RewardModal({ visible, reward, onClose, onSuccess }: {
 }
 
 const STATUS_COLOR: Record<string, { bg: string; text: string; label: string }> = {
-  available:       { bg: '#DCFCE7', text: '#166534', label: 'Available' },
-  applied_to_cart: { bg: '#DBEAFE', text: '#1E40AF', label: 'In cart' },
-  redeemed:        { bg: '#F3F4F6', text: '#374151', label: 'Redeemed' },
-  expired:         { bg: '#FEF9C3', text: '#854D0E', label: 'Expired' },
-  cancelled:       { bg: '#FEE2E2', text: '#991B1B', label: 'Cancelled' },
+  available:       { bg: GREEN_SOFT, text: GREEN, label: 'Available' },
+  applied_to_cart: { bg: BLUE_SOFT, text: BLUE, label: 'In cart' },
+  redeemed:        { bg: TRACK, text: MUTED, label: 'Redeemed' },
+  expired:         { bg: AMBER_SOFT, text: AMBER, label: 'Expired' },
+  cancelled:       { bg: RED_SOFT, text: RED, label: 'Cancelled' },
 };
 
 function ClaimsModal({ reward, onClose }: { reward: DirectorReward | null; onClose: () => void }) {
@@ -402,7 +384,7 @@ function ClaimsModal({ reward, onClose }: { reward: DirectorReward | null; onClo
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+      <View style={{ flex: 1, backgroundColor: CARD }}>
         <View style={[styles.modalHeader, { borderBottomColor: BORDER }]}>
           <Pressable onPress={onClose}><Text style={[styles.modalCancel, { color: MUTED }]}>Done</Text></Pressable>
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -426,7 +408,7 @@ function ClaimsModal({ reward, onClose }: { reward: DirectorReward | null; onClo
           <>
             <View style={{ flexDirection: 'row', padding: 16, gap: 8, flexWrap: 'wrap', borderBottomWidth: 1, borderBottomColor: BORDER }}>
               {Object.entries(statusCounts).map(([status, cnt]) => {
-                const s = STATUS_COLOR[status] ?? { bg: '#F3F4F6', text: MUTED, label: status };
+                const s = STATUS_COLOR[status] ?? { bg: TRACK, text: MUTED, label: status };
                 return (
                   <View key={status} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: s.bg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
                     <Text style={{ fontSize: 13, fontWeight: '700', color: s.text }}>{cnt}</Text>
@@ -434,7 +416,7 @@ function ClaimsModal({ reward, onClose }: { reward: DirectorReward | null; onClo
                   </View>
                 );
               })}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#F0F7FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: BLUE_SOFT, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: BLUE }}>{claims.length}</Text>
                 <Text style={{ fontSize: 12, color: BLUE }}>total</Text>
               </View>
@@ -444,13 +426,13 @@ function ClaimsModal({ reward, onClose }: { reward: DirectorReward | null; onClo
               keyExtractor={c => c.id}
               contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}
               renderItem={({ item: c }) => {
-                const s = STATUS_COLOR[c.status] ?? { bg: '#F3F4F6', text: MUTED, label: c.status };
+                const s = STATUS_COLOR[c.status] ?? { bg: TRACK, text: MUTED, label: c.status };
                 const claimedDate = new Date(c.claimedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
                 const redeemedDate = c.redeemedAt ? new Date(c.redeemedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
                 const expiresDate  = c.expiresAt  ? new Date(c.expiresAt).toLocaleDateString('en-AU',  { day: 'numeric', month: 'short', year: 'numeric' }) : null;
                 const isExpired    = c.status === 'expired' || (c.expiresAt && new Date(c.expiresAt) < new Date() && c.status === 'available');
                 return (
-                  <View style={[styles.card, { backgroundColor: '#FAFAFA' }]}>
+                  <View style={[styles.card, { backgroundColor: RAISED }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }} numberOfLines={1}>{c.customerName}</Text>
@@ -462,14 +444,14 @@ function ClaimsModal({ reward, onClose }: { reward: DirectorReward | null; onClo
                     </View>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                       <Text style={{ fontSize: 12, color: MUTED }}>Claimed {claimedDate}</Text>
-                      {redeemedDate && <Text style={{ fontSize: 12, color: MUTED }}>· Redeemed {redeemedDate}</Text>}
-                      {expiresDate && !redeemedDate && (
+                      {!!(redeemedDate) && <Text style={{ fontSize: 12, color: MUTED }}>· Redeemed {redeemedDate}</Text>}
+                      {!!(expiresDate && !redeemedDate) && (
                         <Text style={{ fontSize: 12, color: isExpired ? RED : MUTED }}>
                           · {isExpired ? 'Expired' : 'Expires'} {expiresDate}
                         </Text>
                       )}
                     </View>
-                    {c.orderId && (
+                    {!!(c.orderId) && (
                       <Text style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Order: {c.orderId.slice(0, 8)}…</Text>
                     )}
                   </View>
@@ -568,69 +550,40 @@ export function RewardsTab() {
 
   return (
     <>
-      <View style={[rwStyles.subTabBar, { borderBottomColor: BORDER }]}>
-        {REWARD_TABS.map(t => (
-          <Pressable key={t} onPress={() => { setRTab(t); Haptics.selectionAsync(); }}
-            style={[rwStyles.subTab, rTab === t && { borderBottomColor: BLUE, borderBottomWidth: 2 }]}>
-            <Text style={[rwStyles.subTabText, { color: rTab === t ? BLUE : MUTED }]}>{t}</Text>
-            <View style={[rwStyles.subTabBadge, {
-              backgroundColor: t === 'Deleted'     ? (tabCounts[t] > 0 ? '#FEE2E2' : '#F3F4F6')
-                             : t === 'Deactivated' ? (tabCounts[t] > 0 ? '#FEF9C3' : '#F3F4F6')
-                             : (tabCounts[t] > 0 ? '#DCFCE7' : '#F3F4F6'),
-            }]}>
-              <Text style={[rwStyles.subTabBadgeText, {
-                color: t === 'Deleted'      ? (tabCounts[t] > 0 ? '#991B1B' : MUTED)
-                     : t === 'Deactivated'  ? (tabCounts[t] > 0 ? '#854D0E' : MUTED)
-                     : (tabCounts[t] > 0 ? '#166534' : MUTED),
-              }]}>{tabCounts[t]}</Text>
-            </View>
-          </Pressable>
-        ))}
-      </View>
-
       <FlatList
         data={visibleRewards}
         keyExtractor={r => r.id}
-        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 100 }}
+        contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-        ListHeaderComponent={rTab === 'Active' ? (
-          <Pressable style={[styles.addBtn, { backgroundColor: BLUE }]} onPress={openNew}>
-            <Feather name="plus" size={16} color="#fff" />
-            <Text style={styles.addBtnText}>New Reward</Text>
-          </Pressable>
-        ) : rTab === 'Deleted' && deletedRewards.length > 0 ? (
-          <View style={[rwStyles.purgeNote, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
-            <Feather name="clock" size={14} color={RED} />
-            <Text style={[rwStyles.purgeNoteText, { color: '#991B1B' }]}>
-              Deleted rewards are permanently removed after 14 days.
-            </Text>
+        ListHeaderComponent={
+          <View style={{ gap: 12 }}>
+            <Chips
+              items={REWARD_TABS.map((key) => ({ key, label: `${key} · ${tabCounts[key]}` }))}
+              value={rTab}
+              onChange={setRTab}
+            />
+            {rTab === 'Active' ? <Button title="New reward" icon="plus" onPress={openNew} /> : null}
+            {rTab === 'Deleted' && deletedRewards.length > 0
+              ? <Notice tone="red" icon="clock" text="Deleted rewards are permanently removed after 14 days." />
+              : null}
           </View>
-        ) : null}
+        }
         ListEmptyComponent={
-          <View style={styles.center}>
-            <Feather name={rTab === 'Deleted' ? 'trash-2' : rTab === 'Deactivated' ? 'eye-off' : 'star'} size={32} color={MUTED} />
-            <Text style={styles.emptyText}>
-              {rTab === 'Deleted' ? 'No deleted rewards' : rTab === 'Deactivated' ? 'No deactivated rewards' : 'No active rewards'}
-            </Text>
-          </View>
+          <Empty icon={rTab === 'Deleted' ? 'trash-2' : rTab === 'Deactivated' ? 'eye-off' : 'star'}
+            title={rTab === 'Deleted' ? 'No deleted rewards' : rTab === 'Deactivated' ? 'No deactivated rewards' : 'No active rewards'} />
         }
         renderItem={({ item: r }: { item: DirectorReward }) => {
           const isDeleted = !!r.deletedAt;
           const days      = isDeleted ? daysUntilPurge(r.deletedAt!) : null;
           return (
-            <View style={[styles.card, {
-              backgroundColor: isDeleted ? '#FFF5F5' : '#FFFFFF',
-              borderColor: isDeleted ? '#FCA5A5' : !r.isActive ? '#FDE68A' : BORDER,
+            <Card style={{
+              backgroundColor: isDeleted ? RED_SOFT : CARD,
+              borderColor: isDeleted ? RED : !r.isActive ? AMBER_SOFT : BORDER,
               opacity: isDeleted ? 0.9 : 1,
-            }]}>
+            }}>
               {isDeleted && (
-                <View style={[rwStyles.deletedBanner, { backgroundColor: '#FEE2E2' }]}>
-                  <Feather name="clock" size={12} color={RED} />
-                  <Text style={[rwStyles.deletedBannerText, { color: '#991B1B' }]}>
-                    Permanently deleted in {days} day{days !== 1 ? 's' : ''}
-                  </Text>
-                </View>
+                <Notice tone="red" icon="clock" text={`Permanently deleted in ${days} day${days !== 1 ? 's' : ''}`} />
               )}
               <View style={styles.rewardHeader}>
                 <View style={{ flex: 1 }}>
@@ -639,11 +592,8 @@ export function RewardsTab() {
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
                   <Text style={[styles.rewardPts, { color: isDeleted ? MUTED : BLUE }]}>{r.pointsCost.toLocaleString()} pts</Text>
-                  <View style={[styles.chip, { backgroundColor: isDeleted ? '#FEE2E2' : r.isActive ? '#DCFCE7' : '#FEF9C3', borderColor: 'transparent' }]}>
-                    <Text style={[styles.chipText, { color: isDeleted ? '#991B1B' : r.isActive ? '#166534' : '#854D0E', fontSize: 10 }]}>
-                      {isDeleted ? 'DELETED' : r.isActive ? 'ACTIVE' : 'INACTIVE'}
-                    </Text>
-                  </View>
+                  <Badge label={isDeleted ? 'Deleted' : r.isActive ? 'Active' : 'Inactive'}
+                    tone={isDeleted ? 'red' : r.isActive ? 'green' : 'amber'} />
                 </View>
               </View>
               <View style={styles.rewardMeta}>
@@ -655,30 +605,22 @@ export function RewardsTab() {
                 {r.stock != null && <Text style={styles.rewardMetaText}>· Stock: {r.stock}</Text>}
                 {(r.claimCount ?? 0) > 0 && <Text style={styles.rewardMetaText}>· {r.claimCount} redeemed</Text>}
                 {r.maxPerCustomer != null && (
-                  <View style={[styles.chip, { backgroundColor: '#EEF4FF', borderColor: '#BAD8F7', marginLeft: 2 }]}>
-                    <Text style={[styles.chipText, { color: BLUE, fontSize: 10 }]}>
-                      {r.maxPerCustomer === 1 ? '1× only' : `${r.maxPerCustomer}× max`}
-                    </Text>
-                  </View>
+                  <Badge label={r.maxPerCustomer === 1 ? '1× only' : `${r.maxPerCustomer}× max`} tone="blue" />
                 )}
-                {r.expiresAt && (
-                  <View style={[styles.chip, { backgroundColor: '#FEF9C3', borderColor: '#FDE68A', marginLeft: 2 }]}>
-                    <Text style={[styles.chipText, { color: '#854D0E', fontSize: 10 }]}>
-                      Until {new Date(r.expiresAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </Text>
-                  </View>
+                {!!(r.expiresAt) && (
+                  <Badge label={`Until ${new Date(r.expiresAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`} tone="amber" />
                 )}
               </View>
               <View style={styles.rewardActions}>
                 {isDeleted ? (
                   <>
                     <Pressable onPress={() => { Haptics.selectionAsync(); setClaimsReward(r); }}
-                      style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: '#EBF8FF' }]}>
+                  style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: BLUE_SOFT }]}>
                       <Feather name="users" size={13} color={BLUE} />
                       <Text style={[styles.actionBtnText, { color: BLUE }]}>Claims</Text>
                     </Pressable>
                     <Pressable onPress={() => confirmRestore(r)}
-                      style={[styles.actionBtn, { borderColor: GREEN + '60', backgroundColor: '#F0FDF4', flex: 1 }]}>
+                      style={[styles.actionBtn, { borderColor: GREEN + '60', backgroundColor: GREEN_SOFT, flex: 1 }]}>
                       <Feather name="rotate-ccw" size={13} color={GREEN} />
                       <Text style={[styles.actionBtnText, { color: GREEN }]}>Restore</Text>
                     </Pressable>
@@ -686,37 +628,37 @@ export function RewardsTab() {
                 ) : (
                   <>
                     <Pressable onPress={() => { Haptics.selectionAsync(); setClaimsReward(r); }}
-                      style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: '#EBF8FF' }]}>
+                      style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: BLUE_SOFT }]}>
                       <Feather name="users" size={13} color={BLUE} />
                       <Text style={[styles.actionBtnText, { color: BLUE }]}>Claims</Text>
                     </Pressable>
                     <Pressable onPress={() => openEdit(r)}
-                      style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: '#EBF8FF' }]}>
+                      style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: BLUE_SOFT }]}>
                       <Feather name="edit-2" size={13} color={BLUE} />
                       <Text style={[styles.actionBtnText, { color: BLUE }]}>Edit</Text>
                     </Pressable>
                     {r.isActive ? (
                       <Pressable onPress={() => confirmDeactivate(r)}
-                        style={[styles.actionBtn, { borderColor: AMBER + '60', backgroundColor: '#FFFBEB' }]}>
+                        style={[styles.actionBtn, { borderColor: AMBER + '60', backgroundColor: AMBER_SOFT }]}>
                         <Feather name="eye-off" size={13} color={AMBER} />
                         <Text style={[styles.actionBtnText, { color: AMBER }]}>Deactivate</Text>
                       </Pressable>
                     ) : (
                       <Pressable onPress={() => { Haptics.selectionAsync(); activateMut.mutate(r.id); }}
-                        style={[styles.actionBtn, { borderColor: GREEN + '60', backgroundColor: '#F0FDF4' }]}>
+                        style={[styles.actionBtn, { borderColor: GREEN + '60', backgroundColor: GREEN_SOFT }]}>
                         <Feather name="eye" size={13} color={GREEN} />
                         <Text style={[styles.actionBtnText, { color: GREEN }]}>Activate</Text>
                       </Pressable>
                     )}
                     <Pressable onPress={() => confirmDelete(r)}
-                      style={[styles.actionBtn, { borderColor: '#FCA5A5', backgroundColor: '#FEF2F2' }]}>
+                      style={[styles.actionBtn, { borderColor: RED + '40', backgroundColor: RED_SOFT }]}>
                       <Feather name="trash-2" size={13} color={RED} />
                       <Text style={[styles.actionBtnText, { color: RED }]}>Delete</Text>
                     </Pressable>
                   </>
                 )}
               </View>
-            </View>
+            </Card>
           );
         }}
       />

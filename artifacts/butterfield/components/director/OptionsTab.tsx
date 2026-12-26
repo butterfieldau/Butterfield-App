@@ -7,24 +7,26 @@ import {
 } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import * as T from './kit/theme';
+import { Card } from './kit';
 
-const BG     = '#EFF6FF';
-const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
-const PURPLE = '#8B5CF6';
+const BG = T.BG;
+const CARD = T.CARD;
+const BLUE = T.BLUE;
+const NAVY = T.NAVY;
+const TEXT = T.TEXT;
+const MUTED = T.MUTED;
+const BORDER = T.BORDER;
+const GREEN = T.GREEN;
+const RED = T.RED;
+const AMBER = T.AMBER;
+const PURPLE = T.BLUE;
 
 const CAT_COLORS: Record<string, string> = {
-  cookies: '#F59E0B', coffee: '#8B5CF6', tea: '#22C55E', matcha: '#16A34A',
-  desserts: '#EC4899', bundles: '#1493FF', sandwiches: '#22C55E', merch: '#6B7280',
-  pastries: '#F97316', drinks: '#06B6D4', 'iced-drinks': '#06B6D4',
-  boxes: '#F59E0B', seasonal: '#F97316', specials: '#EF4444', other: '#8E8E93',
+  cookies: T.AMBER, coffee: T.NAVY, tea: T.GREEN, matcha: T.GREEN,
+  desserts: T.SKY, bundles: T.BLUE, sandwiches: T.GREEN, merch: T.MUTED,
+  pastries: T.AMBER, drinks: T.BLUE, 'iced-drinks': T.BLUE,
+  boxes: T.AMBER, seasonal: T.AMBER, specials: T.RED, other: T.MUTED,
 };
 
 const modal = StyleSheet.create({
@@ -32,7 +34,7 @@ const modal = StyleSheet.create({
   closeBtn:    { width: 36, height: 36, borderRadius: 10, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   title:       { flex: 1, fontSize: 17, textAlign: 'center' },
   saveBtn:     { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 12 },
-  saveBtnText: { color: '#fff', fontSize: 14 },
+  saveBtnText: { color: CARD, fontSize: 14 },
 });
 
 const form = StyleSheet.create({
@@ -42,18 +44,10 @@ const form = StyleSheet.create({
   fieldWrap:     { gap: 6 },
   label:         { fontSize: 12 },
   input:         { backgroundColor: BG, borderRadius: 10, paddingHorizontal: 14, paddingTop: 12, borderWidth: 1, borderColor: BORDER, fontSize: 14 },
-  row2:          { flexDirection: 'row', gap: 10 },
   toggleRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: BORDER },
   toggleLabel:   { fontSize: 14 },
   toggleDesc:    { fontSize: 12, marginTop: 2 },
   tagGrid:       { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  uploadArea:    { height: 160, borderRadius: 14, backgroundColor: BLUE + '08', borderWidth: 1.5, borderColor: BLUE + '40', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 4 },
-});
-
-const seg = StyleSheet.create({
-  wrap: { flexDirection: 'row', backgroundColor: BG, borderRadius: 10, padding: 3, borderWidth: 1, borderColor: BORDER, flexWrap: 'wrap', gap: 3 },
-  btn:  { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  text: { fontSize: 12, color: MUTED },
 });
 
 const chip = StyleSheet.create({
@@ -64,7 +58,7 @@ const chip = StyleSheet.create({
 function TagChip({ label, active, color, onPress }: { label: string; active: boolean; color: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[chip.base, { backgroundColor: active ? color : CARD, borderColor: active ? color : BORDER }]}>
-      <Text style={[chip.text, { fontWeight: '500', color: active ? '#fff' : MUTED }]}>{label}</Text>
+      <Text style={[chip.text, { fontWeight: '500', color: active ? CARD : MUTED }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -114,19 +108,7 @@ function Toggle({ label, value, onChange, color, desc }: { label: string; value:
         {desc ? <Text style={[form.toggleDesc, { fontWeight: '400', color: MUTED }]}>{desc}</Text> : null}
       </View>
       <Switch value={value} onValueChange={onChange}
-        trackColor={{ false: BORDER, true: color ?? BLUE }} thumbColor="#fff" ios_backgroundColor="transparent" />
-    </View>
-  );
-}
-
-function Segment({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
-  return (
-    <View style={seg.wrap}>
-      {options.map(opt => (
-        <Pressable key={opt} onPress={() => onChange(opt)} style={[seg.btn, value === opt && { backgroundColor: '#000' }]}>
-          <Text style={[seg.text, { fontWeight: '500' }, value === opt && { color: '#fff' }]}>{opt}</Text>
-        </Pressable>
-      ))}
+        trackColor={{ false: BORDER, true: color ?? BLUE }} thumbColor={CARD} ios_backgroundColor={BG} />
     </View>
   );
 }
@@ -379,7 +361,7 @@ export function OptionsTab() {
           })();
 
           return (
-            <View style={{ backgroundColor: CARD, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, overflow: 'hidden' }}>
+            <Card style={{ padding: 0, overflow: 'hidden' }}>
               <Pressable
                 onPress={() => { Haptics.selectionAsync(); openEditGroup(g); }}
                 style={({ pressed }) => ({
@@ -413,7 +395,7 @@ export function OptionsTab() {
                         <Text style={{ fontSize: 11, fontWeight: '600', color: MUTED }}>{activeOpts.length} option{activeOpts.length !== 1 ? 's' : ''}</Text>
                       </View>
                     )}
-                    {g.isRequired && (
+                    {!!(g.isRequired) && (
                       <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: AMBER + '22' }}>
                         <Text style={{ fontSize: 11, fontWeight: '600', color: AMBER }}>Required</Text>
                       </View>
@@ -422,7 +404,7 @@ export function OptionsTab() {
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                   <Switch value={g.isActive ?? true} onValueChange={() => toggleGroupActive(g)}
-                    trackColor={{ false: BORDER, true: GREEN }} thumbColor="#fff" ios_backgroundColor={BORDER} />
+                    trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} ios_backgroundColor={BORDER} />
                   <Pressable onPress={() => deleteGroup(g)} style={{ padding: 8 }} hitSlop={4}>
                     <Feather name="trash-2" size={15} color={RED} />
                   </Pressable>
@@ -440,7 +422,7 @@ export function OptionsTab() {
               {isExp && g.selectionType !== 'text' && (
                 <View style={{ borderTopWidth: 1, borderTopColor: BORDER, padding: 12, gap: 8 }}>
                   {(g.options ?? []).map((opt: any, oIndex: number) => (
-                    <View key={opt.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: opt.isDefault ? '#F0FFF4' : BG, borderRadius: 10, borderWidth: 1, borderColor: opt.isDefault ? '#86EFAC' : BORDER }}>
+                    <View key={opt.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: opt.isDefault ? T.GREEN_SOFT : BG, borderRadius: 10, borderWidth: 1, borderColor: opt.isDefault ? T.GREEN_ON : BORDER }}>
                       {/* Reorder arrows for option */}
                       <View style={{ gap: 1 }}>
                         <Pressable onPress={() => moveOption(g.id, g.options, oIndex, -1)} hitSlop={4}
@@ -452,7 +434,7 @@ export function OptionsTab() {
                           <Feather name="chevron-down" size={13} color={MUTED} />
                         </Pressable>
                       </View>
-                      {opt.isDefault && <Feather name="check-circle" size={13} color={GREEN} />}
+                      {!!(opt.isDefault) && <Feather name="check-circle" size={13} color={GREEN} />}
                       <Text style={{ flex: 1, fontWeight: '500', color: TEXT, fontSize: 13 }}>{opt.name}</Text>
                       {opt.priceAdjustmentCents !== 0 ? (
                         <Text style={{ fontWeight: '700', color: opt.priceAdjustmentCents > 0 ? GREEN : RED, fontSize: 13 }}>
@@ -479,7 +461,7 @@ export function OptionsTab() {
                   </Pressable>
                 </View>
               )}
-            </View>
+            </Card>
           );
         }}
       />
@@ -518,7 +500,7 @@ export function OptionsTab() {
                 <Text style={[form.toggleLabel, { fontWeight: '500', color: TEXT }]}>Required</Text>
                 <Text style={[form.toggleDesc, { fontWeight: '400', color: MUTED }]}>Customer must select before adding to cart</Text>
               </View>
-              <Switch value={gRequired} onValueChange={setGRequired} trackColor={{ false: BORDER, true: AMBER }} thumbColor="#fff" />
+              <Switch value={gRequired} onValueChange={setGRequired} trackColor={{ false: BORDER, true: AMBER }} thumbColor={CARD} />
             </View>
 
             {categories.length > 0 && (
@@ -653,7 +635,7 @@ export function OptionsTab() {
                 <Text style={[form.toggleLabel, { fontWeight: '500', color: TEXT }]}>Default Selection</Text>
                 <Text style={[form.toggleDesc, { fontWeight: '400', color: MUTED }]}>Pre-selected when the product sheet opens</Text>
               </View>
-              <Switch value={oDefault} onValueChange={setODefault} trackColor={{ false: BORDER, true: GREEN }} thumbColor="#fff" />
+              <Switch value={oDefault} onValueChange={setODefault} trackColor={{ false: BORDER, true: GREEN }} thumbColor={CARD} />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { RefundOperator, RefundEvent } from '@/lib/api';
 import { s } from './reportStyles';
-import { BLUE, AMBER, RED, NAVY, TEXT, MUTED } from './directorColors';
+import { BLUE, AMBER, RED, NAVY, TEXT, MUTED } from './kit/theme';
 import { fmtAUD } from './reportHelpers';
 import ReportSectionHeader from './ReportSectionHeader';
 import StatCard from './StatCard';
@@ -78,14 +78,14 @@ function RefundOperatorsCard({ from, to }: { from: string; to: string }) {
                   <Text style={s.breakSub}>
                     {r.operatorName} · {new Date(r.createdAt).toLocaleDateString([], { day: '2-digit', month: 'short' })}
                   </Text>
-                  {r.orderId && <Text style={[s.breakSub, { fontSize: 10 }]}>Order {r.orderId.slice(0, 12)}…</Text>}
-                  {r.reason && <Text style={[s.breakSub, { fontSize: 10, fontStyle: 'italic' }]}>{r.reason}</Text>}
+                  {!!(r.orderId) && <Text style={[s.breakSub, { fontSize: 10 }]}>Order {r.orderId.slice(0, 12)}…</Text>}
+                  {!!(r.reason) && <Text style={[s.breakSub, { fontSize: 10, fontStyle: 'italic' }]}>{r.reason}</Text>}
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={[s.breakCount, { color: RED }]}>
                     ${(r.refundAmountCents / 100).toFixed(2)}
                   </Text>
-                  {r.refundType && <Text style={[s.breakSub, { fontSize: 10 }]}>{r.refundType}</Text>}
+                  {!!(r.refundType) && <Text style={[s.breakSub, { fontSize: 10 }]}>{r.refundType}</Text>}
                 </View>
               </View>
             </View>

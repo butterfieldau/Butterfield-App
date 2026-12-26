@@ -1,3 +1,4 @@
+import { router } from '@/lib/directorRouter';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState, type ComponentProps } from 'react';
@@ -19,10 +20,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type AccessRole, type DirectorIdentity, type DirectorManager, type DirectorUserSummary } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { PeopleTabs } from '@/components/director/PeopleTabs';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { BG, CARD, BLUE, BLUE_SOFT, NAVY, TEXT, MUTED, BORDER, GREEN, GREEN_SOFT, AMBER, RED } from '@/components/director/kit/theme';
 
-const INDIGO = '#3730A3';
+const INDIGO = BLUE;
+const kitCardStyle = {
+  backgroundColor: CARD, borderColor: BORDER, borderRadius: 22,
+  shadowColor: NAVY, shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.05, shadowRadius: 14, elevation: 1,
+};
 
 type FeatherIconName = ComponentProps<typeof Feather>['name'];
 
@@ -44,12 +51,12 @@ const ALL_PERMISSIONS = [
 ] as const;
 
 const ROLE_OVERVIEW = [
-  { label: 'Manager', color: '#1D4ED8', sub: 'General access to daily operations and reporting.' },
-  { label: 'Supervisor', color: '#7C3AED', sub: 'Team lead style access for oversight and service flow.' },
-  { label: 'Store Manager', color: '#059669', sub: 'Owns one location, staffing, store settings and trade.' },
-  { label: 'Area Manager', color: '#EA580C', sub: 'Oversees multiple stores and cross-location operations.' },
-  { label: 'Director', color: '#DC2626', sub: 'Full business controls across the director portal.' },
-  { label: 'Master', color: '#111827', sub: 'Highest level access, including director management.' },
+  { label: 'Manager', color: BLUE, sub: 'General access to daily operations and reporting.' },
+  { label: 'Supervisor', color: NAVY, sub: 'Team lead style access for oversight and service flow.' },
+  { label: 'Store Manager', color: GREEN, sub: 'Owns one location, staffing, store settings and trade.' },
+  { label: 'Area Manager', color: AMBER, sub: 'Oversees multiple stores and cross-location operations.' },
+  { label: 'Director', color: RED, sub: 'Full business controls across the director portal.' },
+  { label: 'Master', color: NAVY, sub: 'Highest level access, including director management.' },
 ] as const;
 
 const PORTAL_ACCESS = [
@@ -62,12 +69,12 @@ const PORTAL_ACCESS = [
 ] as const;
 
 const ACCESS_ROLE_OPTIONS: { key: AccessRole; label: string; color: string }[] = [
-  { key: 'manager', label: 'Manager', color: '#1D4ED8' },
-  { key: 'supervisor', label: 'Supervisor', color: '#7C3AED' },
-  { key: 'store_manager', label: 'Store Manager', color: '#059669' },
-  { key: 'area_manager', label: 'Area Manager', color: '#EA580C' },
-  { key: 'director', label: 'Director', color: '#DC2626' },
-  { key: 'master', label: 'Master', color: '#111827' },
+  { key: 'manager', label: 'Manager', color: BLUE },
+  { key: 'supervisor', label: 'Supervisor', color: NAVY },
+  { key: 'store_manager', label: 'Store Manager', color: GREEN },
+  { key: 'area_manager', label: 'Area Manager', color: AMBER },
+  { key: 'director', label: 'Director', color: RED },
+  { key: 'master', label: 'Master', color: NAVY },
 ] as const;
 
 type ManagerFormData = { name: string; email: string; password: string; notes: string };
@@ -257,7 +264,9 @@ export default function DirectorRolesSettingsPage() {
   const isLoading = loadingManagers || loadingStaffList || (isMaster && loadingDirectors);
 
   return (
-    <DirectorStandaloneScreen title="Roles & Permissions">
+    <DirectorStandaloneScreen title="Roles & Permissions" headerBottom={
+      <PeopleTabs value="Roles" onChange={(tab) => { if (tab !== 'Roles') router.replace({ pathname: '/(director)/users', params: { tab } } as any); }} />
+    }>
 
       {isLoading ? (
         <View style={styles.center}>
@@ -265,12 +274,12 @@ export default function DirectorRolesSettingsPage() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-          <View style={[styles.card, { backgroundColor: '#EEF4FF', borderColor: '#C7D2FE' }]}>
+          <View style={[styles.card, kitCardStyle, { backgroundColor: BLUE_SOFT, borderColor: BLUE }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Feather name="shield" size={16} color={INDIGO} />
               <Text style={{ fontSize: 14, fontWeight: '700', color: INDIGO }}>One place for access control</Text>
             </View>
-            <Text style={{ fontSize: 12, color: '#4F46E5', lineHeight: 18 }}>
+            <Text style={{ fontSize: 12, color: BLUE, lineHeight: 18 }}>
               Promote staff, add managers, adjust portal access, and keep role control tidy here instead of jumping between old screens.
             </Text>
           </View>
@@ -278,7 +287,7 @@ export default function DirectorRolesSettingsPage() {
           <SectionTitle>ROLE TYPES</SectionTitle>
           <View style={{ gap: 10 }}>
             {ROLE_OVERVIEW.map((role) => (
-              <View key={role.label} style={styles.card}>
+              <View key={role.label} style={[styles.card, kitCardStyle]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={[styles.roleDot, { backgroundColor: role.color }]} />
                   <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{role.label}</Text>
@@ -290,7 +299,7 @@ export default function DirectorRolesSettingsPage() {
 
           <SectionTitle>STAFF ROLES</SectionTitle>
           <Pressable onPress={() => { Haptics.selectionAsync(); setCreateModal(true); }} style={[styles.primaryBtn, { backgroundColor: INDIGO }]}>
-            <Feather name="user-plus" size={17} color="#fff" />
+            <Feather name="user-plus" size={17} color={CARD} />
             <Text style={styles.primaryBtnText}>Create Role Account</Text>
           </Pressable>
           <Text style={{ fontSize: 12, color: MUTED, lineHeight: 18, marginTop: -6 }}>
@@ -299,13 +308,13 @@ export default function DirectorRolesSettingsPage() {
 
           <SectionTitle>STAFF TO PROMOTE</SectionTitle>
           {staffCandidates.length === 0 ? (
-            <View style={styles.card}>
+            <View style={[styles.card, kitCardStyle]}>
               <Text style={styles.emptyText}>No staff accounts are waiting for manager access.</Text>
             </View>
           ) : (
             <View style={{ gap: 10 }}>
               {staffCandidates.map((person) => (
-                <View key={person.id} style={styles.card}>
+                <View key={person.id} style={[styles.card, kitCardStyle]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{person.name}</Text>
@@ -314,7 +323,7 @@ export default function DirectorRolesSettingsPage() {
                     <Pressable
                       onPress={() => handlePromoteStaff(person.id, person.name)}
                       disabled={promotingId === person.id}
-                      style={[styles.actionBtn, { borderColor: GREEN + '50', backgroundColor: '#F0FDF4' }]}
+                      style={[styles.actionBtn, { borderColor: GREEN, backgroundColor: GREEN_SOFT }]}
                     >
                       {promotingId === person.id ? (
                         <ActivityIndicator size="small" color={GREEN} />
@@ -334,11 +343,11 @@ export default function DirectorRolesSettingsPage() {
           <SectionTitle>ROLES & PERMISSIONS</SectionTitle>
           <View style={{ gap: 10 }}>
             {managers.length === 0 ? (
-              <View style={styles.card}>
+              <View style={[styles.card, kitCardStyle]}>
                 <Text style={styles.emptyText}>No leadership accounts yet. Create one above and their permission groups will appear here.</Text>
               </View>
             ) : managers.map((manager) => (
-              <View key={manager.id} style={styles.card}>
+              <View key={manager.id} style={[styles.card, kitCardStyle]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{manager.name}</Text>
@@ -349,7 +358,7 @@ export default function DirectorRolesSettingsPage() {
                   </Pressable>
                 </View>
 
-                <View style={[styles.chip, { backgroundColor: INDIGO + '12', borderColor: INDIGO + '30', alignSelf: 'flex-start' }]}>
+                <View style={[styles.chip, { backgroundColor: BLUE_SOFT, borderColor: BLUE, alignSelf: 'flex-start' }]}>
                   <Text style={[styles.chipText, { color: INDIGO }]}>{ACCESS_ROLE_OPTIONS.find((option) => option.key === (manager.accessRole ?? 'manager'))?.label ?? 'Manager'}</Text>
                 </View>
 
@@ -384,7 +393,7 @@ export default function DirectorRolesSettingsPage() {
                           value={editPerms.includes(permission.key)}
                           onValueChange={() => togglePerm(editPerms, permission.key, setEditPerms)}
                           trackColor={{ false: BORDER, true: INDIGO }}
-                          thumbColor="#fff"
+                          thumbColor={CARD}
                           ios_backgroundColor={BORDER}
                         />
                       </View>
@@ -398,7 +407,7 @@ export default function DirectorRolesSettingsPage() {
                         disabled={savingPerms}
                         style={[styles.primaryBtn, { flex: 1, backgroundColor: INDIGO, paddingVertical: 12 }]}
                       >
-                        {savingPerms ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.primaryBtnText}>Save Access</Text>}
+                        {savingPerms ? <ActivityIndicator size="small" color={CARD} /> : <Text style={styles.primaryBtnText}>Save Access</Text>}
                       </Pressable>
                     </View>
                   </View>
@@ -409,7 +418,7 @@ export default function DirectorRolesSettingsPage() {
                         <Text style={{ fontSize: 12, color: AMBER }}>No access assigned yet.</Text>
                       ) : (
                         (manager.permissions as string[]).map((permission) => (
-                          <View key={permission} style={[styles.chip, { backgroundColor: INDIGO + '12', borderColor: INDIGO + '30' }]}>
+                          <View key={permission} style={[styles.chip, { backgroundColor: BLUE_SOFT, borderColor: BLUE }]}>
                             <Text style={[styles.chipText, { color: INDIGO }]}>{permission}</Text>
                           </View>
                         ))
@@ -436,7 +445,7 @@ export default function DirectorRolesSettingsPage() {
           <SectionTitle>PORTAL ACCESS</SectionTitle>
           <View style={{ gap: 10 }}>
             {PORTAL_ACCESS.map((item) => (
-              <View key={item.role} style={styles.card}>
+              <View key={item.role} style={[styles.card, kitCardStyle]}>
                 <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{item.role}</Text>
                 <Text style={{ fontSize: 12, color: MUTED, lineHeight: 18 }}>{item.access}</Text>
               </View>
@@ -446,13 +455,13 @@ export default function DirectorRolesSettingsPage() {
           {isMaster ? (
             <>
               <SectionTitle>DIRECTOR & MASTER</SectionTitle>
-              <Pressable onPress={() => { Haptics.selectionAsync(); setCreateDirectorModal(true); }} style={[styles.primaryBtn, { backgroundColor: PURPLE }]}>
-                <Feather name="shield" size={17} color="#fff" />
+              <Pressable onPress={() => { Haptics.selectionAsync(); setCreateDirectorModal(true); }} style={[styles.primaryBtn, { backgroundColor: BLUE }]}>
+                <Feather name="shield" size={17} color={CARD} />
                 <Text style={styles.primaryBtnText}>Add Director</Text>
               </Pressable>
               <View style={{ gap: 10 }}>
                 {directors.map((director) => (
-                  <View key={director.id} style={styles.card}>
+                  <View key={director.id} style={[styles.card, kitCardStyle]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{director.name}</Text>
@@ -462,8 +471,8 @@ export default function DirectorRolesSettingsPage() {
                         <Feather name="trash-2" size={18} color={RED} />
                       </Pressable>
                     </View>
-                    <View style={[styles.chip, { backgroundColor: PURPLE + '14', borderColor: PURPLE + '30', alignSelf: 'flex-start' }]}>
-                      <Text style={[styles.chipText, { color: PURPLE }]}>Director</Text>
+                    <View style={[styles.chip, { backgroundColor: BLUE_SOFT, borderColor: BLUE }]}>
+                      <Text style={[styles.chipText, { color: BLUE }]}>Director</Text>
                     </View>
                   </View>
                 ))}
@@ -532,7 +541,7 @@ export default function DirectorRolesSettingsPage() {
                     value={formPerms.includes(permission.key)}
                     onValueChange={() => togglePerm(formPerms, permission.key, setFormPerms)}
                     trackColor={{ false: BORDER, true: INDIGO }}
-                    thumbColor="#fff"
+                    thumbColor={CARD}
                     ios_backgroundColor={BORDER}
                   />
                 </View>
@@ -601,7 +610,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
   },
-  primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  primaryBtnText: { color: CARD, fontSize: 15, fontWeight: '700' },
   secondaryBtn: {
     minHeight: 48,
     borderRadius: 12,
@@ -610,7 +619,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    backgroundColor: '#fff',
+    backgroundColor: CARD,
   },
   secondaryBtnText: { fontSize: 14, fontWeight: '600' },
   actionBtn: {
@@ -671,6 +680,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 14,
     color: TEXT,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: BG,
   },
 });

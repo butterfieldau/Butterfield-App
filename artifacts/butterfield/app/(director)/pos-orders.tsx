@@ -3,7 +3,6 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Modal,
   Platform,
@@ -19,22 +18,9 @@ import { api } from '@/lib/api';
 import type { PosTransaction } from '@/lib/api';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, BORD, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { Badge, Card, Empty, ErrorState, Hero, Loading, Notice, Stats } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  received:   { bg: '#DCFCE7', text: '#166534' },
-  completed:  { bg: '#F3F4F6', text: '#6B7280' },
-  refunded:   { bg: '#F3E8FF', text: '#6B21A8' },
-  voided:     { bg: '#FEE2E2', text: '#991B1B' },
-  cancelled:  { bg: '#FEE2E2', text: '#991B1B' },
-};
-
-const METHOD_CONFIG: Record<string, { label: string; color: string }> = {
-  eftpos: { label: 'EFTPOS',  color: BLUE   },
-  cash:   { label: 'Cash',    color: GREEN  },
-  split:  { label: 'Split',   color: PURPLE },
-  other:  { label: 'Other',   color: AMBER  },
-};
 
 // ── Sydney-aware date helpers ─────────────────────────────────────────────────
 
@@ -85,12 +71,12 @@ function fmtCents(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-function getPaymentLabel(tx: PosTransaction): { label: string; color: string } {
+function getPaymentLabel(tx: PosTransaction): { label: string; tone: 'blue' | 'green' | 'amber' } {
   if (tx.splitPayments && Array.isArray(tx.splitPayments) && tx.splitPayments.length > 1) {
-    return METHOD_CONFIG.split;
+    return { label: 'Split', tone: 'blue' };
   }
   const pm = (tx.paymentMethod ?? 'eftpos').toLowerCase();
-  return METHOD_CONFIG[pm] ?? { label: pm.toUpperCase(), color: MUTED };
+  return { label: pm.toUpperCase(), tone: pm === 'cash' ? 'green' : pm === 'other' ? 'amber' : 'blue' };
 }
 
 function summariseItems(items: any[]): string {
@@ -107,72 +93,66 @@ function summariseItems(items: any[]): string {
 // ── Card component ────────────────────────────────────────────────────────────
 
 function PosCard({ tx }: { tx: PosTransaction }) {
-  const statusStyle = STATUS_COLORS[tx.status] ?? { bg: '#F3F4F6', text: '#6B7280' };
+  const statusTone = tx.status === 'completed' ? 'green' : ['refunded', 'voided', 'cancelled'].includes(tx.status) ? 'red' : 'blue';
   const payMethod = getPaymentLabel(tx);
   const hasExtras = tx.tipCents > 0 || tx.surchargeCents > 0 || tx.discountCents > 0;
 
   return (
-    <View style={s.card}>
-      <View style={s.cardHeader}>
+    <Card style={{ padding: 14, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={s.orderNum}>{tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase()}</Text>
-            <View style={[s.pill, { backgroundColor: statusStyle.bg }]}>
-              <Text style={[s.pillText, { color: statusStyle.text }]}>
-                {tx.status.charAt(0).toUpperCase() + tx.status.slice(1)}
-              </Text>
-            </View>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: T.NAVY }}>{tx.orderNumber ?? tx.id.slice(0, 8).toUpperCase()}</Text>
+            <Badge label={tx.status.charAt(0).toUpperCase() + tx.status.slice(1)} tone={statusTone} />
           </View>
-          <Text style={s.timestamp}>{fmtTime(tx.createdAt)}</Text>
+          <Text style={{ fontSize: 12, color: T.MUTED }}>{fmtTime(tx.createdAt)}</Text>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Text style={s.total}>{fmtCents(tx.totalCents)}</Text>
-          <View style={[s.pill, { backgroundColor: payMethod.color + '18' }]}>
-            <Text style={[s.pillText, { color: payMethod.color }]}>{payMethod.label}</Text>
-          </View>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: T.NAVY }}>{fmtCents(tx.totalCents)}</Text>
+          <Badge label={payMethod.label} tone={payMethod.tone} />
         </View>
       </View>
 
-      <View style={s.divider} />
+      <View style={{ height: 1, backgroundColor: T.DIVIDER }} />
 
-      <Text style={s.items} numberOfLines={2}>
+      <Text style={{ fontSize: 13, color: T.MUTED, lineHeight: 18 }} numberOfLines={2}>
         {summariseItems(tx.items)}
       </Text>
 
       {Array.isArray(tx.splitPayments) && tx.splitPayments.length > 0 && (
-        <Text style={{ fontSize: 11, color: PURPLE, fontWeight: '600' }}>
+        <Text style={{ fontSize: 11, color: T.BLUE, fontWeight: '600' }}>
           {tx.splitPayments.map((sp: any) => `${sp?.method === 'cash' ? 'Cash' : sp?.method === 'other' ? 'Other' : 'EFTPOS'} ${fmtCents(Number(sp?.amountCents ?? 0))}`).join(' · ')}
         </Text>
       )}
 
       {hasExtras && (
-        <View style={s.extraRow}>
+        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
           {tx.discountCents > 0 && (
-            <Text style={[s.extraText, { color: GREEN }]}>−{fmtCents(tx.discountCents)} disc</Text>
+            <Text style={{ fontSize: 12, color: T.GREEN }}>−{fmtCents(tx.discountCents)} disc</Text>
           )}
           {tx.surchargeCents > 0 && (
-            <Text style={s.extraText}>+{fmtCents(tx.surchargeCents)} surcharge</Text>
+            <Text style={{ fontSize: 12, color: T.MUTED }}>+{fmtCents(tx.surchargeCents)} surcharge</Text>
           )}
           {tx.tipCents > 0 && (
-            <Text style={[s.extraText, { color: AMBER }]}>+{fmtCents(tx.tipCents)} tip</Text>
+            <Text style={{ fontSize: 12, color: T.AMBER }}>+{fmtCents(tx.tipCents)} tip</Text>
           )}
         </View>
       )}
 
       {tx.operatorName || tx.notes ? (
-        <View style={s.footerRow}>
+        <View style={{ gap: 4 }}>
           {tx.operatorName ? (
-            <View style={s.operatorRow}>
-              <Feather name="user" size={11} color={MUTED} />
-              <Text style={s.operatorText}>{tx.operatorName}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Feather name="user" size={11} color={T.MUTED} />
+              <Text style={{ fontSize: 12, color: T.MUTED }}>{tx.operatorName}</Text>
             </View>
           ) : null}
           {tx.notes ? (
-            <Text style={s.notes} numberOfLines={1}>"{tx.notes}"</Text>
+            <Text style={{ fontSize: 12, color: T.MUTED, fontStyle: 'italic' }} numberOfLines={1}>"{tx.notes}"</Text>
           ) : null}
         </View>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
@@ -237,13 +217,13 @@ export default function PosOrdersScreen() {
       {/* Day navigation strip */}
       <View style={s.dayNav}>
         <Pressable onPress={goBack} style={s.dayArrow} hitSlop={12}>
-          <Feather name="chevron-left" size={22} color={TEXT} />
+          <Feather name="chevron-left" size={22} color={T.NAVY} />
         </Pressable>
 
         <Pressable style={s.dayLabelWrap} onPress={() => setShowPicker(true)}>
-          <Feather name="calendar" size={13} color={MUTED} style={{ marginRight: 5 }} />
+          <Feather name="calendar" size={13} color={T.MUTED} style={{ marginRight: 5 }} />
           <Text style={s.dayLabel}>{formatDayLabel(selectedDate)}</Text>
-          <Feather name="chevron-down" size={13} color={MUTED} style={{ marginLeft: 4 }} />
+          <Feather name="chevron-down" size={13} color={T.MUTED} style={{ marginLeft: 4 }} />
         </Pressable>
 
         <Pressable
@@ -252,7 +232,7 @@ export default function PosOrdersScreen() {
           disabled={isToday}
           hitSlop={12}
         >
-          <Feather name="chevron-right" size={22} color={isToday ? BORD : TEXT} />
+          <Feather name="chevron-right" size={22} color={isToday ? T.BORDER : T.TEXT} />
         </Pressable>
       </View>
 
@@ -277,7 +257,7 @@ export default function PosOrdersScreen() {
                   setSelectedDate(sydneyDateStr(d));
                   setShowPicker(false);
                 }}
-                accentColor={BLUE}
+                accentColor={T.BLUE}
                 maxDate={dateStrToLocal(todayStr)}
               />
             </View>
@@ -295,39 +275,17 @@ export default function PosOrdersScreen() {
       )}
 
       {/* Info banner */}
-      <View style={s.banner}>
-        <Feather name="info" size={14} color={BLUE} />
-        <Text style={s.bannerText}>
-          POS transactions are managed from the POS terminal. Status updates and refunds must be processed there.
-        </Text>
+      <View style={{ paddingHorizontal: 18, paddingBottom: 10 }}>
+        <Notice tone="blue" icon="info" text="POS transactions are managed from the POS terminal. Status updates and refunds must be processed there." />
       </View>
 
       {isLoading && !refreshing ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={BLUE} size="large" />
-        </View>
+        <Loading />
       ) : error ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <Feather name="alert-circle" size={32} color={RED} />
-          <Text style={{ color: RED, marginTop: 12, textAlign: 'center', fontSize: 14 }}>
-            Failed to load POS transactions
-          </Text>
-          <Pressable onPress={onRefresh} style={{ marginTop: 16, paddingHorizontal: 20, paddingVertical: 10, backgroundColor: BLUE, borderRadius: 10 }}>
-            <Text style={{ color: '#fff', fontWeight: '600' }}>Retry</Text>
-          </Pressable>
-        </View>
+        <ErrorState message="Failed to load POS transactions" onRetry={onRefresh} />
       ) : transactions.length === 0 ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <Feather name="monitor" size={40} color={MUTED} />
-          <Text style={{ color: MUTED, marginTop: 12, fontSize: 15, fontWeight: '600' }}>
-            {isToday ? 'No POS transactions yet today' : 'No transactions on this day'}
-          </Text>
-          <Text style={{ color: MUTED, marginTop: 4, fontSize: 13, textAlign: 'center' }}>
-            {isToday
-              ? 'Transactions processed at the terminal will appear here.'
-              : 'Use the arrows or tap the date to navigate to another day.'}
-          </Text>
-        </View>
+        <Empty icon="monitor" title={isToday ? 'No POS transactions yet today' : 'No transactions on this day'}
+          text={isToday ? 'Transactions processed at the terminal will appear here.' : 'Use the arrows or tap the date to navigate to another day.'} />
       ) : (
         <FlatList
           data={transactions}
@@ -336,16 +294,12 @@ export default function PosOrdersScreen() {
           contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 32 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.BLUE} />
           }
           ListHeaderComponent={
-            <View style={s.summaryRow}>
-              <Text style={s.count}>
-                {transactions.length} transaction{transactions.length !== 1 ? 's' : ''}
-              </Text>
-              {dailyRevenue > 0 && (
-                <Text style={s.revenue}>{fmtCents(dailyRevenue)}</Text>
-              )}
+            <View style={{ gap: 12 }}>
+              <Hero label="Sales" value={fmtCents(dailyRevenue)} note={formatDayLabel(selectedDate)} />
+              <Stats items={[{ label: 'Transactions', value: transactions.length }]} />
             </View>
           }
         />
@@ -357,31 +311,13 @@ export default function PosOrdersScreen() {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  header: {
-    backgroundColor: BG,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    gap: 4,
-  },
-  headerBadge: {
-    backgroundColor: RED,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    alignSelf: 'flex-start',
-    marginBottom: 4,
-  },
-  headerBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  headerTitle:     { color: '#fff', fontSize: 24, fontWeight: '700' },
-  headerSub:       { color: 'rgba(255,255,255,0.65)', fontSize: 13 },
-
   dayNav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: CARD,
+    backgroundColor: T.CARD,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: BORD,
+    borderBottomColor: T.BORDER,
     paddingHorizontal: 8,
     paddingVertical: 10,
   },
@@ -398,16 +334,16 @@ const s = StyleSheet.create({
   dayLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: TEXT,
+    color: T.TEXT,
   },
 
   pickerOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: `${T.NAVY}80`,
     justifyContent: 'flex-end',
   },
   pickerSheet: {
-    backgroundColor: CARD,
+    backgroundColor: T.CARD,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingBottom: 32,
@@ -419,56 +355,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: BORD,
+    borderBottomColor: T.BORDER,
   },
-  pickerTitle: { fontSize: 16, fontWeight: '600', color: TEXT },
-  pickerDone:  { fontSize: 16, fontWeight: '600', color: BLUE },
-
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#EFF6FF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#BFDBFE',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  bannerText: { flex: 1, fontSize: 12, color: '#1E40AF', lineHeight: 18 },
-
-  summaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  count:   { fontSize: 12, color: MUTED, fontWeight: '600' },
-  revenue: { fontSize: 13, color: TEXT, fontWeight: '700' },
-
-  card: {
-    backgroundColor: CARD,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: BORD,
-    gap: 8,
-  },
-  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  orderNum:   { fontSize: 15, fontWeight: '700', color: TEXT },
-  timestamp:  { fontSize: 12, color: MUTED },
-  total:      { fontSize: 17, fontWeight: '700', color: TEXT },
-  items:      { fontSize: 13, color: MUTED, lineHeight: 18 },
-
-  pill:     { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, alignSelf: 'flex-start' },
-  pillText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
-
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: BORD },
-
-  extraRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  extraText:{ fontSize: 12, color: MUTED },
-
-  footerRow:    { gap: 4 },
-  operatorRow:  { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  operatorText: { fontSize: 12, color: MUTED },
-  notes:        { fontSize: 12, color: MUTED, fontStyle: 'italic' },
+  pickerTitle: { fontSize: 16, fontWeight: '600', color: T.TEXT },
+  pickerDone:  { fontSize: 16, fontWeight: '600', color: T.BLUE },
 });

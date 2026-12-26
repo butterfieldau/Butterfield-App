@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { s } from './reportStyles';
-import { BLUE } from './directorColors';
+import { BLUE } from './kit/theme';
 
 export default function SectionLoader() {
   return (

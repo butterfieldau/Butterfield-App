@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewStyle } from 'react-native';
 import { formatTime12, parseTimeInput } from '@/lib/timeInput';
-import { BG, BLUE, BLUE_SOFT, BORDER, CARD, MUTED, RED, TEXT } from './workforceTheme';
+import { BG, BLUE, BLUE_SOFT, BORDER, CARD, MUTED, NAVY, RED, TEXT } from './kit/theme';
 import { Button } from './workforceUI';
 
 const ROW = 36;
@@ -181,7 +181,7 @@ const s = StyleSheet.create({
   wheelRow:        { height: ROW, alignItems: 'center', justifyContent: 'center' },
   wheelText:       { fontSize: 17, color: MUTED },
   wheelTextActive: { fontSize: 20, fontWeight: '800', color: TEXT },
-  overlay:         { zIndex: 100, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(16,37,63,0.45)' },
+  overlay:         { zIndex: 100, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: `${NAVY}73` },
   sheet:           { width: '100%', maxWidth: 340, backgroundColor: CARD, borderRadius: 22, padding: 16, gap: 12 },
   sheetTitle:      { fontSize: 17, fontWeight: '800', color: TEXT },
 });

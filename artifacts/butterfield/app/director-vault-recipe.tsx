@@ -8,30 +8,31 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVault } from '@/context/VaultContext';
 import { api } from '@/lib/api';
+import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { HeaderButton, Loading, Hero } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
-const BG      = '#FFFFFF';
-const SURFACE = '#F5F6FA';
-const SURF2   = '#EBEBEF';
-const BORD    = '#E5E7EB';
-const TEXT    = '#1A1A1A';
-const TEXTD   = '#6B7280';
-const MUTED   = '#9CA3AF';
-const GOLD    = '#40C0F2';
-const GOLD_BG = '#EDF8FE';
-const ERROR   = '#EF4444';
+const BG = T.BG;
+const SURFACE = T.RAISED;
+const SURF2 = T.TRACK;
+const BORD = T.BORDER;
+const TEXT = T.TEXT;
+const TEXTD = T.MUTED;
+const MUTED = T.FAINT;
+const GOLD = T.BLUE;
+const GOLD_BG = T.BLUE_SOFT;
+const ERROR = T.RED;
 
 const CATEGORY_COLORS: Record<string, string> = {
-  cookies: '#C9A84C', coffee: '#92400E', desserts: '#BE185D', sauces: '#065F46', seasonal: '#1D4ED8',
+  cookies: T.AMBER, coffee: T.NAVY, desserts: T.RED, sauces: T.GREEN, seasonal: T.BLUE,
 };
 
 function fmt(cents: number) { return `$${(cents / 100).toFixed(2)}`; }
@@ -48,7 +49,6 @@ type Recipe = {
 };
 
 export default function VaultRecipeScreen() {
-  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { isUnlocked, vaultToken, resetInactivityTimer } = useVault();
   const queryClient = useQueryClient();
@@ -122,41 +122,24 @@ export default function VaultRecipeScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={[s.container, { paddingTop: insets.top }]} onTouchStart={resetInactivityTimer}>
-      <StatusBar barStyle="dark-content" backgroundColor={BG} />
-
-      {/* Header */}
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.backBtn}>
-          <Feather name="chevron-left" size={22} color={MUTED} />
-        </Pressable>
-        <Text style={s.headerTitle} numberOfLines={1}>Recipe Detail</Text>
-        {recipe ? (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Pressable
-              onPress={() => {
-                Haptics.selectionAsync();
-                router.push({ pathname: '/director-vault-recipe-edit', params: { id: recipe.id } } as any);
-              }}
-              style={s.iconBtn}
-            >
-              <Feather name="edit-2" size={16} color={GOLD} />
-            </Pressable>
-            <Pressable onPress={handleArchive} style={[s.iconBtn, { borderColor: ERROR + '44', backgroundColor: ERROR + '08' }]}>
-              <Feather name="archive" size={16} color={ERROR} />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
+    <DirectorStandaloneScreen title={recipe?.name ?? 'Recipe Detail'} subtitle={recipe ? `${recipe.yieldCount} ${recipe.yieldUnit}` : undefined}
+      headerRight={recipe ? <View style={{ flexDirection: 'row', gap: 8 }}>
+        <HeaderButton icon="edit-2" label="Edit recipe" onPress={() => {
+          Haptics.selectionAsync();
+          router.push({ pathname: '/director-vault-recipe-edit', params: { id: recipe.id } } as any);
+        }} />
+        <HeaderButton icon="archive" label="Archive recipe" onPress={handleArchive} />
+      </View> : undefined}>
+    <View style={{ flex: 1 }} onTouchStart={resetInactivityTimer}>
 
       {isLoading && (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: MUTED }}>Loading…</Text>
+          <Loading />
         </View>
       )}
 
       {recipe && (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 40 }}>
+        <ScrollView contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 40 }}>
           {/* Recipe metadata */}
           <View style={s.metaCard}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
@@ -164,8 +147,8 @@ export default function VaultRecipeScreen() {
                 <View style={[
                   s.catBadge,
                   {
-                    backgroundColor: (CATEGORY_COLORS[recipe.category] ?? GOLD) + '18',
-                    borderColor: (CATEGORY_COLORS[recipe.category] ?? GOLD) + '44',
+                    backgroundColor: GOLD_BG,
+                    borderColor: T.BORDER,
                     alignSelf: 'flex-start', marginBottom: 8,
                   }
                 ]}>
@@ -236,17 +219,8 @@ export default function VaultRecipeScreen() {
           </View>
 
           {/* Cost summary */}
-          <View style={s.costCard}>
-            <Text style={s.sectionLabel}>COST SUMMARY</Text>
-            <View style={s.costRow}>
-              <Text style={s.costLabel}>Total Batch Cost</Text>
-              <Text style={s.costValue}>{fmt(totalBatchCostCents)}</Text>
-            </View>
-            <View style={[s.costRow, { borderTopWidth: 1, borderTopColor: BORD, paddingTop: 10 }]}>
-              <Text style={s.costLabel}>Cost per {recipe.yieldUnit.replace(/s$/, '')}</Text>
-              <Text style={[s.costValue, { color: GOLD }]}>{fmt(Math.round(costPerItem))}</Text>
-            </View>
-          </View>
+          <Hero label="Batch cost" value={fmt(totalBatchCostCents)}
+            note={`${fmt(Math.round(costPerItem))} per ${recipe.yieldUnit.replace(/s$/, '')}`} />
 
           {/* Margin calculator */}
           <View style={s.marginCard}>
@@ -271,8 +245,8 @@ export default function VaultRecipeScreen() {
               </Pressable>
             </View>
             {margin !== null && (
-              <View style={[s.marginResult, { backgroundColor: margin > 0 ? '#16A34A12' : ERROR + '12' }]}>
-                <Text style={[s.marginPct, { color: margin > 0 ? '#16A34A' : ERROR }]}>
+              <View style={[s.marginResult, { backgroundColor: margin > 0 ? T.GREEN_SOFT : T.RED_SOFT }]}>
+                <Text style={[s.marginPct, { color: margin > 0 ? T.GREEN : ERROR }]}>
                   {margin.toFixed(1)}%
                 </Text>
                 <Text style={s.marginLabel}>gross margin</Text>
@@ -282,24 +256,19 @@ export default function VaultRecipeScreen() {
         </ScrollView>
       )}
     </View>
+    </DirectorStandaloneScreen>
     </KeyboardAvoidingView>
   );
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 10, borderBottomWidth: 1, borderBottomColor: BORD },
-  backBtn: { padding: 6 },
-  iconBtn: { padding: 8, borderRadius: 10, backgroundColor: GOLD_BG, borderWidth: 1, borderColor: GOLD + '44' },
-  headerTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: TEXT },
-
-  metaCard: { backgroundColor: SURFACE, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: BORD, gap: 12 },
+  metaCard: { backgroundColor: SURFACE, borderRadius: T.RADIUS.card, padding: 16, borderWidth: 1, borderColor: BORD, gap: 12 },
   catBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, borderWidth: 1 },
   catBadgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
   recipeName: { fontSize: 22, fontWeight: '700', color: TEXT },
   recipeDesc: { fontSize: 14, color: TEXTD, lineHeight: 20, marginTop: 4 },
   metaGrid: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: GOLD_BG, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: GOLD + '22' },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: GOLD_BG, borderRadius: T.RADIUS.control, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: T.BORDER },
   metaLabel: { fontSize: 11, color: MUTED },
   metaValue: { fontSize: 13, fontWeight: '600', color: TEXT },
   notesBox: { backgroundColor: BG, borderRadius: 10, padding: 12, borderLeftWidth: 3, borderLeftColor: GOLD, borderWidth: 1, borderColor: BORD },
@@ -314,17 +283,13 @@ const s = StyleSheet.create({
   tableRowAlt: { backgroundColor: SURF2 },
   cellText: { fontSize: 12, color: TEXTD },
 
-  costCard: { backgroundColor: SURFACE, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: BORD, gap: 10 },
-  costRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   costLabel: { fontSize: 14, color: TEXTD },
-  costValue: { fontSize: 18, fontWeight: '700', color: TEXT },
-
-  marginCard: { backgroundColor: SURFACE, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: BORD, gap: 10 },
+  marginCard: { backgroundColor: T.CARD, borderRadius: T.RADIUS.card, padding: 16, borderWidth: 1, borderColor: BORD, gap: 10, ...T.SHADOW },
   marginInputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: BG, borderRadius: 10, borderWidth: 1, borderColor: BORD },
   dollarSign: { fontSize: 18, color: GOLD, paddingLeft: 12, fontWeight: '600' },
   marginInput: { flex: 1, fontSize: 18, color: TEXT, padding: 12, fontWeight: '600' },
   savePriceBtn: { backgroundColor: GOLD, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10, margin: 6 },
-  savePriceBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  savePriceBtnText: { color: T.CARD, fontSize: 14, fontWeight: '700' },
   marginResult: { borderRadius: 12, padding: 16, alignItems: 'center', gap: 4 },
   marginPct: { fontSize: 32, fontWeight: '800' },
   marginLabel: { fontSize: 13, color: TEXTD },

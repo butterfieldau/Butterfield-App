@@ -15,19 +15,8 @@ import { PeopleDirectoryState, PeopleProfileNav } from './PeopleDirectoryCompone
 import { AddressSearchInput } from '@/components/AddressSearchInput';
 import type { DirectorUserSummary, PricingTier, WholesaleAccount, WholesaleCard } from '@/lib/api';
 import { wdl, modal } from '@/components/director/usersStyles';
+import { AMBER, AMBER_SOFT, BG, BLUE, BLUE_SOFT, BORDER, CARD, GREEN, GREEN_SOFT, MUTED, NAVY, RED, RED_SOFT, TEXT, TRACK } from './kit/theme';
 
-const BG     = '#EFF6FF';
-const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER      = '#E5E7EB';
-const GLASS_BG    = 'rgba(255,255,255,0.6)';
-const GLASS_BORDER= 'rgba(255,255,255,0.85)';
-const GREEN  = '#22C55E';
-const AMBER  = '#F59E0B';
-const RED    = '#EF4444';
 
 function initials(name: string): string {
   return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -46,7 +35,7 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.') {
 }
 
 const BRAND_BG: Record<string, string> = {
-  Visa: '#1A3A8C', Mastercard: '#8C1B1B', Amex: '#1B5C8C',
+  Visa: BLUE, Mastercard: RED, Amex: NAVY,
 };
 function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete }: {
   user: DirectorUserSummary | null; wa: WholesaleAccount | null; visible: boolean; onClose: () => void; onRefresh: () => void; onDelete: () => void;
@@ -129,9 +118,9 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
   }, [wa]);
   if (!wa || !user) return null;
   const STATUS_CFG: Record<string, { color: string; bg: string; label: string }> = {
-    approved: { color: GREEN,  bg: '#DCFCE7', label: 'Approved' },
-    pending:  { color: AMBER,  bg: '#FEF3C7', label: 'Pending' },
-    rejected: { color: RED,    bg: '#FEE2E2', label: 'Rejected' },
+    approved: { color: GREEN,  bg: GREEN_SOFT, label: 'Approved' },
+    pending:  { color: AMBER,  bg: AMBER_SOFT, label: 'Pending' },
+    rejected: { color: RED,    bg: RED_SOFT, label: 'Rejected' },
   };
   const cfg = STATUS_CFG[localStatus] ?? STATUS_CFG.pending;
   const handleStatus = async (status: string) => {
@@ -192,7 +181,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
         {/* Header */}
-        <View style={[wdl.header, { paddingTop: insets.top + 8, backgroundColor: CARD, borderBottomColor: BORDER }]}>
+        <View style={[wdl.header, { paddingTop: insets.top + 8, backgroundColor: BG, borderBottomColor: BORDER }]}>
           <Pressable onPress={onClose} style={wdl.closeBtn}>
             <Feather name="x" size={20} color={TEXT} />
           </Pressable>
@@ -218,7 +207,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
         active={activeSection}
         onSelect={(section) => { Haptics.selectionAsync(); setActiveSection(section); }}
       />
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, gap: 14, paddingBottom: 40 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {activeSection === 'account' ? (
           <>
           {/* Business Details */}
@@ -272,11 +261,11 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                     style={{
                       paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20,
                       borderWidth: 1,
-                      backgroundColor: selectedTierId === null ? '#000' : '#F3F4F6',
-                      borderColor:     selectedTierId === null ? '#000' : BORDER,
+                      backgroundColor: selectedTierId === null ? NAVY : TRACK,
+                      borderColor:     selectedTierId === null ? NAVY : BORDER,
                     }}
                   >
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: selectedTierId === null ? '#fff' : MUTED }}>No Tier</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: selectedTierId === null ? CARD : MUTED }}>No Tier</Text>
                   </Pressable>
                   {tiers.map((t) => {
                     const active = selectedTierId === t.id;
@@ -287,11 +276,11 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                         style={{
                           paddingVertical: 7, paddingHorizontal: 14, borderRadius: 20,
                           borderWidth: 1,
-                          backgroundColor: active ? BLUE : '#F3F4F6',
+                          backgroundColor: active ? BLUE : TRACK,
                           borderColor:     active ? BLUE : BORDER,
                         }}
                       >
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: active ? '#fff' : TEXT }}>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: active ? CARD : TEXT }}>
                           {t.name}{(t.defaultDiscountPct ?? 0) > 0 ? ` (${t.defaultDiscountPct}% off)` : ''}
                         </Text>
                       </Pressable>
@@ -332,7 +321,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                 {canViewFinancials && <View style={wdl.infoRow}>
                   <Text style={wdl.infoLabel}>Pricing Tier</Text>
                   {selectedTierId ? (
-                    <View style={{ backgroundColor: '#EBF8FF', borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10 }}>
+                    <View style={{ backgroundColor: BLUE_SOFT, borderRadius: 12, paddingVertical: 3, paddingHorizontal: 10 }}>
                       <Text style={{ fontSize: 13, fontWeight: '600', color: BLUE }}>
                         {tiers.find(t => t.id === selectedTierId)?.name ?? selectedTierId}
                       </Text>
@@ -366,16 +355,16 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
             <Text style={wdl.sectionLabel}>ACCOUNT STATUS</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
               {[
-                { key: 'approved', label: 'Approve',  color: GREEN,  bg: '#DCFCE7' },
-                { key: 'pending',  label: 'Pending',  color: AMBER,  bg: '#FEF3C7' },
-                { key: 'rejected', label: 'Reject',   color: RED,    bg: '#FEE2E2' },
+                { key: 'approved', label: 'Approve',  color: GREEN,  bg: GREEN_SOFT },
+                { key: 'pending',  label: 'Pending',  color: AMBER,  bg: AMBER_SOFT },
+                { key: 'rejected', label: 'Reject',   color: RED,    bg: RED_SOFT },
               ].map((s) => {
                 const active = localStatus === s.key;
                 return (
                   <Pressable
                     key={s.key}
                     onPress={() => handleStatus(s.key)}
-                    style={[wdl.statusBtn, { backgroundColor: active ? s.bg : '#F3F4F6', borderColor: active ? s.color : BORDER, borderWidth: 1 }]}
+                    style={[wdl.statusBtn, { backgroundColor: active ? s.bg : TRACK, borderColor: active ? s.color : BORDER, borderWidth: 1 }]}
                   >
                     <Text style={[wdl.statusBtnText, { color: active ? s.color : MUTED }]}>{s.label}</Text>
                   </Pressable>
@@ -450,9 +439,9 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
                   <Switch
                     value={creditEnabled}
                     onValueChange={setCreditEnabled}
-                    trackColor={{ false: '#D1D5DB', true: GREEN }}
-                    thumbColor="#fff"
-                    ios_backgroundColor="#D1D5DB"
+                    trackColor={{ false: TRACK, true: GREEN }}
+                    thumbColor={CARD}
+                    ios_backgroundColor={TRACK}
                   />
                 </View>
                 {creditEnabled && (
@@ -614,13 +603,13 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
               <Switch
                 value={suspended}
                 onValueChange={handleSuspend}
-                trackColor={{ false: '#D1D5DB', true: RED }}
-                thumbColor="#fff"
-                ios_backgroundColor="#D1D5DB"
+                trackColor={{ false: TRACK, true: RED }}
+                thumbColor={CARD}
+                ios_backgroundColor={TRACK}
               />
             </View>
             {suspended && (
-              <View style={[wdl.inputRow, { borderColor: '#FECACA', marginTop: 12 }]}>
+              <View style={[wdl.inputRow, { borderColor: RED, marginTop: 12 }]}>
                 <TextInput
                   style={[wdl.input, { color: TEXT }]}
                   placeholder="Suspension reason (optional)"
@@ -643,18 +632,18 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
               <Text style={{ color: MUTED, fontWeight: '400', fontSize: 13 }}>No cards saved by this account yet.</Text>
             )}
             {cards.map((card) => {
-              const bg = BRAND_BG[card.cardBrand] ?? '#1A3A8C';
+              const bg = BRAND_BG[card.cardBrand] ?? BLUE;
               return (
                 <View key={card.id} style={{ marginBottom: 12, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: BORDER }}>
                   <View style={{ backgroundColor: bg, padding: 14 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
-                      <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16, letterSpacing: 3 }}>
+                      <Text style={{ color: CARD, fontWeight: '700', fontSize: 16, letterSpacing: 3 }}>
                         {`•••• •••• •••• ${card.last4}`}
                       </Text>
                       <View style={{ alignItems: 'flex-end', gap: 6 }}>
                         {card.isDefault && (
                           <View style={{ backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
-                            <Text style={{ color: '#fff', fontSize: 9, fontWeight: '700' }}>DEFAULT</Text>
+                            <Text style={{ color: CARD, fontSize: 9, fontWeight: '700' }}>DEFAULT</Text>
                           </View>
                         )}
                         <Text style={{ color: 'rgba(255,255,255,0.7)', fontWeight: '400', fontSize: 11 }}>{card.cardBrand}</Text>
@@ -676,7 +665,7 @@ function WholesaleDetailModal({ user, wa, visible, onClose, onRefresh, onDelete 
               disabled={saving}
               style={[wdl.saveBtn, { opacity: saving ? 0.8 : 1 }]}
             >
-              {saving ? <ActivityIndicator color="#fff" size="small" /> : (
+              {saving ? <ActivityIndicator color={CARD} size="small" /> : (
                 <Text style={wdl.saveBtnText}>Save Changes</Text>
               )}
             </Pressable>

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Text } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Feather } from '@expo/vector-icons';
 
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { MarketingTabs } from '@/components/director/MarketingTabs';
 import { api, type LoyaltyTierKey, type LoyaltyTierSetting, type LoyaltyTierSettings } from '@/lib/api';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { Body, Button, FormCard, Loading, Notice, TextField, NAVY } from '@/components/director/kit';
 
 const TIER_ORDER: LoyaltyTierKey[] = ['blue', 'silver', 'gold', 'black'];
 
@@ -90,122 +90,30 @@ function TierEditor({
   onChange: (patch: Partial<EditableTierState>) => void;
 }) {
   return (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <View style={styles.headerTextWrap}>
-          <Text style={styles.tierTitle}>{tier.label}</Text>
-          <Text style={styles.tierHint}>
+    <FormCard title={tier.label}>
+      <Text style={{ fontSize: 13, lineHeight: 19, color: NAVY }}>
             {tier.key === 'blue'
               ? 'Base member tier. The spend figure here is the visible Blue milestone.'
               : `Customers auto-upgrade to ${tier.label} when lifetime spend reaches ${formatCurrency(tier.spendThresholdCents)}.`}
-          </Text>
-        </View>
-        <View style={styles.swatchRow}>
-          <View style={[styles.swatch, { backgroundColor: tier.gradient[0] }]} />
-          <View style={[styles.swatch, { backgroundColor: tier.gradient[1] }]} />
-        </View>
-      </View>
-
-      <View style={styles.fieldGrid}>
-        <View style={styles.field}>
-          <Text style={styles.label}>Tier name</Text>
-          <TextInput
-            value={tier.label}
-            onChangeText={(label) => onChange({ label })}
-            style={styles.input}
-            placeholder="Tier name"
-            placeholderTextColor={MUTED}
-          />
-        </View>
-        <View style={styles.field}>
-          <Text style={styles.label}>Spend threshold (AUD)</Text>
-          <TextInput
-            value={tier.spendThresholdDollars}
-            onChangeText={(spendThresholdDollars) => onChange({ spendThresholdDollars })}
-            style={styles.input}
-            keyboardType="decimal-pad"
-            placeholder="0"
-            placeholderTextColor={MUTED}
-          />
-        </View>
-      </View>
-
-      <View style={styles.fieldGrid}>
-        <View style={styles.field}>
-          <Text style={styles.label}>Gradient start</Text>
-          <TextInput
-            value={tier.gradient[0]}
-            onChangeText={(value) => onChange({ gradient: [value, tier.gradient[1]] as [string, string] })}
-            style={styles.input}
-            autoCapitalize="characters"
-            placeholder="#1493FF"
-            placeholderTextColor={MUTED}
-          />
-        </View>
-        <View style={styles.field}>
-          <Text style={styles.label}>Gradient end</Text>
-          <TextInput
-            value={tier.gradient[1]}
-            onChangeText={(value) => onChange({ gradient: [tier.gradient[0], value] as [string, string] })}
-            style={styles.input}
-            autoCapitalize="characters"
-            placeholder="#0C63D8"
-            placeholderTextColor={MUTED}
-          />
-        </View>
-      </View>
-
-      <View style={styles.fieldGrid}>
-        <View style={styles.field}>
-          <Text style={styles.label}>Accent colour</Text>
-          <TextInput
-            value={tier.accent}
-            onChangeText={(accent) => onChange({ accent })}
-            style={styles.input}
-            autoCapitalize="characters"
-            placeholder="#1493FF"
-            placeholderTextColor={MUTED}
-          />
-        </View>
-        <View style={styles.field}>
-          <Text style={styles.label}>Progress colour</Text>
-          <TextInput
-            value={tier.progressColor}
-            onChangeText={(progressColor) => onChange({ progressColor })}
-            style={styles.input}
-            autoCapitalize="characters"
-            placeholder="#7FD3FF"
-            placeholderTextColor={MUTED}
-          />
-        </View>
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Tier benefits</Text>
-        <TextInput
-          value={tier.benefitsText}
-          onChangeText={(benefitsText) => onChange({ benefitsText })}
-          style={[styles.input, styles.textarea]}
-          multiline
-          textAlignVertical="top"
-          placeholder="One benefit per line"
-          placeholderTextColor={MUTED}
-        />
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Tier reward settings</Text>
-        <TextInput
-          value={tier.rewardSettings}
-          onChangeText={(rewardSettings) => onChange({ rewardSettings })}
-          style={[styles.input, styles.textareaSmall]}
-          multiline
-          textAlignVertical="top"
-          placeholder="Describe the reward setup for this tier"
-          placeholderTextColor={MUTED}
-        />
-      </View>
-    </View>
+      </Text>
+      <TextField label="Tier name" value={tier.label} onChangeText={(label) => onChange({ label })} placeholder="Tier name" />
+      <TextField label="Spend threshold (AUD)" value={tier.spendThresholdDollars}
+        onChangeText={(spendThresholdDollars) => onChange({ spendThresholdDollars })} keyboardType="decimal-pad" placeholder="0" />
+      <TextField label="Gradient start" value={tier.gradient[0]}
+        onChangeText={(value) => onChange({ gradient: [value, tier.gradient[1]] as [string, string] })}
+        autoCapitalize="characters" placeholder="Gradient start colour" />
+      <TextField label="Gradient end" value={tier.gradient[1]}
+        onChangeText={(value) => onChange({ gradient: [tier.gradient[0], value] as [string, string] })}
+        autoCapitalize="characters" placeholder="Gradient end colour" />
+      <TextField label="Accent colour" value={tier.accent} onChangeText={(accent) => onChange({ accent })}
+        autoCapitalize="characters" placeholder="Accent colour" />
+      <TextField label="Progress colour" value={tier.progressColor} onChangeText={(progressColor) => onChange({ progressColor })}
+        autoCapitalize="characters" placeholder="Progress colour" />
+      <TextField label="Tier benefits (one per line)" value={tier.benefitsText}
+        onChangeText={(benefitsText) => onChange({ benefitsText })} multiline placeholder="One benefit per line" />
+      <TextField label="Tier reward settings" value={tier.rewardSettings}
+        onChangeText={(rewardSettings) => onChange({ rewardSettings })} multiline placeholder="Describe the reward setup for this tier" />
+    </FormCard>
   );
 }
 
@@ -254,33 +162,24 @@ export default function DirectorLoyaltyTiersPage() {
 
   return (
     <DirectorStandaloneScreen
-      title="Loyalty Tiers"
-      subtitle="Tier names, thresholds, design, benefits and upgrade rules"
+      title="Rewards"
+      subtitle="Customer loyalty"
+      headerBottom={<MarketingTabs area="rewards" active="settings-loyalty-tiers" />}
     >
-      <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.introCard}>
-          <Text style={styles.introTitle}>Tier setup only</Text>
-          <Text style={styles.introText}>
+      <Body>
+        <FormCard title="Tier setup only">
+          <Text style={{ fontSize: 13, lineHeight: 19, color: NAVY }}>
             Use this screen to manage Blue, Silver, Gold and Black tier names, spend thresholds, colours,
             benefits and reward notes. Reward items and vouchers stay in Reward Catalogue.
           </Text>
-        </View>
+        </FormCard>
 
-        <View style={styles.logicCard}>
-          <Feather name="trending-up" size={18} color={BLUE} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.logicTitle}>Customer upgrade logic</Text>
-            <Text style={styles.logicText}>
-              Customers move up automatically based on lifetime spend. Blue stays the base member tier,
-              then Silver, Gold and Black unlock in that order as thresholds are reached.
-            </Text>
-          </View>
-        </View>
+        <Notice tone="blue" icon="trending-up" text={
+          'Customer upgrade logic: customers move up automatically based on lifetime spend. Blue stays the base member tier, then Silver, Gold and Black unlock in that order as thresholds are reached.'
+        } />
 
         {isLoading || !draft ? (
-          <View style={styles.loadingCard}>
-            <Text style={styles.loadingText}>Loading tier settings…</Text>
-          </View>
+          <Loading />
         ) : (
           TIER_ORDER.map((key) => (
             <TierEditor
@@ -291,91 +190,10 @@ export default function DirectorLoyaltyTiersPage() {
           ))
         )}
 
-        <Pressable
-          onPress={handleSave}
-          disabled={!canSave || mutation.isPending}
-          style={[styles.saveButton, (!canSave || mutation.isPending) && styles.saveButtonDisabled]}
-        >
-          <Feather name="save" size={18} color="#FFFFFF" />
-          <Text style={styles.saveButtonText}>{mutation.isPending ? 'Saving…' : 'Save Loyalty Tiers'}</Text>
-        </Pressable>
-      </ScrollView>
+        <Button title={mutation.isPending ? 'Saving…' : 'Save Loyalty Tiers'} icon="save"
+          onPress={handleSave} disabled={!canSave || mutation.isPending} loading={mutation.isPending} />
+      </Body>
     </DirectorStandaloneScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  content: { padding: 20, gap: 14, paddingBottom: 40 },
-  introCard: {
-    backgroundColor: CARD,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: BORDER,
-    padding: 16,
-    gap: 6,
-  },
-  introTitle: { fontSize: 16, fontWeight: '700', color: TEXT },
-  introText: { fontSize: 13, lineHeight: 19, color: MUTED },
-  logicCard: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  logicTitle: { fontSize: 15, fontWeight: '700', color: TEXT },
-  logicText: { marginTop: 4, fontSize: 13, lineHeight: 18, color: '#475569' },
-  loadingCard: {
-    backgroundColor: CARD,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: BORDER,
-    padding: 22,
-    alignItems: 'center',
-  },
-  loadingText: { fontSize: 14, color: MUTED, fontWeight: '600' },
-  card: {
-    backgroundColor: CARD,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: BORDER,
-    padding: 16,
-    gap: 14,
-  },
-  cardHeader: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  headerTextWrap: { flex: 1 },
-  tierTitle: { fontSize: 20, fontWeight: '700', color: TEXT },
-  tierHint: { marginTop: 4, fontSize: 13, lineHeight: 18, color: MUTED },
-  swatchRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
-  swatch: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: BORDER },
-  fieldGrid: { flexDirection: 'row', gap: 10 },
-  field: { flex: 1, gap: 6 },
-  label: { fontSize: 12, fontWeight: '700', color: MUTED, letterSpacing: 0.7, textTransform: 'uppercase' },
-  input: {
-    borderWidth: 1,
-    borderColor: BORDER,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: '#FBFDFF',
-    color: TEXT,
-    fontSize: 15,
-  },
-  textarea: { minHeight: 112 },
-  textareaSmall: { minHeight: 84 },
-  saveButton: {
-    marginTop: 4,
-    backgroundColor: BLUE,
-    borderRadius: 16,
-    minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 10,
-  },
-  saveButtonDisabled: { backgroundColor: '#93C5FD' },
-  saveButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-});

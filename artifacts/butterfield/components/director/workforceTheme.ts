@@ -2,20 +2,20 @@
 // Butterfield blue is #00ADEE.
 export const BG        = '#F4F6F9';
 export const CARD      = '#FFFFFF';
-export const BLUE      = '#00ADEE';
+export const BLUE      = '#087EA8';
 export const SKY       = BLUE;
 export const BLUE_SOFT = '#E0F5FD';
 export const NAVY      = '#10253F';
-export const TEXT      = '#101828';
-export const MUTED     = '#5F6B7C';
-export const BORDER    = '#E9EDF2';
+export const TEXT      = '#14273B';
+export const MUTED     = '#657387';
+export const BORDER    = '#E5EAF0';
 export const TRACK     = '#E9EDF3';
 export const GREEN     = '#067647';
 export const GREEN_SOFT = '#E3F7EC';
 export const AMBER     = '#B54708';
 export const AMBER_SOFT = '#FEF3E2';
-export const RED       = '#C4262E';
-export const RED_SOFT  = '#FDECEC';
+export const RED       = '#B42318';
+export const RED_SOFT  = '#FCEBE7';
 
 // Avatar tints: [background, initials]. No purples or pinks.
 export const AVATAR_TINTS: Array<[string, string]> = [

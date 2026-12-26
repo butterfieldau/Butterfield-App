@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { View, Text } from 'react-native';
 import { s } from './reportStyles';
-import { BORDER } from './directorColors';
+import { BORDER } from './kit/theme';
 
 export default function EmptyState({ icon, text }: { icon: string; text: string }) {
   return (

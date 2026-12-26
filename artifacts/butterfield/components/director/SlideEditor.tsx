@@ -7,14 +7,8 @@ import {
 import type { DirectorProduct, HomeBannerSlide } from '@/lib/api';
 import DateField from './DateField';
 import { styles } from './settingsStyles';
+import { BLUE, TEXT, MUTED, BORDER, GREEN, RED, AMBER, CARD, BLUE_SOFT, GREEN_SOFT, AMBER_SOFT, RAISED, Card } from './kit';
 
-const BLUE   = '#1493FF';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
 
 const BANNER_ROUTE_OPTIONS = [
   { value: 'menu',    label: 'Menu (order cookies)' },
@@ -56,13 +50,13 @@ export default function SlideEditor({
   const set = (patch: Partial<HomeBannerSlide>) => onChange({ ...slide, ...patch });
 
   return (
-    <View style={[styles.card, { padding: 0, overflow: 'hidden' }]}>
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
       <Pressable
         onPress={() => { setExpanded(v => !v); Haptics.selectionAsync(); }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }}
       >
         <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: slide.isActive ? GREEN : BORDER, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{index + 1}</Text>
+          <Text style={{ color: CARD, fontSize: 12, fontWeight: '700' }}>{index + 1}</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '600', fontSize: 14, color: TEXT }} numberOfLines={1}>
@@ -90,9 +84,9 @@ export default function SlideEditor({
         <Switch
           value={slide.isActive}
           onValueChange={v => { set({ isActive: v }); Haptics.selectionAsync(); }}
-          trackColor={{ false: '#D1D5DB', true: GREEN }}
-          thumbColor="#fff"
-          ios_backgroundColor="#D1D5DB"
+          trackColor={{ false: BORDER, true: GREEN }}
+          thumbColor={CARD}
+          ios_backgroundColor={BORDER}
         />
         <Pressable onPress={e => { e.stopPropagation(); onMoveUp(); }} disabled={index === 0} hitSlop={8} style={{ opacity: index === 0 ? 0.3 : 1 }}>
           <Feather name="chevron-up" size={18} color={MUTED} />
@@ -113,8 +107,8 @@ export default function SlideEditor({
             <Pressable onPress={() => onUploadImage(slide.id)} disabled={uploading}
               style={[styles.addBtn, { backgroundColor: uploading ? MUTED : BLUE, opacity: uploading ? 0.8 : 1 }]}>
               {uploading
-                ? <ActivityIndicator color="#fff" size="small" />
-                : (<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Feather name="upload" size={15} color="#fff" /><Text style={styles.addBtnText}>Upload from Camera Roll</Text></View>)}
+                ? <ActivityIndicator color={CARD} size="small" />
+                : (<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Feather name="upload" size={15} color={CARD} /><Text style={styles.addBtnText}>Upload from Camera Roll</Text></View>)}
             </Pressable>
             {slide.imageUrl ? (<Image source={{ uri: slide.imageUrl }} style={{ width: '100%', height: 100, borderRadius: 10, resizeMode: 'cover' }} />) : null}
             <TextInput
@@ -146,10 +140,10 @@ export default function SlideEditor({
               {BANNER_ROUTE_OPTIONS.map(opt => (
                 <Pressable key={opt.value}
                   onPress={() => { set({ buttonRoute: opt.value }); setShowProductPicker(false); Haptics.selectionAsync(); }}
-                  style={[styles.row, { padding: 9, borderRadius: 9, borderWidth: 1, borderColor: slide.buttonRoute === opt.value ? BLUE : BORDER, backgroundColor: slide.buttonRoute === opt.value ? '#EBF8FF' : '#FAFAFA' }]}
+                  style={[styles.row, { padding: 9, borderRadius: 9, borderWidth: 1, borderColor: slide.buttonRoute === opt.value ? BLUE : BORDER, backgroundColor: slide.buttonRoute === opt.value ? BLUE_SOFT : RAISED }]}
                 >
                   <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: slide.buttonRoute === opt.value ? BLUE : BORDER, backgroundColor: slide.buttonRoute === opt.value ? BLUE : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    {slide.buttonRoute === opt.value && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />}
+                    {slide.buttonRoute === opt.value && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: CARD }} />}
                   </View>
                   <Text style={{ fontWeight: '500', fontSize: 13, color: slide.buttonRoute === opt.value ? BLUE : TEXT }}>{opt.label}</Text>
                 </Pressable>
@@ -161,10 +155,10 @@ export default function SlideEditor({
                 return (
                   <Pressable
                     onPress={() => { setShowProductPicker(true); onProductPickerOpen(); if (!slide.buttonRoute?.startsWith('product:')) set({ buttonRoute: '__product__' }); Haptics.selectionAsync(); }}
-                    style={[styles.row, { padding: 9, borderRadius: 9, borderWidth: 1, borderColor: isProd ? BLUE : BORDER, backgroundColor: isProd ? '#EBF8FF' : '#FAFAFA', flexDirection: 'row', alignItems: 'flex-start', gap: 10 }]}
+                    style={[styles.row, { padding: 9, borderRadius: 9, borderWidth: 1, borderColor: isProd ? BLUE : BORDER, backgroundColor: isProd ? BLUE_SOFT : RAISED, flexDirection: 'row', alignItems: 'flex-start', gap: 10 }]}
                   >
                     <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, marginTop: 2, borderColor: isProd ? BLUE : BORDER, backgroundColor: isProd ? BLUE : 'transparent', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      {isProd && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />}
+                      {isProd && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: CARD }} />}
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontWeight: '500', fontSize: 13, color: isProd ? BLUE : TEXT }}>Specific product</Text>
@@ -185,7 +179,7 @@ export default function SlideEditor({
                     const isSel = slide.buttonRoute === `product:${p.id}`;
                     return (
                       <Pressable key={p.id} onPress={() => { set({ buttonRoute: `product:${p.id}` }); setProductSearch(''); Haptics.selectionAsync(); }}
-                        style={[styles.row, { padding: 9, borderRadius: 8, borderWidth: 1, borderColor: isSel ? GREEN : BORDER, backgroundColor: isSel ? '#F0FFF4' : '#FAFAFA' }]}>
+                        style={[styles.row, { padding: 9, borderRadius: 8, borderWidth: 1, borderColor: isSel ? GREEN : BORDER, backgroundColor: isSel ? GREEN_SOFT : RAISED }]}>
                         <Feather name={isSel ? 'check-circle' : 'circle'} size={14} color={isSel ? GREEN : BORDER} />
                         <Text style={{ fontWeight: '500', fontSize: 13, color: isSel ? GREEN : TEXT, flex: 1 }} numberOfLines={1}>{p.name}</Text>
                         {p.priceCents ? <Text style={{ fontSize: 11, color: MUTED }}>${(p.priceCents / 100).toFixed(2)}</Text> : null}
@@ -207,10 +201,10 @@ export default function SlideEditor({
           {/* Schedule window */}
           <View style={{ gap: 8 }}>
             <Text style={styles.section}>SCHEDULE (OPTIONAL)</Text>
-            <View style={[styles.card, { backgroundColor: '#FFFBEB', borderColor: AMBER + '40', padding: 10, gap: 4 }]}>
+            <View style={[styles.card, { backgroundColor: AMBER_SOFT, borderColor: AMBER + '40', padding: 10, gap: 4 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
                 <Feather name="info" size={12} color={AMBER} style={{ marginTop: 1 }} />
-                <Text style={{ flex: 1, fontSize: 12, color: '#92400E', lineHeight: 17 }}>
+                <Text style={{ flex: 1, fontSize: 12, color: AMBER, lineHeight: 17 }}>
                   Leave both dates blank to show this slide whenever it is active.
                 </Text>
               </View>
@@ -227,6 +221,6 @@ export default function SlideEditor({
           )}
         </View>
       )}
-    </View>
+    </Card>
   );
 }

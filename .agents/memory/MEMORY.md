@@ -29,3 +29,4 @@
 - [Director portal separation](director-portal-separation.md) — separate web artifact and build; shared Director source, accounts, API and database, not a mobile-app feature.
 - [Director dashboard mockup first](director-dashboard-mockup-first.md) — show dashboard redesigns as mockups first; do not change the live dashboard until explicitly asked.
 - [Wholesale statement scope](wholesale-statement-scope.md) — current recorded receivables, not invented historical ledgers; due-date ageing and explicit unrecorded-payment limits.
+- [Director design kit](director-design-kit.md) — compose Director screens from the shared kit; one revenue definition; restart Expo to see changes.

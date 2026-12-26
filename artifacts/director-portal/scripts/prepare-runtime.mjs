@@ -23,7 +23,7 @@ export async function prepareRuntime() {
   // No source files, native routes, manifests or app configuration are edited.
   await fs.rm(stage, { recursive: true, force: true });
   await fs.mkdir(stage, { recursive: true });
-  for (const name of ['assets', 'components', 'constants', 'context', 'data', 'hooks', 'lib', 'plugins', 'stubs', 'types',
+  for (const name of ['assets', 'components', 'constants', 'context', 'hooks', 'lib', 'plugins', 'stubs', 'types',
     'package.json', 'tsconfig.json', 'babel.config.js', 'react-native.config.js', 'expo-env.d.ts']) {
     await fs.cp(path.join(shared, name), path.join(stage, name), { recursive: true });
   }

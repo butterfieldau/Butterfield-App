@@ -1,8 +1,7 @@
-import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View,
+  Alert, FlatList, RefreshControl, Text, View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -10,15 +9,7 @@ import type { DirectorAnnouncement } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import AnnouncementModal from './AnnouncementModal';
 import ImmediatePushComposer from './ImmediatePushComposer';
-import { styles } from './settingsStyles';
-
-const BLUE   = '#1493FF';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
-const GLASS_BORDER = 'rgba(255,255,255,0.6)';
+import { Button, Card, Empty, Loading, Notice, Row, Section, BLUE, AMBER } from './kit';
 
 export function NotifyTab() {
   const qc = useQueryClient();
@@ -55,67 +46,40 @@ export function NotifyTab() {
       <FlatList
         data={announcements}
         keyExtractor={a => a.id}
-        contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 100 }}
+        contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
         ListHeaderComponent={
           <>
             <ImmediatePushComposer />
-            <Text style={[styles.rowTitle, { marginBottom: 10 }]}>In-app announcements</Text>
-            <View style={[styles.infoBanner, { backgroundColor: '#EBF8FF', borderColor: BLUE + '40', marginBottom: 10 }]}>
-              <Feather name="bell" size={13} color={BLUE} />
-              <Text style={[styles.infoBannerText, { color: BLUE }]}>
-                Announcements appear in the home feed only. They do not send a phone push. Use the composer above to send a push immediately.
-              </Text>
-            </View>
-            <Pressable style={[styles.addBtn, { backgroundColor: BLUE }]} onPress={openNew}>
-              <Feather name="plus" size={16} color="#fff" />
-              <Text style={styles.addBtnText}>New Announcement</Text>
-            </Pressable>
+            <Section title="In-app announcements">
+              <Notice tone="blue" icon="bell" text="Announcements appear in the home feed only. They do not send a phone push. Use the composer above to send a push immediately." />
+              <Button title="New announcement" icon="plus" onPress={openNew} />
+            </Section>
           </>
         }
         ListEmptyComponent={
-          <View style={styles.center}>
-            {isLoading && <ActivityIndicator color={BLUE} />}
-            <Feather name="bell-off" size={32} color={MUTED} />
-            <Text style={styles.emptyText}>No announcements yet</Text>
-          </View>
+          isLoading ? <Loading /> : <Empty icon="bell-off" title="No announcements yet" />
         }
         renderItem={({ item: a }: { item: DirectorAnnouncement }) => (
-          <View style={[styles.card, { borderColor: a.isActive ? BORDER : '#FEE2E2' }]}>
-            <View style={styles.annHeader}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  {a.isPinned && <Feather name="bookmark" size={12} color={AMBER} />}
-                  <Text style={styles.annTitle}>{a.title}</Text>
+          <Card>
+            <Row
+              title={`${a.isPinned ? 'Pinned · ' : ''}${a.title}`}
+              subtitle={a.body}
+              badge={{ label: a.isActive ? 'Live' : 'Off', tone: a.isActive ? 'green' : 'red' }}
+              icon="bell"
+              onPress={() => openEdit(a)}
+              right={
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Button title="Edit" kind="secondary" icon="edit-2" onPress={() => openEdit(a)} />
+                  <Button title="Delete" kind="danger" icon="trash-2" onPress={() => confirmDelete(a)} />
                 </View>
-                <Text style={styles.annBody} numberOfLines={2}>{a.body}</Text>
-              </View>
-              <View style={[styles.chip, { backgroundColor: a.isActive ? '#DCFCE7' : '#FEE2E2', borderColor: 'transparent', marginLeft: 8 }]}>
-                <Text style={[styles.chipText, { color: a.isActive ? '#166534' : '#991B1B', fontSize: 10 }]}>
-                  {a.isActive ? 'LIVE' : 'OFF'}
-                </Text>
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              {a.targetRoles.map(r => (
-                <View key={r} style={[styles.chip, { backgroundColor: '#F3F4F6', borderColor: BORDER, paddingVertical: 2 }]}>
-                  <Text style={[styles.chipText, { color: MUTED, fontSize: 10 }]}>{r}</Text>
-                </View>
-              ))}
-              <Text style={styles.annDate}>{new Date(a.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
-            </View>
-            <View style={styles.rewardActions}>
-              <Pressable onPress={() => openEdit(a)} style={[styles.actionBtn, { borderColor: BLUE + '40', backgroundColor: '#EBF8FF' }]}>
-                <Feather name="edit-2" size={13} color={BLUE} />
-                <Text style={[styles.actionBtnText, { color: BLUE }]}>Edit</Text>
-              </Pressable>
-              <Pressable onPress={() => confirmDelete(a)} style={[styles.actionBtn, { borderColor: '#FCA5A5', backgroundColor: '#FEF2F2' }]}>
-                <Feather name="trash-2" size={13} color={RED} />
-                <Text style={[styles.actionBtnText, { color: RED }]}>Delete</Text>
-              </Pressable>
-            </View>
-          </View>
+              }
+            />
+            <Text style={{ paddingHorizontal: 16, paddingBottom: 12, color: AMBER, fontSize: 12 }}>
+              {a.targetRoles.join(' · ')} · {new Date(a.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}
+            </Text>
+          </Card>
         )}
       />
       <AnnouncementModal

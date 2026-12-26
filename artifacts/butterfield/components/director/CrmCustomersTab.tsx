@@ -15,42 +15,33 @@ import {
 } from '@/lib/api';
 import { CrmCustomerDetailModal } from './CrmCustomerDetailModal';
 import { PeopleDirectoryRow, PeopleSearchBar, PeopleDirectoryState } from './PeopleDirectoryComponents';
+import { AMBER, AMBER_SOFT, BG, BLUE, BLUE_SOFT, BORDER, CARD, GREEN, MUTED, NAVY, NAVY_SOFT, RED, TEXT, TRACK } from './kit/theme';
+import { Button, FormCard, TextField } from './kit';
 
-const BG     = '#F2F2F7';
-const CARD   = '#FFFFFF';
-const BLUE   = '#1493FF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const AMBER  = '#F59E0B';
-const RED    = '#EF4444';
-const PURPLE = '#8B5CF6';
 const TIER_CFG: Record<string, { label: string; color: string; bg: string }> = {
-  blue:     { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
-  bronze:   { label: 'Blue',     color: '#0C4DA2', bg: '#DBECFF' },
-  silver:   { label: 'Silver',   color: '#374151', bg: '#F3F4F6' },
-  gold:     { label: 'Gold',     color: '#92400E', bg: '#FDE68A' },
-  black:    { label: 'Black',    color: '#0F172A', bg: '#E2E8F0' },
-  platinum: { label: 'Black',    color: '#0F172A', bg: '#E2E8F0' },
+  blue:     { label: 'Blue',     color: BLUE, bg: BLUE_SOFT },
+  bronze:   { label: 'Blue',     color: BLUE, bg: BLUE_SOFT },
+  silver:   { label: 'Silver',   color: MUTED, bg: TRACK },
+  gold:     { label: 'Gold',     color: AMBER, bg: AMBER_SOFT },
+  black:    { label: 'Black',    color: NAVY, bg: NAVY_SOFT },
+  platinum: { label: 'Black',    color: NAVY, bg: NAVY_SOFT },
 };
 
 const BADGE_CFG: Record<string, { label: string; bg: string; text: string }> = {
-  vip:               { label: 'VIP',           bg: '#EDE9FE', text: '#5B21B6' },
-  loyal:             { label: 'Loyal',          bg: '#DCFCE7', text: '#166534' },
-  returning:         { label: 'Returning',      bg: '#EBF8FF', text: '#0369A1' },
-  new:               { label: 'New',            bg: '#F3F4F6', text: '#6B7280' },
-  high_spend:        { label: 'High Spend',     bg: '#FEF3C7', text: '#92400E' },
-  frequent_buyer:    { label: 'Frequent',       bg: '#DBEAFE', text: '#1E40AF' },
-  inactive:          { label: 'Inactive',       bg: '#FEE2E2', text: '#991B1B' },
-  wholesale_partner: { label: 'Wholesale',      bg: '#D1FAE5', text: '#065F46' },
-  needs_follow_up:   { label: 'Follow Up',      bg: '#FFF7ED', text: '#C2410C' },
-  flagged:           { label: 'Flagged',        bg: '#FEE2E2', text: '#B91C1C' },
-  at_risk:           { label: 'At Risk',        bg: '#FEF3C7', text: '#B45309' },
-  issue:             { label: 'Issue',          bg: '#FEE2E2', text: '#DC2626' },
-  regular:           { label: 'Regular',        bg: '#DCFCE7', text: '#15803D' },
-  birthday_offer:    { label: 'Birthday Offer', bg: '#FDF4FF', text: '#9333EA' },
+  vip:               { label: 'VIP',           bg: NAVY, text: AMBER },
+  loyal:             { label: 'Loyal',          bg: GREEN, text: GREEN },
+  returning:         { label: 'Returning',      bg: BLUE, text: BLUE },
+  new:               { label: 'New',            bg: MUTED, text: MUTED },
+  high_spend:        { label: 'High Spend',     bg: AMBER, text: AMBER },
+  frequent_buyer:    { label: 'Frequent',       bg: BLUE, text: BLUE },
+  inactive:          { label: 'Inactive',       bg: RED, text: RED },
+  wholesale_partner: { label: 'Wholesale',      bg: GREEN, text: GREEN },
+  needs_follow_up:   { label: 'Follow Up',      bg: AMBER, text: AMBER },
+  flagged:           { label: 'Flagged',        bg: RED, text: RED },
+  at_risk:           { label: 'At Risk',        bg: AMBER, text: AMBER },
+  issue:             { label: 'Issue',          bg: RED, text: RED },
+  regular:           { label: 'Regular',        bg: GREEN, text: GREEN },
+  birthday_offer:    { label: 'Birthday Offer', bg: BLUE, text: BLUE },
 };
 
 const ALL_MANUAL_BADGES = [
@@ -238,7 +229,7 @@ function FilterPanel({ visible, onClose, onApply }: {
         </ScrollView>
         <View style={{ padding: 20, borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: CARD }}>
           <Pressable onPress={apply} style={det.actionBtn}>
-            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>Apply Filters</Text>
+            <Text style={{ color: CARD, fontWeight: '700', fontSize: 15 }}>Apply Filters</Text>
           </Pressable>
         </View>
       </View>
@@ -252,7 +243,7 @@ function InsightsStrip({ insights }: { insights: CrmInsights | null }) {
   const metrics = [
     { label: 'Total',    value: insights.totalCustomers ?? 0,  color: BLUE   },
     { label: 'New',      value: insights.newThisMonth ?? 0,    color: GREEN  },
-    { label: 'Repeat',   value: insights.repeatCustomers ?? 0, color: PURPLE },
+    { label: 'Repeat',   value: insights.repeatCustomers ?? 0, color: BLUE },
     { label: 'Inactive', value: insights.inactiveCount ?? 0,   color: RED    },
   ];
   const topSpenders = (insights.topSpenders ?? []).slice(0, 5);
@@ -296,6 +287,10 @@ export function CrmCustomersTab() {
   const [showFilters, setShowFilters]   = useState(false);
   const [filters, setFilters]           = useState<CrmFilterState>({});
   const [showSegments, setShowSegments] = useState(false);
+  const [showAddCustomer, setShowAddCustomer] = useState(false);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({ name: '', email: '', phone: '', birthday: '' });
+  const [createError, setCreateError] = useState('');
 
   const activeFilterCount = Object.values(filters).filter(v => v !== undefined && v !== '').length;
   const hasActiveFilter   = !!(search || segment || activeFilterCount > 0);
@@ -315,6 +310,28 @@ export function CrmCustomersTab() {
   const customers: CrmCustomer[] = data?.data ?? [];
   const insights: CrmInsights | null = (insightsData?.data as any) ?? null;
   const onRefresh = useCallback(async () => { setRefreshing(true); await refetch(); setRefreshing(false); }, [refetch]);
+  const createCustomer = async () => {
+    const name = newCustomer.name.trim();
+    const email = newCustomer.email.trim();
+    const birthday = newCustomer.birthday.trim();
+    if (!name || !email) { setCreateError('Name and email are required.'); return; }
+    const birthdayIso = birthday ? ddMmYyyyToIso(birthday) : null;
+    const parsedBirthday = birthdayIso ? new Date(`${birthdayIso}T00:00:00.000Z`) : null;
+    if (birthday && (!birthdayIso || !parsedBirthday || Number.isNaN(parsedBirthday.getTime()) || parsedBirthday.toISOString().slice(0, 10) !== birthdayIso)) {
+      setCreateError('Enter a valid birthday as DD/MM/YYYY.'); return;
+    }
+    setCreatingCustomer(true); setCreateError('');
+    try {
+      await api.director.customers.create({
+        name, email, phone: newCustomer.phone.trim() || undefined, birthday: birthdayIso || undefined,
+      });
+      setNewCustomer({ name: '', email: '', phone: '', birthday: '' });
+      setShowAddCustomer(false);
+      await refetch();
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : 'Could not create customer.');
+    } finally { setCreatingCustomer(false); }
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -323,11 +340,16 @@ export function CrmCustomersTab() {
       <View style={{ backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }}>
         <View style={{ flexDirection: 'row', paddingHorizontal: 14, paddingVertical: 9, gap: 8 }}>
           <View style={{ flex: 1 }} />
+          <Pressable onPress={() => { setCreateError(''); setShowAddCustomer(true); }} accessibilityRole="button" accessibilityLabel="Add customer"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 12, backgroundColor: NAVY }}>
+            <Feather name="user-plus" size={14} color={CARD} />
+            <Text style={{ color: CARD, fontSize: 12, fontWeight: '700' }}>Add customer</Text>
+          </Pressable>
           <Pressable
             onPress={() => { Haptics.selectionAsync(); setShowSegments(s => !s); }}
             style={[scr.toolBtn, (showSegments || !!segment) && scr.toolBtnActive]}
           >
-            <Feather name="layers" size={14} color={(showSegments || !!segment) ? '#fff' : MUTED} />
+            <Feather name="layers" size={14} color={(showSegments || !!segment) ? CARD : MUTED} />
             <Text style={[scr.toolBtnText, (showSegments || !!segment) && scr.toolBtnTextActive]}>
               {segment ? (SEGMENT_LABEL[segment] ?? 'Segment') : 'Segments'}
             </Text>
@@ -336,7 +358,7 @@ export function CrmCustomersTab() {
             onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowFilters(true); }}
             style={[scr.toolBtn, activeFilterCount > 0 && scr.toolBtnActive]}
           >
-            <Feather name="sliders" size={14} color={activeFilterCount > 0 ? '#fff' : MUTED} />
+            <Feather name="sliders" size={14} color={activeFilterCount > 0 ? CARD : MUTED} />
             <Text style={[scr.toolBtnText, activeFilterCount > 0 && scr.toolBtnTextActive]}>
               {activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : 'Filter'}
             </Text>
@@ -417,13 +439,32 @@ export function CrmCustomersTab() {
         onApply={(f) => setFilters(f)}
       />
 
-      {selectedId && (
+      {!!(selectedId) && (
         <CrmCustomerDetailModal
           customerId={selectedId}
           onClose={() => setSelectedId(null)}
           onDelete={() => { setSelectedId(null); refetch(); }}
         />
       )}
+      <Modal visible={showAddCustomer} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowAddCustomer(false)}>
+        <View style={{ flex: 1, backgroundColor: BG, paddingTop: Platform.OS === 'ios' ? 20 : 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14 }}>
+            <Pressable onPress={() => setShowAddCustomer(false)} accessibilityLabel="Close add customer"><Feather name="x" size={20} color={NAVY} /></Pressable>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: NAVY }}>Add customer</Text>
+            <View style={{ width: 24 }} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
+            <FormCard title="Contact">
+              <TextField label="Name" value={newCustomer.name} onChangeText={name => setNewCustomer(v => ({ ...v, name }))} autoCapitalize="words" />
+              <TextField label="Email" value={newCustomer.email} onChangeText={email => setNewCustomer(v => ({ ...v, email }))} keyboardType="email-address" autoCapitalize="none" />
+              <TextField label="Phone (optional)" value={newCustomer.phone} onChangeText={phone => setNewCustomer(v => ({ ...v, phone }))} keyboardType="phone-pad" />
+              <TextField label="Birthday DD/MM/YYYY (optional)" value={newCustomer.birthday} onChangeText={birthday => setNewCustomer(v => ({ ...v, birthday: autoFormatBd(birthday) }))} keyboardType="number-pad" />
+            </FormCard>
+            {createError ? <Text accessibilityRole="alert" style={{ color: RED, fontSize: 13 }}>{createError}</Text> : null}
+            <Button title="Create customer" onPress={createCustomer} loading={creatingCustomer} disabled={creatingCustomer} />
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }

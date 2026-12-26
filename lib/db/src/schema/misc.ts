@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, boolean, primaryKey, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -29,7 +29,7 @@ export const feedbackTable = pgTable("feedback", {
   orderId: text("order_id"),
   isRead: boolean("is_read").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [index("idx_feedback_is_read").on(t.isRead)]);
 
 export const waitlistsTable = pgTable("waitlists", {
   id: text("id").primaryKey(),

@@ -27,8 +27,10 @@ import { requireRole } from "../middlewares/auth.js";
 import { ensureDirectorPayrollSchemaReady } from "../lib/ensureDirectorPayrollSchemaReady.js";
 
 const router = Router();
-router.use(requireRole("director", "master"));
-router.use(async (_req, _res, next) => {
+// Scoped to /payroll: this router shares the /director mount, so an unscoped
+// guard would refuse managers every Director endpoint registered after it.
+router.use("/payroll", requireRole("director", "master"));
+router.use("/payroll", async (_req, _res, next) => {
   await ensureDirectorPayrollSchemaReady();
   next();
 });

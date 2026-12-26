@@ -1,7 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform,
@@ -10,17 +9,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type BuildABoxSize, type BuildABoxProductConfig } from '@/lib/api';
+import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { Button, Card, Tabs } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
-const NAVY   = '#007AFF';
-const BLUE   = '#007AFF';
-const BG     = '#F2F2F7';
-const CARD   = '#FFFFFF';
-const BORDER = '#E5E7EB';
-const TEXT   = '#111827';
-const MUTED  = '#6B7280';
-const GREEN  = '#16A34A';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
+const NAVY   = T.NAVY;
+const BLUE   = T.BLUE;
+const CARD   = T.CARD;
+const BORDER = T.BORDER;
+const TEXT   = T.TEXT;
+const MUTED  = T.MUTED;
+const RED    = T.RED;
+const AMBER  = T.AMBER;
+const GREEN  = T.GREEN;
 
 function fmt(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -244,75 +245,13 @@ export default function BuildABoxSettingsScreen() {
   const premiumCount = products.filter(p => p.premiumCents > 0).length;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: BG }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      {/* ── Header ── */}
-      <View style={{
-        backgroundColor: NAVY,
-        paddingTop: Math.max(insets.top, 16) + 4,
-        paddingBottom: 14,
-        paddingHorizontal: 16,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-      }}>
-        <Pressable
-          onPress={() => { Haptics.selectionAsync(); router.back(); }}
-          style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' }}
-          hitSlop={8}
-        >
-          <Feather name="arrow-left" size={18} color="#fff" />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 18, fontWeight: '700', color: '#fff', letterSpacing: -0.3 }}>Build a Box</Text>
-          <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 }}>
-            {sizes.length} size tier{sizes.length !== 1 ? 's' : ''} · {excludedCount} excluded · {premiumCount} premium
-          </Text>
-        </View>
-        <View style={{ backgroundColor: '#EF4444', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-          <Text style={{ fontSize: 10, fontWeight: '700', color: '#fff', letterSpacing: 0.5 }}>DIRECTOR</Text>
-        </View>
-      </View>
-
-      {/* ── Tab bar ── */}
-      <View style={{
-        flexDirection: 'row',
-        backgroundColor: CARD,
-        borderBottomWidth: 1,
-        borderBottomColor: BORDER,
-        paddingHorizontal: 16,
-        gap: 4,
-      }}>
-        {(['sizes', 'cookies'] as const).map(tab => {
-          const active = activeTab === tab;
-          const label = tab === 'sizes' ? 'Box Sizes' : 'Cookies';
-          const dirty = tab === 'sizes' ? sizesDirty : productsDirty;
-          return (
-            <Pressable
-              key={tab}
-              onPress={() => { setActiveTab(tab); Haptics.selectionAsync(); }}
-              style={{
-                paddingVertical: 12,
-                paddingHorizontal: 14,
-                borderBottomWidth: 2,
-                borderBottomColor: active ? BLUE : 'transparent',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 5,
-              }}
-            >
-              <Text style={{ fontSize: 14, fontWeight: active ? '700' : '500', color: active ? NAVY : MUTED }}>
-                {label}
-              </Text>
-              {dirty && (
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: AMBER }} />
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
+    <DirectorStandaloneScreen title="Build a Box"
+      subtitle={`${sizes.length} size tiers · ${excludedCount} excluded · ${premiumCount} premium`}
+      headerBottom={<View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+        <Tabs items={[{ key: 'sizes', label: 'Box sizes' }, { key: 'cookies', label: 'Cookies' }]}
+          value={activeTab} onChange={(tab) => { setActiveTab(tab); Haptics.selectionAsync(); }} />
+      </View>}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: T.BG }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
 
       {isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
@@ -337,11 +276,7 @@ export default function BuildABoxSettingsScreen() {
               </Text>
 
               {sizes.map((s, idx) => (
-                <View key={idx} style={{
-                  backgroundColor: CARD,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: BORDER,
+                <Card key={idx} style={{
                   padding: 14,
                   marginBottom: 10,
                   gap: 10,
@@ -351,7 +286,7 @@ export default function BuildABoxSettingsScreen() {
                     <Pressable
                       onPress={() => removeSize(idx)}
                       hitSlop={8}
-                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' }}
+                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: T.RED_SOFT, alignItems: 'center', justifyContent: 'center' }}
                     >
                       <Feather name="trash-2" size={13} color={RED} />
                     </Pressable>
@@ -368,7 +303,7 @@ export default function BuildABoxSettingsScreen() {
                       <View style={{
                         width: 64, height: 64, borderRadius: 10, borderWidth: 1.5,
                         borderColor: BORDER, borderStyle: 'dashed',
-                        backgroundColor: '#F9FAFB', alignItems: 'center', justifyContent: 'center',
+                        backgroundColor: T.RAISED, alignItems: 'center', justifyContent: 'center',
                       }}>
                         <Feather name="image" size={20} color={MUTED} />
                       </View>
@@ -379,7 +314,7 @@ export default function BuildABoxSettingsScreen() {
                         disabled={uploadingIdx === idx}
                         style={{
                           flexDirection: 'row', alignItems: 'center', gap: 6,
-                          backgroundColor: '#EBF7FD', borderRadius: 8,
+                          backgroundColor: T.BLUE_SOFT, borderRadius: 8,
                           paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start',
                         }}
                       >
@@ -449,7 +384,7 @@ export default function BuildABoxSettingsScreen() {
                       />
                     </View>
                   </View>
-                  {s.label.trim() && s.size > 0 && (
+                  {!!(s.label.trim() && s.size > 0) && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Feather name="check-circle" size={12} color={GREEN} />
                       <Text style={{ fontSize: 12, color: GREEN }}>
@@ -457,7 +392,7 @@ export default function BuildABoxSettingsScreen() {
                       </Text>
                     </View>
                   )}
-                </View>
+                </Card>
               ))}
 
               <Pressable
@@ -465,31 +400,15 @@ export default function BuildABoxSettingsScreen() {
                 style={{
                   borderRadius: 14, borderWidth: 1.5, borderColor: BLUE, borderStyle: 'dashed',
                   paddingVertical: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8,
-                  backgroundColor: '#EBF7FD', marginBottom: 20,
+                  backgroundColor: T.BLUE_SOFT, marginBottom: 20,
                 }}
               >
                 <Feather name="plus-circle" size={16} color={BLUE} />
                 <Text style={{ fontSize: 14, fontWeight: '600', color: BLUE }}>Add Size Tier</Text>
               </Pressable>
 
-              <Pressable
-                onPress={saveSizes}
-                disabled={saving || !sizesDirty}
-                style={{
-                  backgroundColor: sizesDirty ? NAVY : BORDER,
-                  borderRadius: 14, paddingVertical: 16,
-                  alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8,
-                }}
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Feather name="save" size={16} color={sizesDirty ? '#fff' : MUTED} />
-                )}
-                <Text style={{ fontSize: 15, fontWeight: '700', color: sizesDirty ? '#fff' : MUTED }}>
-                  {saving ? 'Saving…' : sizesDirty ? 'Save Box Sizes' : 'No Changes'}
-                </Text>
-              </Pressable>
+              <Button title={saving ? 'Saving…' : sizesDirty ? 'Save box sizes' : 'No changes'} icon="save"
+                loading={saving} disabled={!sizesDirty || saving} onPress={saveSizes} />
             </ScrollView>
           )}
 
@@ -519,11 +438,7 @@ export default function BuildABoxSettingsScreen() {
               )}
 
               {products.map(p => (
-                <View key={p.id} style={{
-                  backgroundColor: p.excluded ? '#FFF7F7' : CARD,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: p.excluded ? '#FECACA' : BORDER,
+                <Card key={p.id} style={{
                   padding: 14,
                   marginBottom: 10,
                   gap: 12,
@@ -551,7 +466,7 @@ export default function BuildABoxSettingsScreen() {
                   <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
                     <View style={{
                       flex: 1, flexDirection: 'row', alignItems: 'center',
-                      backgroundColor: p.excluded ? '#FEE2E2' : '#F3F4F6',
+                      backgroundColor: p.excluded ? T.RED_SOFT : T.BG,
                       borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10,
                       gap: 8,
                     }}>
@@ -560,9 +475,9 @@ export default function BuildABoxSettingsScreen() {
                       <Switch
                         value={p.excluded}
                         onValueChange={v => { Haptics.selectionAsync(); updateProduct(p.id, 'excluded', v); }}
-                        trackColor={{ false: '#E5E7EB', true: '#FCA5A5' }}
-                        thumbColor={p.excluded ? RED : '#9CA3AF'}
-                        ios_backgroundColor="#E5E7EB"
+                        trackColor={{ false: T.BORDER, true: T.RED }}
+                        thumbColor={p.excluded ? RED : T.FAINT}
+                        ios_backgroundColor={T.BORDER}
                       />
                     </View>
                     <View style={{ flex: 1, gap: 4 }}>
@@ -586,39 +501,24 @@ export default function BuildABoxSettingsScreen() {
                       <Text style={{ fontSize: 10, color: MUTED }}>$0 = no extra charge</Text>
                     </View>
                   </View>
-                </View>
+                </Card>
               ))}
 
               {products.length > 0 && (
-                <Pressable
-                  onPress={saveCookies}
-                  disabled={saving || !productsDirty}
-                  style={{
-                    backgroundColor: productsDirty ? NAVY : BORDER,
-                    borderRadius: 14, paddingVertical: 16, marginTop: 4,
-                    alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8,
-                  }}
-                >
-                  {saving ? (
-                    <ActivityIndicator size="small" color="#fff" />
-                  ) : (
-                    <Feather name="save" size={16} color={productsDirty ? '#fff' : MUTED} />
-                  )}
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: productsDirty ? '#fff' : MUTED }}>
-                    {saving ? 'Saving…' : productsDirty ? 'Save Cookie Settings' : 'No Changes'}
-                  </Text>
-                </Pressable>
+                <Button title={saving ? 'Saving…' : productsDirty ? 'Save cookie settings' : 'No changes'} icon="save"
+                  loading={saving} disabled={!productsDirty || saving} onPress={saveCookies} />
               )}
             </ScrollView>
           )}
         </>
       )}
     </KeyboardAvoidingView>
+    </DirectorStandaloneScreen>
   );
 }
 
 const inputStyle = {
-  backgroundColor: '#F9FAFB',
+  backgroundColor: T.RAISED,
   borderWidth: 1,
   borderColor: BORDER,
   borderRadius: 10,

@@ -143,7 +143,7 @@ router.get('/reports/export', requireRole('director', 'master', 'manager'), requ
     customerPhone: userMap[o.userId]?.phone ?? '',
   }));
 
-  const activeOrders     = enriched.filter(o => !['cancelled','refunded'].includes(o.status));
+  const activeOrders     = enriched.filter(o => !['cancelled','refunded','voided'].includes(o.status));
   const completedOrders  = enriched.filter(o => o.status === 'completed');
   const cancelledOrders  = enriched.filter(o => o.status === 'cancelled');
   const refundedOrders   = enriched.filter(o => o.status === 'refunded');
@@ -296,7 +296,7 @@ router.get('/reports/export', requireRole('director', 'master', 'manager'), requ
     { label: 'Pickup',   orders: pickupOrders   },
   ];
   for (const [i, tb] of typeBreakdown.entries()) {
-    const rev = tb.orders.filter(o => !['cancelled','refunded'].includes(o.status)).reduce((s, o) => s + (o.totalCents ?? 0), 0);
+    const rev = tb.orders.filter(o => !['cancelled','refunded','voided'].includes(o.status)).reduce((s, o) => s + (o.totalCents ?? 0), 0);
     const row = wsTypes.addRow([tb.label, tb.orders.length, parseFloat(fmtMoney(rev))]);
     styleData(row, i % 2 === 1);
     row.getCell(2).alignment = { horizontal: 'center' };

@@ -2,14 +2,15 @@ import { Feather } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { TimesheetModal } from './(director)/timesheets';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { StaffProfileModal } from '@/components/director/StaffProfileModal';
 import { TimesheetsAccess } from '@/components/director/TimesheetsAccess';
 import { WeekSelector } from '@/components/director/WeekSelector';
-import { BG, BLUE, CARD, MUTED, NAVY, TEXT } from '@/components/director/workforceTheme';
+import { BG, BLUE, CARD, MUTED, TEXT } from '@/components/director/kit/theme';
 import { Button, EmptyCard, Group, PAGE, Pill, SectionTitle, StatTiles } from '@/components/director/workforceUI';
+import { Body, HeaderButton } from '@/components/director/kit';
 import { useAuth } from '@/context/AuthContext';
 import { api, type DirectorShift, type RosterShift } from '@/lib/api';
 import { formatTime12 } from '@/lib/timeInput';
@@ -76,13 +77,9 @@ function StaffWeek() {
       subtitle={position ? `${position.charAt(0).toUpperCase()}${position.slice(1)}` : 'Weekly roster'}
       largeTitle
       backgroundColor={BG}
-      headerRight={
-        <Pressable accessibilityRole="button" accessibilityLabel="Add roster shift" style={s.round} onPress={() => add(defaultAddKey)}>
-          <Feather name="plus" size={22} color={TEXT} />
-        </Pressable>
-      }
+      headerRight={<HeaderButton icon="plus" label="Add roster shift" onPress={() => add(defaultAddKey)} />}
     >
-      <ScrollView contentContainerStyle={[PAGE, s.page]} showsVerticalScrollIndicator={false}>
+      <Body contentStyle={[PAGE, s.page]}>
         <WeekSelector
           weekOffset={weekOffset} startKey={weekStart} endKey={weekEnd} selectedKey={dateKey}
           onChangeWeek={offset => setDateKey(addDays(weekStart, (offset - weekOffset) * 7))}
@@ -154,7 +151,7 @@ function StaffWeek() {
             )}
           </>
         )}
-      </ScrollView>
+      </Body>
 
       {!isManager && (
         <View style={[PAGE, s.footer]}>
@@ -194,8 +191,7 @@ export default function DirectorStaffWeekRoute() {
 }
 
 const s = StyleSheet.create({
-  page:   { padding: 16, paddingBottom: 32, gap: 12 },
-  round:  { width: 42, height: 42, borderRadius: 21, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center', shadowColor: NAVY, shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  page:   { paddingTop: 14, paddingBottom: 32, gap: 14 },
   row:    { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, minHeight: 62, backgroundColor: CARD },
   title:  { fontSize: 14, fontWeight: '700', color: TEXT },
   sub:    { fontSize: 12, color: MUTED, marginTop: 2 },

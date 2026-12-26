@@ -2,8 +2,8 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
-  ScrollView, Switch, Text, TextInput, View,
+  Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
+  ScrollView, Text, View,
 } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -14,19 +14,8 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): st
   return fallback;
 }
 import type { DirectorUserSummary } from '@/lib/api';
-import { BG } from './directorColors';
-import { styles } from './settingsStyles';
-
-type FeatherIconName = React.ComponentProps<typeof Feather>['name'];
-
-const BLUE   = '#1493FF';
-const BORDER = '#E5E7EB';
-const MUTED  = '#8E8E93';
-const TEXT   = '#1C1C1E';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
-const INDIGO = '#3730A3';
-const GREEN  = '#22C55E';
+import { BG, BORDER, CARD, MUTED, RED, TEXT } from './kit/theme';
+import { Badge, Button, Card, Empty, FormCard, Loading, Row, TextField, ToggleField } from './kit';
 
 const ALL_PERMISSIONS = [
   { key: 'dashboard',     label: 'Dashboard',     icon: 'grid'        },
@@ -111,138 +100,69 @@ export function ManagersTab() {
     ]);
   };
 
-  if (isLoading) return <View style={styles.center}><ActivityIndicator color={BLUE} /></View>;
+  if (isLoading) return <Loading />;
 
   return (
     <>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <Pressable onPress={() => { Haptics.selectionAsync(); setCreateModal(true); }}
-          style={[styles.addBtn, { backgroundColor: INDIGO }]}>
-          <Feather name="user-plus" size={18} color="#fff" />
-          <Text style={styles.addBtnText}>Add Manager</Text>
-        </Pressable>
-
-        {managers.length === 0 ? (
-          <View style={styles.center}>
-            <Feather name="users" size={40} color={BORDER} />
-            <Text style={styles.emptyText}>No managers yet. Add one above.</Text>
-          </View>
-        ) : (
+      <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        <Button title="Add manager" icon="user-plus" onPress={() => { Haptics.selectionAsync(); setCreateModal(true); }} />
+        {managers.length === 0 ? <Empty icon="users" title="No managers yet" text="Create a manager account to set access permissions." /> :
           managers.map((m) => (
-            <View key={m.id} style={styles.card}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{m.name}</Text>
-                  <Text style={{ fontSize: 12, fontWeight: '400', color: MUTED, marginTop: 2 }}>{m.email}</Text>
-                </View>
-                <Pressable onPress={() => handleDelete(m.id, m.name)} style={{ padding: 6 }}>
-                  <Feather name="trash-2" size={18} color={RED} />
-                </Pressable>
-              </View>
-
-              {m.notes ? <Text style={{ fontSize: 12, fontWeight: '400', color: MUTED }}>{m.notes}</Text> : null}
-              <View style={{ height: 1, backgroundColor: BORDER }} />
-
+            <FormCard key={m.id} title="Manager access">
+              <Row title={m.name} subtitle={m.email} avatar={m.name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()}
+                badge={{ label: 'Manager', tone: 'blue' }}
+                right={<Pressable onPress={() => handleDelete(m.id, m.name)} accessibilityLabel={`Remove ${m.name}`}>
+                  <Feather name="trash-2" size={17} color={RED} />
+                </Pressable>} />
+              {m.notes ? <Text style={{ fontSize: 12, color: MUTED }}>{m.notes}</Text> : null}
               {editingId === m.id ? (
                 <>
                   {ALL_PERMISSIONS.map(p => (
-                    <View key={p.key} style={styles.switchRow}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Feather name={p.icon as FeatherIconName} size={14} color={INDIGO} />
-                        <Text style={{ fontSize: 14, fontWeight: '500', color: TEXT }}>{p.label}</Text>
-                      </View>
-                      <Switch
-                        value={editPerms.includes(p.key)}
-                        onValueChange={() => togglePerm(editPerms, p.key, setEditPerms)}
-                        trackColor={{ false: BORDER, true: INDIGO }}
-                        thumbColor="#fff"
-                        ios_backgroundColor={BORDER}
-                      />
-                    </View>
+                    <ToggleField key={p.key} label={p.label} value={editPerms.includes(p.key)}
+                      onChange={() => togglePerm(editPerms, p.key, setEditPerms)} />
                   ))}
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <Pressable onPress={() => setEditingId(null)}
-                      style={[styles.actionBtn, { flex: 1, borderColor: BORDER, justifyContent: 'center' }]}>
-                      <Text style={[styles.actionBtnText, { color: MUTED }]}>Cancel</Text>
-                    </Pressable>
-                    <Pressable onPress={() => handleSavePerms(m.id)} disabled={savingPerms}
-                      style={[styles.actionBtn, { flex: 1, backgroundColor: INDIGO, borderColor: INDIGO, justifyContent: 'center' }]}>
-                      {savingPerms ? <ActivityIndicator color="#fff" size="small" /> : <Text style={[styles.actionBtnText, { color: '#fff' }]}>Save permissions</Text>}
-                    </Pressable>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Button title="Cancel" kind="secondary" onPress={() => setEditingId(null)} />
+                    <Button title="Save permissions" onPress={() => handleSavePerms(m.id)} loading={savingPerms} disabled={savingPerms} />
                   </View>
                 </>
               ) : (
                 <>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                    {(m.permissions as string[]).length === 0 ? (
-                      <Text style={{ fontSize: 12, fontWeight: '400', color: AMBER }}>No permissions — manager cannot see any tabs</Text>
-                    ) : (m.permissions as string[]).map((p: string) => (
-                      <View key={p} style={[styles.chip, { backgroundColor: INDIGO + '18', borderColor: INDIGO + '40' }]}>
-                        <Text style={[styles.chipText, { color: INDIGO }]}>{p}</Text>
-                      </View>
-                    ))}
+                    {(m.permissions as string[]).length === 0 ? <Badge label="No permissions" tone="amber" /> :
+                      (m.permissions as string[]).map(permission => <Badge key={permission} label={permission} tone="blue" />)}
                   </View>
-                  <Pressable onPress={() => { setEditingId(m.id); setEditPerms([...(m.permissions as string[])]); }}
-                    style={[styles.actionBtn, { borderColor: INDIGO, alignSelf: 'flex-start' }]}>
-                    <Feather name="edit-2" size={12} color={INDIGO} />
-                    <Text style={[styles.actionBtnText, { color: INDIGO }]}>Edit permissions</Text>
-                  </Pressable>
+                  <Button title="Edit permissions" kind="secondary" icon="edit-2" onPress={() => { setEditingId(m.id); setEditPerms([...(m.permissions as string[])]); }} />
                 </>
               )}
-            </View>
-          ))
-        )}
+            </FormCard>
+          ))}
       </ScrollView>
 
       <Modal visible={createModal} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setCreateModal(false)}>
-        <View style={{ flex: 1, backgroundColor: BG }}>
-          <View style={[styles.modalHeader, { borderBottomColor: BORDER }]}>
+          <View style={{ flex: 1, backgroundColor: BG }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: BORDER, backgroundColor: CARD }}>
             <Pressable onPress={() => setCreateModal(false)}>
-              <Text style={[styles.modalCancel, { color: MUTED }]}>Cancel</Text>
+              <Text style={{ color: MUTED, fontSize: 14, fontWeight: '600' }}>Cancel</Text>
             </Pressable>
-            <Text style={styles.modalTitle}>New Manager</Text>
-            <Pressable onPress={handleCreate} disabled={creating}>
-              {creating ? <ActivityIndicator color={BLUE} size="small" /> :
-                <Text style={[styles.modalSave, { color: BLUE }]}>Create</Text>}
-            </Pressable>
+            <Text accessibilityRole="header" style={{ color: TEXT, fontSize: 18, fontWeight: '700' }}>New Manager</Text>
+            <View style={{ width: 42 }} />
           </View>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-            <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 60 }}>
-              {[
-                { label: 'Full Name', key: 'name', placeholder: 'Jane Smith' },
-                { label: 'Email', key: 'email', placeholder: 'jane@butterfield.com.au' },
-                { label: 'Password', key: 'password', placeholder: 'Min 8 characters' },
-                { label: 'Notes (optional)', key: 'notes', placeholder: 'e.g. Sydney store manager' },
-              ].map(field => (
-                <View key={field.key} style={{ gap: 6 }}>
-                  <Text style={styles.fieldLabel}>{field.label}</Text>
-                  <TextInput
-                    value={form[field.key as ManagerFormFieldKey]}
-                    onChangeText={v => setForm(p => ({ ...p, [field.key]: v }))}
-                    placeholder={field.placeholder}
-                    placeholderTextColor={MUTED}
-                    secureTextEntry={field.key === 'password'}
-                    style={[styles.input, { color: TEXT, borderColor: BORDER }]}
-                  />
-                </View>
-              ))}
-
-              <Text style={[styles.section, { marginTop: 8 }]}>INITIAL PERMISSIONS</Text>
-              {ALL_PERMISSIONS.map(p => (
-                <View key={p.key} style={styles.switchRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Feather name={p.icon as FeatherIconName} size={14} color={INDIGO} />
-                    <Text style={{ fontSize: 14, fontWeight: '500', color: TEXT }}>{p.label}</Text>
-                  </View>
-                  <Switch
-                    value={formPerms.includes(p.key)}
-                    onValueChange={() => togglePerm(formPerms, p.key, setFormPerms)}
-                    trackColor={{ false: BORDER, true: INDIGO }}
-                    thumbColor="#fff"
-                    ios_backgroundColor={BORDER}
-                  />
-                </View>
-              ))}
+            <ScrollView contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 40 }}>
+              <FormCard title="Contact">
+                <TextField label="Full name" value={form.name} onChangeText={name => setForm(current => ({ ...current, name }))} autoCapitalize="words" />
+                <TextField label="Email address" value={form.email} onChangeText={email => setForm(current => ({ ...current, email }))} keyboardType="email-address" autoCapitalize="none" />
+                <TextField label="Password" value={form.password} onChangeText={password => setForm(current => ({ ...current, password }))} secureTextEntry autoComplete="new-password" />
+                <TextField label="Notes (optional)" value={form.notes} onChangeText={notes => setForm(current => ({ ...current, notes }))} />
+              </FormCard>
+              <FormCard title="Initial permissions">
+                {ALL_PERMISSIONS.map(p => (
+                  <ToggleField key={p.key} label={p.label} value={formPerms.includes(p.key)}
+                    onChange={() => togglePerm(formPerms, p.key, setFormPerms)} />
+                ))}
+              </FormCard>
+              <Button title="Create manager" onPress={handleCreate} loading={creating} disabled={creating} />
             </ScrollView>
           </KeyboardAvoidingView>
         </View>

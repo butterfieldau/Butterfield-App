@@ -9,23 +9,23 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
+import * as T from './kit/theme';
+import { Button, Footer } from './kit';
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
-const BG          = '#EFF6FF';
-const CARD        = '#FFFFFF';
-const BLUE        = '#1493FF';
-const NAVY        = '#1A2B4A';
-const RED         = '#EF4444';
-const CHERRY      = '#D20001';
-const TEXT        = '#1C1C1E';
-const MUTED       = '#8E8E93';
-const BORDER      = '#E5E7EB';
-const GLASS_BG    = 'rgba(255,255,255,0.6)';
-const GLASS_BORDER= 'rgba(255,255,255,0.85)';
-const GREEN       = '#22C55E';
-const AMBER       = '#F59E0B';
-const PURPLE      = '#8B5CF6';
-const PINK        = '#EC4899';
+const BG = T.BG;
+const CARD = T.CARD;
+const BLUE = T.BLUE;
+const NAVY = T.NAVY;
+const RED = T.RED;
+const CHERRY = T.RED;
+const TEXT = T.TEXT;
+const MUTED = T.MUTED;
+const BORDER = T.BORDER;
+const GREEN = T.GREEN;
+const AMBER = T.AMBER;
+const PURPLE = T.BLUE;
+const PINK = T.SKY;
 
 // ─── Data constants ────────────────────────────────────────────────────────────
 const PRODUCT_TYPES = ['standard','limited','seasonal','wholesale-only','staff-only'];
@@ -33,21 +33,11 @@ const ALLERGEN_LIST = ['Gluten','Dairy','Eggs','Nuts','Peanuts','Soy','Sesame','
 const DIETARY_LIST  = ['Vegan','Vegetarian','Gluten-Free','Dairy-Free','Nut-Free','Halal','Kosher','Low-Sugar'];
 const DAYS_LIST     = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const CAT_COLORS: Record<string, string> = {
-  cookies:'#F59E0B', coffee:'#8B5CF6', tea:'#22C55E', matcha:'#16A34A',
-  desserts:'#EC4899', bundles:'#1493FF', sandwiches:'#22C55E', merch:'#6B7280',
-  pastries:'#F97316', drinks:'#06B6D4', 'iced-drinks':'#06B6D4',
-  boxes:'#F59E0B', seasonal:'#F97316', specials:'#EF4444', other:'#8E8E93',
+  cookies: T.AMBER, coffee: T.NAVY, tea: T.GREEN, matcha: T.GREEN,
+  desserts: T.SKY, bundles: T.BLUE, sandwiches: T.GREEN, merch: T.MUTED,
+  pastries: T.AMBER, drinks: T.BLUE, 'iced-drinks': T.BLUE,
+  boxes: T.AMBER, seasonal: T.AMBER, specials: T.RED, other: T.MUTED,
 };
-const PRESET_COLORS = [
-  '#EF4444', '#F97316', '#F59E0B', '#10B981',
-  '#06B6D4', '#1493FF', '#8B5CF6', '#EC4899',
-  '#92400E', '#0F766E', '#4F46E5', '#64748B',
-];
-const STATUS_OPTIONS = ['All','Active','Draft','Archived'] as const;
-type StatusOption = typeof STATUS_OPTIONS[number];
-const SORT_OPTIONS = ['Name A → Z','Name Z → A','Price: Low → High','Price: High → Low','Newest First'] as const;
-type SortOption = typeof SORT_OPTIONS[number];
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function centsToDisplay(c?: number | null) { return c != null ? ((c) / 100).toFixed(2) : ''; }
 function displayToCents(s: string) { return Math.round(parseFloat(s.replace(/[^0-9.]/g,'')) * 100) || 0; }
@@ -60,7 +50,7 @@ function parseJsonField(val?: string | null): string[] {
 function TagChip({ label, active, color, onPress }: { label: string; active: boolean; color: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[chip.base, { backgroundColor: active ? color : CARD, borderColor: active ? color : BORDER }]}>
-      <Text style={[chip.text, { fontWeight: '500', color: active ? '#fff' : MUTED }]}>{label}</Text>
+      <Text style={[chip.text, { fontWeight: '500', color: active ? CARD : MUTED }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -110,7 +100,7 @@ function Toggle({ label, value, onChange, color, desc }: { label: string; value:
         {desc ? <Text style={[form.toggleDesc, { fontWeight: '400', color: MUTED }]}>{desc}</Text> : null}
       </View>
       <Switch value={value} onValueChange={onChange}
-        trackColor={{ false: BORDER, true: color ?? BLUE }} thumbColor="#fff" ios_backgroundColor="transparent" />
+        trackColor={{ false: BORDER, true: color ?? BLUE }} thumbColor={CARD} ios_backgroundColor={BG} />
     </View>
   );
 }
@@ -120,8 +110,8 @@ function Segment({ options, value, onChange }: { options: string[]; value: strin
   return (
     <View style={seg.wrap}>
       {options.map(opt => (
-        <Pressable key={opt} onPress={() => onChange(opt)} style={[seg.btn, value === opt && { backgroundColor: '#000' }]}>
-          <Text style={[seg.text, { fontWeight: '500' }, value === opt && { color: '#fff' }]}>{opt}</Text>
+        <Pressable key={opt} onPress={() => onChange(opt)} style={[seg.btn, value === opt && { backgroundColor: NAVY }]}>
+          <Text style={[seg.text, { fontWeight: '500' }, value === opt && { color: CARD }]}>{opt}</Text>
         </Pressable>
       ))}
     </View>
@@ -489,7 +479,7 @@ function ProductModal({
           {f.imageUrl.trim() ? (
             <View style={{ gap: 10 }}>
               <Image source={{ uri: toDisplayUrl(f.imageUrl.trim()) }}
-                style={{ width: '100%', height: 200, borderRadius: 12, backgroundColor: '#F3F4F6' }} resizeMode="cover" />
+                style={{ width: '100%', height: 200, borderRadius: 12, backgroundColor: BG }} resizeMode="cover" />
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable onPress={() => handlePickProductImage(true)} disabled={uploading}
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10, backgroundColor: BLUE + '15', borderWidth: 1, borderColor: BLUE }}>
@@ -532,7 +522,7 @@ function ProductModal({
                 {url.trim() ? (
                   <View style={{ position: 'relative' }}>
                     <Image source={{ uri: toDisplayUrl(url.trim()) }}
-                      style={{ width: '100%', height: 120, borderRadius: 10, backgroundColor: '#F3F4F6' }} resizeMode="cover" />
+                      style={{ width: '100%', height: 120, borderRadius: 10, backgroundColor: BG }} resizeMode="cover" />
                     <Pressable
                       onPress={() => {
                         const path = getObjectPath(url);
@@ -540,8 +530,8 @@ function ProductModal({
                         Haptics.selectionAsync();
                         upd('galleryUrls', f.galleryUrls.filter((_, i) => i !== idx));
                       }}
-                      style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, padding: 5 }}>
-                      <Feather name="x" size={14} color="#fff" />
+                      style={{ position: 'absolute', top: 8, right: 8, backgroundColor: NAVY, borderRadius: 14, padding: 5 }}>
+                      <Feather name="x" size={14} color={CARD} />
                     </Pressable>
                   </View>
                 ) : null}
@@ -705,14 +695,10 @@ function ProductModal({
           </Field>
         </ScrollView>
         {/* Sticky footer */}
-        <View style={{ flexDirection: 'row', gap: 10, padding: 16, paddingBottom: 24, borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: CARD }}>
-          <Pressable onPress={onClose} style={{ flex: 1, height: 50, borderRadius: 14, borderWidth: 1, borderColor: BORDER, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT }}>Cancel</Text>
-          </Pressable>
-          <Pressable onPress={handleSave} disabled={saving} style={{ flex: 2, height: 50, borderRadius: 14, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
-            {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ fontSize: 15, fontWeight: '700', color: '#fff' }}>Save Product</Text>}
-          </Pressable>
-        </View>
+        <Footer>
+          <Button title="Cancel" onPress={onClose} kind="secondary" />
+          <Button title="Save Product" onPress={handleSave} loading={saving} disabled={saving} />
+        </Footer>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -722,8 +708,6 @@ const modal = StyleSheet.create({
   header:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 14, backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER, gap: 12 },
   closeBtn:    { width: 36, height: 36, borderRadius: 10, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   title:       { flex: 1, fontSize: 17, textAlign: 'center' },
-  saveBtn:     { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 12 },
-  saveBtnText: { color: '#fff', fontSize: 14 },
 });
 
 const form = StyleSheet.create({

@@ -3,52 +3,44 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform,
-  Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  Alert, FlatList, KeyboardAvoidingView, Platform, SectionList,
+  Pressable, RefreshControl, ScrollView, Text, View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import {
   api,
-  type DirectorFeedback,
   type StaffIssue,
   type StaffIssueInput,
   type StaffLeaveInput,
   type StaffLeaveRequest,
-  type StaffMember,
   type StaffTask,
   type StaffWastageEntry,
   type StaffWastageInput,
   type TaskHistoryEntry,
 } from '@/lib/api';
-import { INTERNAL_GLASS_BG, INTERNAL_GLASS_BORDER } from '@/components/InternalGlass';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { DirectorTabScreen } from '@/components/DirectorTabScreen';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD } from '@/components/director/directorColors';
+import { BG, CARD, BLUE, NAVY, MUTED, BORDER, GREEN, AMBER, RED } from '@/components/director/directorColors';
+import {
+  Actions as KitActions, Body as KitBody, Button as KitButton, Card as KitCard,
+  Chips as KitChips, Empty as KitEmpty, FormCard as KitFormCard, Loading as KitLoading,
+  Notice as KitNotice, Row as KitRow, Section as KitSection, Stats as KitStats, Tabs as KitTabs,
+} from '@/components/director/kit';
+import { IssueCard, LeaveCard, WastageCard } from '@/components/director/staffhub/HubDataCards';
+import LeaveReviewModal, { type LeaveReviewTarget } from '@/components/director/staffhub/LeaveReviewModal';
+import TaskEditorModal, {
+  type EditableTask, type TaskEditorPayload,
+} from '@/components/director/staffhub/TaskEditorModal';
+import { ManagerTaskCard, StaffTaskRow } from '@/components/director/staffhub/TaskCards';
+import { StaffHubChoices, StaffHubField } from '@/components/director/staffhub/StaffHubFields';
 
-// Glass card standard — uses InternalGlass (frosted effect, differs from default glass)
-const GLASS_BG     = INTERNAL_GLASS_BG;
-const GLASS_BORDER = INTERNAL_GLASS_BORDER;
 type FeatherIcon = keyof typeof Feather.glyphMap;
 
-type Tab = 'tasks' | 'issues' | 'wastage' | 'leave' | 'feedback';
-type TaskCadence = 'daily' | 'weekly' | 'one_off';
-type TaskCategory = 'daily' | 'opening' | 'closing' | 'prep' | 'cleaning' | 'training';
-
-type TaskEditorPayload = {
-  title: string;
-  description?: string;
-  category: string;
-  cadence: TaskCadence;
-  assignedToUserId?: string | null;
-  assignedToName?: string | null;
-};
-
+type Tab = 'tasks' | 'issues' | 'wastage' | 'leave';
 type ManagerTask = StaffTask & {
   completedBy?: string | null;
 };
-
-type EditableTask = Partial<ManagerTask>;
 
 type ManagedIssue = StaffIssue & {
   staffName?: string | null;
@@ -78,14 +70,9 @@ const MANAGER_TABS: { key: Tab; label: string; icon: FeatherIcon }[] = [
   { key: 'issues',   label: 'Issues',   icon: 'alert-triangle' },
   { key: 'wastage',  label: 'Wastage',  icon: 'trash-2'        },
   { key: 'leave',    label: 'Leave',    icon: 'calendar'       },
-  { key: 'feedback', label: 'Feedback', icon: 'message-circle' },
 ];
 
 const CATEGORIES = ['daily', 'opening', 'closing', 'prep', 'cleaning', 'training'];
-const CAT_COLORS: Record<string, string> = {
-  daily: '#3B82F6', opening: '#22C55E', closing: '#F59E0B',
-  prep: '#F97316', cleaning: '#8B5CF6', training: '#06B6D4',
-};
 const TASK_CATEGORY_LABELS: Record<string, string> = {
   opening: 'Opening', closing: 'Closing', prep: 'Coffee Bar',
   cleaning: 'Cleaning', daily: 'General Shift', training: 'Stock Check / One-Off',
@@ -105,7 +92,6 @@ function timeAgo(d: string | null | undefined) {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
-
 function fmtDate(d: string | null | undefined) {
   if (!d) return '—';
   const date = new Date(d);
@@ -147,142 +133,16 @@ function sydneyDayBounds(input: Date) {
   return { from: from.toISOString(), to: to.toISOString() };
 }
 
-function priorityColor(p: string) {
-  if (p === 'urgent' || p === 'high') return RED;
-  if (p === 'medium') return AMBER;
-  return MUTED;
-}
-function statusColor(s: string) {
-  if (s === 'open')        return RED;
-  if (s === 'in_progress') return AMBER;
-  if (s === 'resolved')    return GREEN;
-  return MUTED;
-}
-
-// ── Shared UI atoms ───────────────────────────────────────────────────────────
-function Badge({ label, color }: { label?: string | null; color: string }) {
-  return (
-    <View style={[s.badge, { backgroundColor: color + '20', borderColor: color + '50' }]}>
-      <Text style={[s.badgeText, { color }]}>{(label ?? '').replace('_', ' ').toUpperCase()}</Text>
-    </View>
-  );
-}
-function EmptyState({ icon, message }: { icon: FeatherIcon; message: string }) {
-  return (
-    <View style={s.emptyState}>
-      <Feather name={icon} size={36} color={BORDER} />
-      <Text style={s.emptyText}>{message}</Text>
-    </View>
-  );
-}
-
-// ── Task editor modal (manager/director) ──────────────────────────────────────
-function TaskEditorModal({
-  visible, task, onClose, onSubmit,
-}: {
-  visible: boolean; task: EditableTask | null; onClose: () => void;
-  onSubmit: (payload: TaskEditorPayload) => Promise<void>;
-}) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<TaskCategory>('daily');
-  const [cadence, setCadence] = useState<TaskCadence>('daily');
-  const [saving, setSaving] = useState(false);
-  const [assignedToUserId, setAssignedToUserId] = useState<string | null>(null);
-  const [assignedToName, setAssignedToName] = useState<string | null>(null);
-
-  const { data: staffData } = useQuery({
-    queryKey: ['director-staff-list'],
-    queryFn: () => api.director.staffList(),
-    staleTime: 60_000,
-  });
-  const staffMembers = staffData?.data ?? [];
-
-  useEffect(() => {
-    setTitle(task?.title ?? '');
-    setDescription(task?.description ?? '');
-    setCategory((task?.category as TaskCategory | undefined) ?? 'daily');
-    setCadence(task?.cadence ?? 'daily');
-    setAssignedToUserId(task?.assignedToUserId ?? null);
-    setAssignedToName(task?.assignedToName ?? null);
-    setSaving(false);
-  }, [task, visible]);
-
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: BG }}>
-        <View style={s.modalHeader}>
-          <Pressable onPress={onClose} style={s.modalCloseBtn}>
-            <Feather name="x" size={18} color={TEXT} />
-          </Pressable>
-          <Text style={s.modalTitle}>{task?.id ? 'Edit Task' : 'New Task'}</Text>
-          <View style={{ width: 36 }} />
-        </View>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
-          <View style={s.fieldWrap}>
-            <Text style={s.fieldLabel}>TASK NAME</Text>
-            <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder="e.g. Turn on coffee machine" placeholderTextColor={MUTED} />
-          </View>
-          <View style={s.fieldWrap}>
-            <Text style={s.fieldLabel}>DESCRIPTION</Text>
-            <TextInput style={[s.input, { height: 80, textAlignVertical: 'top' }]} value={description} onChangeText={setDescription} multiline placeholder="Optional details for staff" placeholderTextColor={MUTED} />
-          </View>
-
-          <Text style={s.fieldLabel}>TASK TYPE</Text>
-          <View style={s.chipRow}>
-            {Object.entries(TASK_CATEGORY_LABELS).map(([key, label]) => (
-              <Pressable key={key} onPress={() => setCategory(key as TaskCategory)} style={[s.chip, category === key && { backgroundColor: '#000', borderColor: '#000' }]}>
-                <Text style={[s.chipText, category === key && { color: '#fff' }]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={s.fieldLabel}>CADENCE</Text>
-          <View style={s.chipRow}>
-            {(Object.keys(TASK_CADENCE_LABELS) as Array<'daily' | 'weekly' | 'one_off'>).map((key) => (
-              <Pressable key={key} onPress={() => setCadence(key)} style={[s.chip, cadence === key && { backgroundColor: '#000', borderColor: '#000' }]}>
-                <Text style={[s.chipText, cadence === key && { color: '#fff' }]}>{TASK_CADENCE_LABELS[key]}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={s.fieldLabel}>ASSIGN TO</Text>
-          <Text style={{ fontSize: 12, color: MUTED, marginTop: -8, marginBottom: 4 }}>Leave as "All staff" so everyone can see it</Text>
-          <View style={s.chipRow}>
-            <Pressable onPress={() => { setAssignedToUserId(null); setAssignedToName(null); }} style={[s.chip, !assignedToUserId && { backgroundColor: '#000', borderColor: '#000' }]}>
-              <Text style={[s.chipText, !assignedToUserId && { color: '#fff' }]}>All staff</Text>
-            </Pressable>
-            {staffMembers.map((m) => (
-              <Pressable key={m.id} onPress={() => { setAssignedToUserId(m.id); setAssignedToName(m.name ?? null); }} style={[s.chip, assignedToUserId === m.id && { backgroundColor: '#000', borderColor: '#000' }]}>
-                <Text style={[s.chipText, assignedToUserId === m.id && { color: '#fff' }]}>{m.name ?? 'Staff member'}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Pressable style={[s.primaryBtn, saving && { opacity: 0.7 }]} disabled={saving} onPress={async () => {
-            if (!title.trim()) { Alert.alert('Missing task name', 'Please give the task a name.'); return; }
-            setSaving(true);
-            try { await onSubmit({ title: title.trim(), description: description.trim() || undefined, category, cadence, assignedToUserId, assignedToName }); onClose(); }
-            finally { setSaving(false); }
-          }}>
-            {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryBtnText}>{task?.id ? 'Save Changes' : 'Create Task'}</Text>}
-          </Pressable>
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
 // ══════════════════════════════════════════════════════════════════════════════
 // TASKS TAB — staff view: categorised checklist (no filter chips)
 // ══════════════════════════════════════════════════════════════════════════════
 const CAT_SECTIONS = [
-  { cat: 'daily',    label: 'General Shift', color: CAT_COLORS.daily    },
-  { cat: 'opening',  label: 'Opening',        color: CAT_COLORS.opening  },
-  { cat: 'closing',  label: 'Closing',        color: CAT_COLORS.closing  },
-  { cat: 'prep',     label: 'Coffee Bar',     color: CAT_COLORS.prep     },
-  { cat: 'cleaning', label: 'Cleaning',       color: CAT_COLORS.cleaning },
-  { cat: 'training', label: 'Stock Check',    color: CAT_COLORS.training },
+  { cat: 'daily', label: 'General Shift' },
+  { cat: 'opening', label: 'Opening' },
+  { cat: 'closing', label: 'Closing' },
+  { cat: 'prep', label: 'Coffee Bar' },
+  { cat: 'cleaning', label: 'Cleaning' },
+  { cat: 'training', label: 'Stock Check' },
 ];
 
 const CADENCE_GROUPS = [
@@ -319,41 +179,21 @@ function StaffTasksTab({ userId }: { userId?: string }) {
     } catch (e: unknown) { Alert.alert('Error', e instanceof Error ? e.message : 'Something went wrong'); }
   };
 
-  const renderTaskRow = (task: StaffTask) => (
-    <Pressable key={task.id} onPress={() => handleComplete(task.id, task.isCompleted)}
-      style={({ pressed }) => [s.taskRow, { opacity: pressed ? 0.6 : 1 }]}>
-      <View style={[s.checkbox, {
-        borderColor: task.isCompleted ? GREEN : BLUE,
-        backgroundColor: task.isCompleted ? GREEN : 'transparent',
-      }]}>
-        {task.isCompleted && <Feather name="check" size={11} color="#fff" />}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[s.taskTitle, task.isCompleted && { color: MUTED, textDecorationLine: 'line-through' }]}>
-          {task.title}
-        </Text>
-        {task.description && !task.isCompleted && (
-          <Text style={s.taskDesc} numberOfLines={1}>{task.description}</Text>
-        )}
-        {task.isCompleted && (task.completedBy ?? task.completedByName) ? (
-          <Text style={[s.taskCat, { color: GREEN }]}>✓ {task.completedBy ?? task.completedByName}</Text>
-        ) : null}
-      </View>
-    </Pressable>
+  const renderTaskRow = (task: StaffTask, index: number) => (
+    <StaffTaskRow key={task.id} task={task} first={index === 0}
+      onToggle={() => handleComplete(task.id, task.isCompleted)} />
   );
 
-  const renderCategoryBox = (tasks: StaffTask[], cat: string, label: string, color: string) => {
+  const renderCategoryBox = (tasks: StaffTask[], cat: string, label: string) => {
     if (tasks.length === 0) return null;
     const done = tasks.filter((t) => t.isCompleted).length;
     return (
-      <View key={cat} style={s.glassCard}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color, flexShrink: 0 }} />
-          <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT, flex: 1 }}>{label}</Text>
-          <Text style={s.metaLabel}>{done}/{tasks.length}</Text>
-        </View>
-        {tasks.map(renderTaskRow)}
-      </View>
+      <KitSection key={cat} title={label}>
+        <KitCard>
+          <KitRow first title="Progress" value={`${done}/${tasks.length}`} />
+          {tasks.map(renderTaskRow)}
+        </KitCard>
+      </KitSection>
     );
   };
 
@@ -363,56 +203,39 @@ function StaffTasksTab({ userId }: { userId?: string }) {
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 14 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
     >
-      {/* Overall progress bar */}
       {totalCount > 0 && (
-        <View style={{ gap: 6, paddingTop: 14 }}>
-          <Text style={s.metaLabel}>{completedCount}/{totalCount} tasks complete</Text>
-          <View style={s.progressTrack}>
-            <View style={[s.progressFill, {
-              width: `${(completedCount / totalCount) * 100}%`,
-              backgroundColor: completedCount === totalCount ? GREEN : BLUE,
-            }]} />
-          </View>
-        </View>
+        <KitStats items={[
+          { label: 'Completed', value: completedCount },
+          { label: 'Incomplete', value: totalCount - completedCount },
+          { label: 'Done', value: `${Math.round((completedCount / totalCount) * 100)}%` },
+        ]} />
       )}
 
-      {/* ── My Tasks ── */}
       {myTasks.length > 0 && (
-        <View style={s.glassCard}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: AMBER, flexShrink: 0 }} />
-            <Text style={{ fontSize: 15, fontWeight: '600', color: TEXT, flex: 1 }}>My Tasks</Text>
-            <Text style={s.metaLabel}>
-              {myTasks.filter((t) => t.isCompleted).length}/{myTasks.length}
-            </Text>
-          </View>
-          {myTasks.map(renderTaskRow)}
-        </View>
+        <KitSection title="My tasks">
+          <KitCard>
+            {myTasks.map(renderTaskRow)}
+          </KitCard>
+        </KitSection>
       )}
 
-      {/* ── Cadence groups: Daily → Weekly → One-Off ── */}
       {CADENCE_GROUPS.map(({ cadence, label }) => {
         const cadenceTasks = generalTasks.filter((t) => t.cadence === cadence);
         if (cadenceTasks.length === 0) return null;
         return (
-          <View key={cadence} style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 4 }}>
-              <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: BORDER }} />
-              <Text style={[s.metaLabel, { letterSpacing: 1.2, color: MUTED }]}>{label}</Text>
-              <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: BORDER }} />
-            </View>
-            {CAT_SECTIONS.map(({ cat, label: catLabel, color }) =>
+          <KitSection key={cadence} title={label}>
+            {CAT_SECTIONS.map(({ cat, label: catLabel }) =>
               renderCategoryBox(
                 cadenceTasks.filter((t) => t.category === cat),
-                cat, catLabel, color,
+                cat, catLabel,
               )
             )}
-          </View>
+          </KitSection>
         );
       })}
 
       {allTasks.length === 0 && (
-        <EmptyState icon="clipboard" message="No tasks available yet. Check back soon." />
+        <KitEmpty icon="clipboard" title="No tasks available yet" text="Check back soon." />
       )}
     </ScrollView>
   );
@@ -529,17 +352,11 @@ function ManagerTasksTab({ canEdit = true }: { canEdit?: boolean }) {
       })();
 
   const DayNavRow = () => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Pressable onPress={() => setDayOffset(d => d - 1)}
-        style={[s.actionBtn, { borderColor: BORDER, paddingHorizontal: 10 }]}>
-        <Feather name="chevron-left" size={15} color={TEXT} />
-      </Pressable>
-      <Text style={{ fontSize: 13, fontWeight: '600', color: TEXT, letterSpacing: 0.4 }}>{dayLabel}</Text>
-      <Pressable onPress={() => setDayOffset(d => Math.min(d + 1, 0))}
-        style={[s.actionBtn, { borderColor: BORDER, paddingHorizontal: 10, opacity: dayOffset >= 0 ? 0.3 : 1 }]}
-        disabled={dayOffset >= 0}>
-        <Feather name="chevron-right" size={15} color={TEXT} />
-      </Pressable>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <KitButton title="Previous day" kind="secondary" icon="chevron-left" onPress={() => setDayOffset(day => day - 1)} />
+      <Text style={{ flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '700', color: NAVY }}>{dayLabel}</Text>
+      <KitButton title="Next day" kind="secondary" icon="chevron-right" disabled={dayOffset >= 0}
+        onPress={() => setDayOffset(day => Math.min(day + 1, 0))} />
     </View>
   );
   const pastDayIncompleteTasks = useMemo(() => {
@@ -549,7 +366,7 @@ function ManagerTasksTab({ canEdit = true }: { canEdit?: boolean }) {
 
   const incompleteCount = dayOffset === 0 ? incompleteTasks.length : pastDayIncompleteTasks.length;
 
-  if (isLoading) return <ActivityIndicator color={BLUE} style={{ marginTop: 40 }} />;
+  if (isLoading) return <KitLoading />;
 
   return (
     <>
@@ -557,112 +374,69 @@ function ManagerTasksTab({ canEdit = true }: { canEdit?: boolean }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
         showsVerticalScrollIndicator={false}>
 
-        {/* ── 3-tile row: Add Task | Completed | Incomplete ── */}
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {/* Add Task tile */}
-          <Pressable
-            onPress={() => { if (!canEdit) return; Haptics.selectionAsync(); setEditingTask(null); setShowEditor(true); }}
-            style={[s.tileBig, { flex: 1, borderColor: BLUE + '50', backgroundColor: BLUE + '0D', opacity: canEdit ? 1 : 0.5 }]}>
-            <View style={[s.tileIcon, { backgroundColor: BLUE + '20', borderColor: BLUE + '44' }]}>
-              <Feather name="plus" size={16} color={BLUE} />
-            </View>
-            <Text style={[s.tileCount, { color: BLUE }]}>{tasks.length}</Text>
-            <Text style={[s.tileLabel, { color: BLUE }]}>Add Task</Text>
-          </Pressable>
-
-          {/* Completed tile */}
-          <Pressable
-            style={[s.tileBig, { flex: 1, borderColor: completedExpanded ? GREEN : BORDER, backgroundColor: completedExpanded ? GREEN + '10' : CARD }]}
-            onPress={() => { Haptics.selectionAsync(); setCompletedExpanded(v => !v); setIncompleteExpanded(false); }}>
-            <View style={[s.tileIcon, { backgroundColor: GREEN + '20', borderColor: GREEN + '44' }]}>
-              <Feather name="check-circle" size={16} color={GREEN} />
-            </View>
-            <Text style={[s.tileCount, { color: completedExpanded ? GREEN : TEXT }]}>
-              {dayOffset === 0 ? completedTasks.length : completedHistory.length}
-            </Text>
-            <Text style={s.tileLabel}>Completed</Text>
-            <Feather name={completedExpanded ? 'chevron-up' : 'chevron-down'} size={11} color={MUTED} />
-          </Pressable>
-
-          {/* Incomplete tile */}
-          <Pressable
-            style={[s.tileBig, { flex: 1, borderColor: incompleteExpanded ? AMBER : BORDER, backgroundColor: incompleteExpanded ? AMBER + '10' : CARD }]}
-            onPress={() => { Haptics.selectionAsync(); setIncompleteExpanded(v => !v); setCompletedExpanded(false); }}>
-            <View style={[s.tileIcon, { backgroundColor: AMBER + '20', borderColor: AMBER + '44' }]}>
-              <Feather name="clock" size={16} color={AMBER} />
-            </View>
-            <Text style={[s.tileCount, { color: incompleteExpanded ? AMBER : TEXT }]}>
-              {incompleteCount}
-            </Text>
-            <Text style={s.tileLabel}>Incomplete</Text>
-            <Feather name={incompleteExpanded ? 'chevron-up' : 'chevron-down'} size={11} color={MUTED} />
-          </Pressable>
-        </View>
+        <KitActions>
+          <KitButton title="Add task" icon="plus" disabled={!canEdit} onPress={() => {
+            if (!canEdit) return;
+            setEditingTask(null);
+            setShowEditor(true);
+          }} />
+          <KitButton
+            title={`Completed · ${dayOffset === 0 ? completedTasks.length : completedHistory.length}`}
+            kind="secondary" icon="check-circle"
+            onPress={() => { setCompletedExpanded(value => !value); setIncompleteExpanded(false); }}
+          />
+          <KitButton title={`Incomplete · ${incompleteCount}`} kind="secondary" icon="clock"
+            onPress={() => { setIncompleteExpanded(value => !value); setCompletedExpanded(false); }} />
+        </KitActions>
 
         {/* ── Completed section ── */}
         {completedExpanded && (
-          <View style={[s.glassCard, { gap: 12 }]}>
-            <DayNavRow />
-            {/* Today: render straight from completedTasks (same source as the tile) */}
+          <KitSection title="Completed tasks">
+            <KitCard>
+              <DayNavRow />
             {dayOffset === 0 ? (
               completedTasks.length === 0 ? (
-                <EmptyState icon="check-circle" message="No completed tasks yet today" />
+                <KitEmpty icon="check-circle" title="No completed tasks yet today" />
               ) : (
                 CATEGORIES.map(cat => {
                   const items = completedTasks.filter(t => t.category === cat);
                   if (items.length === 0) return null;
-                  const color = CAT_COLORS[cat] ?? BLUE;
                   return (
-                    <View key={cat} style={{ gap: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: TEXT, flex: 1 }}>{TASK_CATEGORY_LABELS[cat] ?? cat}</Text>
-                        <Badge label={String(items.length)} color={color} />
-                      </View>
+                    <KitSection key={cat} title={`${TASK_CATEGORY_LABELS[cat] ?? cat} · ${items.length}`}>
+                      <KitCard>
                       {items.map(t => (
-                        <View key={t.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingLeft: 16 }}>
-                          <Feather name="check-circle" size={14} color={GREEN} style={{ marginTop: 2 }} />
-                          <View style={{ flex: 1 }}>
-                            <Text style={[s.taskTitle, { fontSize: 13, textDecorationLine: 'line-through', color: MUTED }]}>{t.title}</Text>
-                            <Text style={s.taskDesc}>{(t.completedBy ?? t.completedByName) ? `✓ ${t.completedBy ?? t.completedByName}  ·  ` : ''}{t.completedAt ? timeAgo(t.completedAt) : ''}</Text>
-                          </View>
-                        </View>
+                        <KitRow key={t.id} title={t.title}
+                          subtitle={`${t.completedBy ?? t.completedByName ?? 'Completed'} · ${t.completedAt ? timeAgo(t.completedAt) : ''}`}
+                          checked first={false} />
                       ))}
-                    </View>
+                      </KitCard>
+                    </KitSection>
                   );
                 })
               )
             ) : (
-              /* Past days: use history (deduplicated, latest-entry-wins) */
               completedHistory.length === 0 ? (
-                <EmptyState icon="check-circle" message="No completed tasks this day" />
+                <KitEmpty icon="check-circle" title="No completed tasks this day" />
               ) : (
                 CATEGORIES.map(cat => {
                   const items = completedHistoryByCategory.get(cat) ?? [];
                   if (items.length === 0) return null;
-                  const color = CAT_COLORS[cat] ?? BLUE;
                   return (
-                    <View key={cat} style={{ gap: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: TEXT, flex: 1 }}>{TASK_CATEGORY_LABELS[cat] ?? cat}</Text>
-                        <Badge label={String(items.length)} color={color} />
-                      </View>
+                    <KitSection key={cat} title={`${TASK_CATEGORY_LABELS[cat] ?? cat} · ${items.length}`}>
+                      <KitCard>
                       {items.map(h => (
-                        <View key={h.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingLeft: 16 }}>
-                          <Feather name="check-circle" size={14} color={GREEN} style={{ marginTop: 2 }} />
-                          <View style={{ flex: 1 }}>
-                            <Text style={[s.taskTitle, { fontSize: 13, textDecorationLine: 'line-through', color: MUTED }]}>{h.taskTitle}</Text>
-                            <Text style={s.taskDesc}>{h.completedByName ? `✓ ${h.completedByName}  ·  ` : ''}{timeAgo(h.createdAt)}</Text>
-                          </View>
-                        </View>
+                        <KitRow key={h.id} title={h.taskTitle}
+                          subtitle={`${h.completedByName ?? 'Completed'} · ${timeAgo(h.createdAt)}`}
+                          checked first={false} />
                       ))}
-                    </View>
+                      </KitCard>
+                    </KitSection>
                   );
                 })
               )
             )}
-          </View>
+            </KitCard>
+          </KitSection>
         )}
 
         {/* ── Incomplete section ── */}
@@ -671,103 +445,61 @@ function ManagerTasksTab({ canEdit = true }: { canEdit?: boolean }) {
             ? incompleteTasks
             : pastDayIncompleteTasks;
           return (
-            <View style={[s.glassCard, { gap: 12 }]}>
-              <DayNavRow />
+            <KitSection title="Incomplete tasks">
+              <KitCard>
+                <DayNavRow />
               {displayIncomplete.length === 0 ? (
-                <EmptyState icon="check-square" message="All tasks completed that day!" />
+                <KitEmpty icon="check-square" title="All tasks completed that day" />
               ) : (
                 CATEGORIES.map(cat => {
                   const items = displayIncomplete.filter(t => t.category === cat);
                   if (items.length === 0) return null;
-                  const color = CAT_COLORS[cat] ?? BLUE;
                   return (
-                    <View key={cat} style={{ gap: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: TEXT, flex: 1 }}>{TASK_CATEGORY_LABELS[cat] ?? cat}</Text>
-                        <Badge label={String(items.length)} color={AMBER} />
-                      </View>
+                    <KitSection key={cat} title={`${TASK_CATEGORY_LABELS[cat] ?? cat} · ${items.length}`}>
+                      <KitCard>
                       {items.map(t => (
-                        <View key={t.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingLeft: 16 }}>
-                          <Feather name="square" size={14} color={AMBER} style={{ marginTop: 2 }} />
-                          <View style={{ flex: 1 }}>
-                            <Text style={[s.taskTitle, { fontSize: 13 }]}>{t.title}</Text>
-                            <Text style={s.taskDesc}>
-                              {TASK_CADENCE_LABELS[t.cadence ?? 'daily'] ?? 'Daily'}
-                              {t.assignedToName ? `  ·  ${t.assignedToName}` : ''}
-                            </Text>
-                          </View>
-                        </View>
+                        <KitRow key={t.id} title={t.title}
+                          subtitle={`${TASK_CADENCE_LABELS[t.cadence ?? 'daily'] ?? 'Daily'}${t.assignedToName ? ` · ${t.assignedToName}` : ''}`}
+                          checked={false} />
                       ))}
-                    </View>
+                      </KitCard>
+                    </KitSection>
                   );
                 })
               )}
-            </View>
+              </KitCard>
+            </KitSection>
           );
         })()}
 
         {/* ── All Tasks ── */}
-        <Text style={[s.metaLabel, { paddingHorizontal: 2, letterSpacing: 1, marginTop: 4 }]}>ALL TASKS</Text>
+        <KitSection title="All tasks"><View /></KitSection>
 
         {tasks.length === 0 ? (
-          <EmptyState icon="check-square" message="No tasks configured yet" />
+          <KitEmpty icon="check-square" title="No tasks configured yet" />
         ) : tasks.map((task, index) => (
-          <View key={task.id} style={[s.glassCard, task.isCompleted && { borderColor: GREEN + '40', backgroundColor: GREEN + '06' }]}>
-              <View style={s.cardHeader}>
-                {/* Tap checkbox to toggle */}
-                <Pressable
-                  onPress={() => {
-                    if (!canEdit) return;
-                    Haptics.selectionAsync();
-                    toggleComplete.mutate({ id: task.id, isCompleted: !task.isCompleted });
-                  }}
-                  disabled={!canEdit}
-                  style={[s.iconBox, { backgroundColor: task.isCompleted ? GREEN + '20' : (CAT_COLORS[task.category] ?? BLUE) + '33', borderColor: task.isCompleted ? GREEN + '44' : (CAT_COLORS[task.category] ?? BLUE) + '55' }]}
-                  hitSlop={8}>
-                <Feather
-                  name={task.isCompleted ? 'check-circle' : 'circle'}
-                  size={15}
-                  color={task.isCompleted ? GREEN : (CAT_COLORS[task.category] ?? BLUE)} />
-              </Pressable>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[s.cardTitle, task.isCompleted && { color: MUTED, textDecorationLine: 'line-through' }]}>{task.title}</Text>
-                <Text style={s.cardSub}>
-                  {TASK_CATEGORY_LABELS[task.category] ?? task.category} · {TASK_CADENCE_LABELS[task.cadence ?? 'daily'] ?? 'Daily'}
-                  {task.assignedToName ? ` · ${task.assignedToName}` : ' · All staff'}
-                </Text>
-                {task.isCompleted && (task.completedBy ?? task.completedByName) ? (
-                  <Text style={[s.taskDesc, { color: GREEN, marginTop: 1 }]}>
-                    {'✓ '}{task.completedBy ?? task.completedByName}{task.completedAt ? `  ·  ${timeAgo(task.completedAt)}` : ''}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            {task.description ? <Text style={s.cardDesc}>{task.description}</Text> : null}
-            {canEdit && (
-              <View style={s.actionRow}>
-                <Pressable style={[s.actionBtn, { borderColor: BORDER }]} onPress={() => void reorder(task.id, -1)} disabled={index === 0}>
-                  <Feather name="arrow-up" size={13} color={index === 0 ? BORDER : BLUE} />
-                  <Text style={[s.actionBtnText, { color: index === 0 ? MUTED : BLUE }]}>Up</Text>
-                </Pressable>
-                <Pressable style={[s.actionBtn, { borderColor: BORDER }]} onPress={() => void reorder(task.id, 1)} disabled={index === tasks.length - 1}>
-                  <Feather name="arrow-down" size={13} color={index === tasks.length - 1 ? BORDER : BLUE} />
-                  <Text style={[s.actionBtnText, { color: index === tasks.length - 1 ? MUTED : BLUE }]}>Down</Text>
-                </Pressable>
-                <Pressable style={[s.actionBtn, { borderColor: BLUE + '40', backgroundColor: BLUE + '10', flex: 1 }]} onPress={() => { setEditingTask(task); setShowEditor(true); }}>
-                  <Feather name="edit-2" size={13} color={BLUE} />
-                  <Text style={[s.actionBtnText, { color: BLUE }]}>Edit</Text>
-                </Pressable>
-                <Pressable style={[s.actionBtn, { borderColor: RED + '40', backgroundColor: RED + '10' }]}
-                  onPress={() => Alert.alert('Delete Task', `Delete "${task.title}"?`, [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Delete', style: 'destructive', onPress: () => deleteTask.mutate(task.id) },
-                  ])}>
-                  <Feather name="trash-2" size={13} color={RED} />
-                </Pressable>
-              </View>
-            )}
-          </View>
+          <ManagerTaskCard
+            key={task.id}
+            task={task}
+            subtitle={`${TASK_CATEGORY_LABELS[task.category] ?? task.category} · ${TASK_CADENCE_LABELS[task.cadence ?? 'daily'] ?? 'Daily'} · ${task.assignedToName ?? 'All staff'}`}
+            completedNote={task.isCompleted
+              ? `${task.completedBy ?? task.completedByName ?? 'Completed'}${task.completedAt ? ` · ${timeAgo(task.completedAt)}` : ''}`
+              : undefined}
+            onToggle={canEdit
+              ? () => toggleComplete.mutate({ id: task.id, isCompleted: !task.isCompleted })
+              : undefined}
+            actions={canEdit ? (
+              <KitActions>
+                <KitButton title="Move up" kind="secondary" icon="arrow-up" disabled={index === 0} onPress={() => void reorder(task.id, -1)} />
+                <KitButton title="Move down" kind="secondary" icon="arrow-down" disabled={index === tasks.length - 1} onPress={() => void reorder(task.id, 1)} />
+                <KitButton title="Edit" kind="secondary" icon="edit-2" onPress={() => { setEditingTask(task); setShowEditor(true); }} />
+                <KitButton title="Delete" kind="danger" icon="trash-2" onPress={() => Alert.alert('Delete Task', `Delete "${task.title}"?`, [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Delete', style: 'destructive', onPress: () => deleteTask.mutate(task.id) },
+                ])} />
+              </KitActions>
+            ) : null}
+          />
         ))}
       </ScrollView>
       <TaskEditorModal
@@ -801,50 +533,19 @@ function StaffIssuesTab() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 120 }}>
-      <View style={s.glassCard}>
-        <View style={{ padding: 8, gap: 14 }}>
-          <Text style={s.formHeading}>Report an Issue</Text>
-          {[
-            { label: 'TITLE', key: 'title', placeholder: 'Brief description', multiline: false },
-            { label: 'DETAILS', key: 'description', placeholder: 'What happened? Where? When?', multiline: true },
-          ].map((field) => (
-            <View key={field.key} style={s.fieldWrap}>
-              <Text style={s.fieldLabel}>{field.label}</Text>
-              <TextInput
-                style={[s.input, field.multiline && { minHeight: 80, textAlignVertical: 'top' }]}
-                value={form[field.key as keyof typeof form]}
-                onChangeText={(v) => setForm((f) => ({ ...f, [field.key]: v }))}
-                multiline={field.multiline}
-                numberOfLines={field.multiline ? 4 : 1}
-                placeholder={field.placeholder}
-                placeholderTextColor={MUTED}
-              />
-            </View>
-          ))}
-          <View style={s.fieldWrap}>
-            <Text style={s.fieldLabel}>PRIORITY</Text>
-            <View style={s.chipRow}>
-              {(['low', 'medium', 'high', 'urgent'] as const).map((p) => {
-                const c = { low: GREEN, medium: BLUE, high: AMBER, urgent: RED }[p];
-                const active = form.priority === p;
-                return (
-                  <Pressable key={p} onPress={() => setForm((f) => ({ ...f, priority: p }))}
-                    style={[s.chip, active && { backgroundColor: c, borderColor: c }]}>
-                    <Text style={[s.chipText, active && { color: '#fff' }]}>
-                      {p.charAt(0).toUpperCase() + p.slice(1)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          <Pressable onPress={handle} disabled={submitting} style={[s.primaryBtn, { backgroundColor: RED }]}>
-            {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>Report Issue</Text>}
-          </Pressable>
-        </View>
-      </View>
-    </ScrollView>
+    <KitBody contentStyle={{ paddingBottom: 120 }}>
+      <KitFormCard title="Report an issue">
+        <StaffHubField label="Title" value={form.title} onChangeText={title => setForm(current => ({ ...current, title }))} placeholder="Brief description" />
+        <StaffHubField label="Details" value={form.description} onChangeText={description => setForm(current => ({ ...current, description }))} placeholder="What happened? Where? When?" multiline numberOfLines={4} />
+        <StaffHubChoices
+          label="Priority"
+          items={(['low', 'medium', 'high', 'urgent'] as const).map(value => ({ key: value, label: value[0].toUpperCase() + value.slice(1) }))}
+          value={form.priority}
+          onChange={priority => setForm(current => ({ ...current, priority }))}
+        />
+        <KitButton title="Report issue" kind="danger" icon="alert-triangle" loading={submitting} onPress={handle} />
+      </KitFormCard>
+    </KitBody>
   );
 }
 
@@ -886,35 +587,24 @@ function ManagerIssuesTab() {
     Alert.alert(issue.title ?? 'Issue', `${issue.description}\n\nReported by: ${issue.staffName ?? 'Unknown'}\nPriority: ${issue.priority ?? ''}`, opts);
   };
 
-  if (isLoading) return <ActivityIndicator color={BLUE} style={{ marginTop: 40 }} />;
+  const issueSections = [
+    { title: 'Open', data: issues.filter(issue => issue.status === 'open' || issue.status === 'in_progress') },
+    { title: 'Resolved', data: issues.filter(issue => issue.status !== 'open' && issue.status !== 'in_progress') },
+  ].filter(section => section.data.length > 0);
+  if (isLoading) return <KitLoading />;
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}
+    <SectionList
+      sections={issueSections}
+      keyExtractor={item => item.id}
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 36, gap: 10 }}
+      stickySectionHeadersEnabled={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-      showsVerticalScrollIndicator={false}>
-      {issues.length === 0 ? <EmptyState icon="check-circle" message="No issues reported" /> :
-        issues.map((item) => (
-          <Pressable key={item.id} onPress={() => handleAction(item)} style={s.glassCard}>
-            <View style={s.cardHeader}>
-              <View style={[s.iconBox, { backgroundColor: priorityColor(item.priority ?? '') + '33', borderColor: priorityColor(item.priority ?? '') + '55' }]}>
-                <Feather name="alert-triangle" size={15} color={priorityColor(item.priority ?? '')} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
-                <Text style={s.cardSub} numberOfLines={1}>{item.staffName ?? 'Unknown'} · {item.category}</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={MUTED} />
-            </View>
-            <Text style={s.cardDesc} numberOfLines={2}>{item.description}</Text>
-            <View style={s.cardFooter}>
-              <Badge label={item.priority} color={priorityColor(item.priority ?? '')} />
-              <Badge label={item.status}   color={statusColor(item.status)} />
-              <Text style={[s.cardTime, { marginLeft: 'auto' }]}>{timeAgo(item.createdAt)}</Text>
-            </View>
-          </Pressable>
-        ))
-      }
-    </ScrollView>
+      renderSectionHeader={({ section }) => <KitSection title={section.title}><View /></KitSection>}
+      renderItem={({ item }) => <IssueCard item={item} time={timeAgo(item.createdAt)} onPress={() => handleAction(item)} />}
+      ListEmptyComponent={<KitEmpty icon="check-circle" title="No issues reported" text="Staff issue reports will appear here." />}
+    />
   );
 }
 
@@ -952,51 +642,32 @@ function StaffWastageTab() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 120 }}>
-      <View style={s.glassCard}>
-        <View style={{ padding: 8, gap: 14 }}>
-          <Text style={s.formHeading}>Log Wastage</Text>
-          {[
-            { label: 'PRODUCT NAME', key: 'productName', placeholder: 'e.g. Classic Choc Chip', keyboard: undefined },
-            { label: 'QUANTITY', key: 'quantity', placeholder: 'e.g. 3', keyboard: 'number-pad' as const },
-            { label: 'REASON', key: 'reason', placeholder: 'Burnt, dropped, overproduced…', keyboard: undefined },
-            { label: 'LOSS AMOUNT (AUD)', key: 'estimatedCost', placeholder: 'e.g. 18.50', keyboard: 'decimal-pad' as const },
-            { label: 'NOTES', key: 'notes', placeholder: 'Optional notes for management', keyboard: undefined },
-          ].map((field) => (
-            <View key={field.key} style={s.fieldWrap}>
-              <Text style={s.fieldLabel}>{field.label}</Text>
-              <TextInput
-                style={s.input} placeholder={field.placeholder} placeholderTextColor={MUTED}
-                keyboardType={field.keyboard} value={form[field.key as keyof typeof form]}
-                onChangeText={(v) => setForm((f) => ({ ...f, [field.key]: v }))}
-              />
-            </View>
-          ))}
-          <Pressable onPress={handle} disabled={submitting} style={s.primaryBtn}>
-            {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>Log Wastage</Text>}
-          </Pressable>
-        </View>
-      </View>
-
-      {wastageList.length > 0 && (
-        <View style={{ gap: 8 }}>
-          <Text style={[s.metaLabel, { letterSpacing: 0.8 }]}>RECENT LOGS</Text>
-          <View style={s.glassCard}>
-            {wastageList.slice(0, 5).map((w) => (
-              <View key={w.id} style={s.taskRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.taskTitle}>{(w.itemName ?? 'Item')} × {w.quantity} {w.unit ?? 'units'}</Text>
-                  <Text style={s.taskDesc}>{w.reason}</Text>
-                  {w.estimatedCostCents ? (
-                    <Text style={[s.taskCat, { color: PURPLE }]}>Loss: {fmtAUD(w.estimatedCostCents)}</Text>
-                  ) : null}
-                </View>
-              </View>
-            ))}
+    <KitBody contentStyle={{ paddingBottom: 120 }}>
+      <KitFormCard title="Log wastage">
+        <StaffHubField label="Product name" value={form.productName} onChangeText={productName => setForm(current => ({ ...current, productName }))} placeholder="e.g. Classic Choc Chip" />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <StaffHubField label="Quantity" value={form.quantity} onChangeText={quantity => setForm(current => ({ ...current, quantity }))} placeholder="e.g. 3" keyboardType="number-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <StaffHubField label="Unit" value={form.unit} onChangeText={unit => setForm(current => ({ ...current, unit }))} placeholder="units, kg, L…" />
           </View>
         </View>
-      )}
-    </ScrollView>
+        <StaffHubField label="Reason" value={form.reason} onChangeText={reason => setForm(current => ({ ...current, reason }))} placeholder="Burnt, dropped, overproduced…" />
+        <StaffHubField label="Loss amount (AUD)" value={form.estimatedCost} onChangeText={estimatedCost => setForm(current => ({ ...current, estimatedCost }))} placeholder="e.g. 18.50" keyboardType="decimal-pad" />
+        <StaffHubField label="Notes" value={form.notes} onChangeText={notes => setForm(current => ({ ...current, notes }))} placeholder="Optional notes for management" multiline />
+        <KitButton title="Log wastage" icon="trash-2" loading={submitting} onPress={handle} />
+      </KitFormCard>
+
+      {wastageList.length > 0 ? (
+        <KitSection title="Recent logs">
+          {wastageList.slice(0, 5).map(item => (
+            <WastageCard key={item.id} item={item} time={timeAgo(item.createdAt)}
+              cost={item.estimatedCostCents ? `Loss ${fmtAUD(item.estimatedCostCents)}` : undefined} />
+          ))}
+        </KitSection>
+      ) : null}
+    </KitBody>
   );
 }
 
@@ -1045,80 +716,54 @@ function ManagerWastageTab() {
     onError: (e: unknown) => Alert.alert('Error', e instanceof Error ? e.message : 'Something went wrong'),
   });
 
-  if (isLoading) return <ActivityIndicator color={BLUE} style={{ marginTop: 40 }} />;
+  if (isLoading) return <KitLoading />;
+
+  const openWastage = (item: ManagedWastageEntry) => {
+    const cost = item.estimatedCostCents ? fmtAUD(item.estimatedCostCents) : 'Not estimated';
+    const itemName = item.productName ?? item.itemName ?? 'Item';
+    Alert.alert(`Wastage: ${itemName}`,
+      `Staff: ${item.staffName ?? 'Unknown'}\nQty: ${item.quantity} ${item.unit ?? 'units'}\nReason: ${item.reason ?? '—'}\nEst. cost: ${cost}${item.notes ? `\nNotes: ${item.notes}` : ''}`,
+      [
+        { text: 'Delete', style: 'destructive', onPress: () => deleteMut.mutate(item.id) },
+        { text: 'OK' },
+      ]);
+  };
+  const weekFilters = weekGroups.map(group => ({
+    key: group.key,
+    label: `${group.key === currentWeekKey ? 'This week' : group.start.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} · ${fmtAUD(group.totalCost)} · ${group.items.length}`,
+  }));
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}
+    <FlatList
+      data={selectedWeek?.items ?? []}
+      keyExtractor={item => item.id}
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 36, gap: 12 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-      showsVerticalScrollIndicator={false}>
-      {/* Metrics */}
-      <View style={s.metricsRow}>
-        {[
-          { label: 'TODAY', value: fmtAUD(todayCost), sub: `${todayItems.length} entries` },
-          { label: 'THIS WEEK', value: fmtAUD(thisWeekCost), sub: `${thisWeekItems.length} entries` },
-        ].map((m) => (
-          <View key={m.label} style={[s.metricCard, { backgroundColor: CARD, borderColor: BORDER }]}>
-            <Text style={s.metricLabel}>{m.label}</Text>
-            <Text style={[s.metricValue, { color: PURPLE }]}>{m.value}</Text>
-            <Text style={s.metricSub}>{m.sub}</Text>
-          </View>
-        ))}
-      </View>
-
-      {/* Week selector */}
-      {weekGroups.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {weekGroups.map((group) => {
-            const active = selectedWeek?.key === group.key;
-            const label = group.key === currentWeekKey
-              ? 'This week'
-              : `${group.start.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – ${group.end.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`;
-            return (
-              <Pressable key={group.key} onPress={() => { Haptics.selectionAsync(); setSelectedWeekKey(group.key); }}
-                style={[s.chip, active && { backgroundColor: PURPLE, borderColor: PURPLE }]}>
-                <Text style={[s.chipText, active && { color: '#fff' }]}>{label}</Text>
-                <Text style={[{ fontSize: 11, color: active ? 'rgba(255,255,255,0.75)' : MUTED }]}>
-                  {fmtAUD(group.totalCost)} · {group.items.length}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      {selectedWeek == null || selectedWeek.items.length === 0
-        ? <EmptyState icon="trash-2" message="No wastage logged" />
-        : selectedWeek.items.map((item) => (
-          <Pressable key={item.id} style={s.glassCard} onPress={() => {
-            const cost = item.estimatedCostCents ? fmtAUD(item.estimatedCostCents) : 'Not estimated';
-            const itemName = item.productName ?? item.itemName ?? 'Item';
-            Alert.alert(`Wastage: ${itemName}`,
-              `Staff: ${item.staffName ?? 'Unknown'}\nQty: ${item.quantity} ${item.unit ?? 'units'}\nReason: ${item.reason ?? '—'}\nEst. cost: ${cost}${item.notes ? `\nNotes: ${item.notes}` : ''}`,
-              [
-                { text: 'Delete', style: 'destructive', onPress: () => deleteMut.mutate(item.id) },
-                { text: 'OK' },
-              ]);
-          }}>
-            <View style={s.cardHeader}>
-              <View style={[s.iconBox, { backgroundColor: PURPLE + '33', borderColor: PURPLE + '55' }]}>
-                <Feather name="trash-2" size={15} color={PURPLE} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.cardTitle} numberOfLines={1}>{item.productName ?? item.itemName ?? 'Item'}</Text>
-                <Text style={s.cardSub} numberOfLines={1}>{item.staffName ?? 'Unknown staff'} · {item.quantity} {item.unit ?? 'units'}</Text>
-              </View>
-              {item.estimatedCostCents ? (
-                <Text style={[s.metricValue, { color: PURPLE, fontSize: 14 }]}>{fmtAUD(item.estimatedCostCents)}</Text>
-              ) : null}
-            </View>
-            <View style={s.cardFooter}>
-              <Text style={[s.cardTime]}>{item.reason}</Text>
-              <Text style={[s.cardTime, { marginLeft: 'auto' }]}>{timeAgo(item.createdAt)}</Text>
-            </View>
-          </Pressable>
-        ))
+      ListHeaderComponent={
+        <View style={{ gap: 14, marginBottom: 4 }}>
+          <KitStats items={[
+            { label: 'Today', value: fmtAUD(todayCost), note: `${todayItems.length} entries` },
+            { label: 'This week', value: fmtAUD(thisWeekCost), note: `${thisWeekItems.length} entries` },
+          ]} />
+          {weekFilters.length > 0 ? (
+            <KitSection title="Week">
+              <KitChips items={weekFilters} value={selectedWeek?.key ?? ''} onChange={setSelectedWeekKey} />
+            </KitSection>
+          ) : null}
+          {selectedWeek ? <KitSection title={`${selectedWeek.start.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – ${selectedWeek.end.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`}><View /></KitSection> : null}
+        </View>
       }
-    </ScrollView>
+      ListEmptyComponent={<KitEmpty icon="trash-2" title="No wastage logged" text="Wastage entries will appear here." />}
+      renderItem={({ item }) => (
+        <WastageCard
+          item={item}
+          cost={item.estimatedCostCents ? fmtAUD(item.estimatedCostCents) : undefined}
+          time={timeAgo(item.createdAt)}
+          onPress={() => openWastage(item)}
+        />
+      )}
+    />
   );
 }
 
@@ -1140,7 +785,7 @@ function StaffLeaveTab() {
   const leaveTypeColor = (t: string) => {
     if (t === 'annual')   return BLUE;
     if (t === 'sick')     return AMBER;
-    if (t === 'personal') return PINK;
+    if (t === 'personal') return RED;
     return MUTED;
   };
   const leaveStatusColor = (st: string) => {
@@ -1163,88 +808,40 @@ function StaffLeaveTab() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 120 }}>
-      {/* ── Submit form ── */}
-      <View style={s.glassCard}>
-        <View style={{ padding: 8, gap: 14 }}>
-          <Text style={s.formHeading}>Leave Request</Text>
-          {[
-            { label: 'START DATE', key: 'startDate', placeholder: 'DD/MM/YYYY' },
-            { label: 'END DATE',   key: 'endDate',   placeholder: 'DD/MM/YYYY' },
-            { label: 'REASON',     key: 'reason',    placeholder: 'Reason for leave', multiline: true },
-          ].map((field) => (
-            <View key={field.key} style={s.fieldWrap}>
-              <Text style={s.fieldLabel}>{field.label}</Text>
-              <TextInput
-                style={[s.input, field.multiline && { minHeight: 80, textAlignVertical: 'top' }]}
-                value={form[field.key as keyof typeof form]}
-                onChangeText={(v) => setForm((f) => ({ ...f, [field.key]: v }))}
-                placeholder={field.placeholder} placeholderTextColor={MUTED}
-                multiline={field.multiline} numberOfLines={field.multiline ? 4 : 1}
-              />
-            </View>
-          ))}
-          <View style={s.fieldWrap}>
-            <Text style={s.fieldLabel}>LEAVE TYPE</Text>
-            <View style={s.chipRow}>
-              {(['annual', 'sick', 'personal', 'other'] as const).map((lt) => {
-                const active = form.type === lt;
-                return (
-                  <Pressable key={lt} onPress={() => setForm((f) => ({ ...f, type: lt }))}
-                    style={[s.chip, active && { backgroundColor: '#000', borderColor: '#000' }]}>
-                    <Text style={[s.chipText, active && { color: '#fff' }]}>
-                      {lt.charAt(0).toUpperCase() + lt.slice(1)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+    <KitBody contentStyle={{ paddingBottom: 120 }}>
+      <KitFormCard title="Leave request">
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <StaffHubField label="Start date" value={form.startDate} onChangeText={startDate => setForm(current => ({ ...current, startDate }))} placeholder="DD/MM/YYYY" />
           </View>
-          <Pressable onPress={handle} disabled={submitting} style={s.primaryBtn}>
-            {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.primaryBtnText}>Submit Request</Text>}
-          </Pressable>
+          <View style={{ flex: 1 }}>
+            <StaffHubField label="End date" value={form.endDate} onChangeText={endDate => setForm(current => ({ ...current, endDate }))} placeholder="DD/MM/YYYY" />
+          </View>
         </View>
-      </View>
-
-      {/* ── My requests ── */}
-      {myLeave.length > 0 && (
-        <>
-          <Text style={[s.metaLabel, { letterSpacing: 1, paddingHorizontal: 2 }]}>MY REQUESTS</Text>
+        <StaffHubField label="Reason" value={form.reason} onChangeText={reason => setForm(current => ({ ...current, reason }))} placeholder="Reason for leave" multiline numberOfLines={4} />
+        <StaffHubChoices
+          label="Leave type"
+          items={(['annual', 'sick', 'personal', 'other'] as const).map(key => ({ key, label: key[0].toUpperCase() + key.slice(1) }))}
+          value={form.type}
+          onChange={type => setForm(current => ({ ...current, type }))}
+        />
+        <KitButton title="Submit request" icon="send" loading={submitting} onPress={handle} />
+      </KitFormCard>
+      {myLeave.length > 0 ? (
+        <KitSection title="My requests">
           {myLeave.map(item => (
-            <View key={item.id}
-              style={[s.glassCard, item.status === 'pending' && { borderColor: AMBER + '60' }]}>
-              <View style={s.cardHeader}>
-                <View style={[s.iconBox, { backgroundColor: leaveTypeColor(item.type) + '33', borderColor: leaveTypeColor(item.type) + '55' }]}>
-                  <Feather name="calendar" size={15} color={leaveTypeColor(item.type)} />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.cardTitle}>{item.startDate} → {item.endDate}</Text>
-                  {item.reason ? <Text style={s.cardSub} numberOfLines={2}>{item.reason}</Text> : null}
-                </View>
-                <Badge label={item.status} color={leaveStatusColor(item.status)} />
-              </View>
-              {item.reviewNote ? (
-                <View style={{ backgroundColor: leaveStatusColor(item.status) + '12', borderRadius: 8, padding: 8 }}>
-                  <Text style={{ fontSize: 12, color: leaveStatusColor(item.status) }}>{item.reviewNote}</Text>
-                </View>
-              ) : null}
-              <View style={s.cardFooter}>
-                <Badge label={item.type} color={leaveTypeColor(item.type)} />
-                <Text style={[s.cardTime, { marginLeft: 'auto' }]}>{timeAgo(item.createdAt)}</Text>
-              </View>
-            </View>
+            <LeaveCard key={item.id} item={item} title={`${item.startDate} → ${item.endDate}`}
+              subtitle={item.reason ?? item.type} time={timeAgo(item.createdAt)} />
           ))}
-        </>
-      )}
-    </ScrollView>
+        </KitSection>
+      ) : null}
+    </KitBody>
   );
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
 // LEAVE TAB — manager view: approve / reject
 // ══════════════════════════════════════════════════════════════════════════════
-type ReviewTarget = { id: string; staffName: string; action: 'approve' | 'reject' };
-
 function ManagerLeaveTab() {
   const qc = useQueryClient();
   const { data, isLoading, refetch } = useQuery({
@@ -1252,7 +849,7 @@ function ManagerLeaveTab() {
   });
   const { refreshing, onRefresh } = useRefreshControl(refetch);
   const leave: ManagedLeaveRequest[] = data?.data ?? [];
-  const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<LeaveReviewTarget | null>(null);
   const [reviewNote, setReviewNote] = useState('');
 
   const reviewMut = useMutation({
@@ -1268,167 +865,59 @@ function ManagerLeaveTab() {
   });
 
   const leaveTypeColor = (t: string) => {
-    if (t === 'annual') return BLUE; if (t === 'sick') return AMBER; if (t === 'personal') return PINK; return MUTED;
+    if (t === 'annual') return BLUE; if (t === 'sick') return AMBER; if (t === 'personal') return RED; return MUTED;
   };
   const leaveStatusColor = (s: string) => {
     if (s === 'approved') return GREEN; if (s === 'rejected') return RED; return AMBER;
   };
 
-  if (isLoading) return <ActivityIndicator color={BLUE} style={{ marginTop: 40 }} />;
+  if (isLoading) return <KitLoading />;
 
   return (
     <>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 120 }}
+      <FlatList
+        data={leave}
+        keyExtractor={item => item.id}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 32, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-        showsVerticalScrollIndicator={false}>
-        {leave.length === 0 ? <EmptyState icon="calendar" message="No leave requests" /> :
-          leave.map((item) => (
-            <View key={item.id} style={[s.glassCard, item.status === 'pending' && { borderColor: AMBER + '70' }]}>
-              <View style={s.cardHeader}>
-                <View style={[s.iconBox, { backgroundColor: leaveTypeColor(item.type ?? '') + '33', borderColor: leaveTypeColor(item.type ?? '') + '55' }]}>
-                  <Feather name="calendar" size={15} color={leaveTypeColor(item.type ?? '')} />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.cardTitle} numberOfLines={1}>{item.staffName ?? 'Unknown staff'}</Text>
-                  <Text style={s.cardSub}>{fmtDate(item.startDate)} → {fmtDate(item.endDate)}</Text>
-                </View>
-                <Badge label={item.status} color={leaveStatusColor(item.status)} />
-              </View>
-              <Text style={s.cardDesc} numberOfLines={2}>{item.reason}</Text>
-              {item.reviewedByName && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: leaveStatusColor(item.status) + '12', borderRadius: 8, padding: 8 }}>
-                  <Feather name={item.status === 'approved' ? 'check-circle' : 'x-circle'} size={13} color={leaveStatusColor(item.status)} />
-                  <Text style={{ fontSize: 12, color: leaveStatusColor(item.status), fontWeight: '600', flex: 1 }} numberOfLines={2}>
-                    {item.status === 'approved' ? 'Approved' : 'Rejected'} by {item.reviewedByName}
-                    {item.reviewNote ? ` · "${item.reviewNote}"` : ''}
-                  </Text>
-                </View>
-              )}
-              <View style={s.cardFooter}>
-                <Badge label={item.type} color={leaveTypeColor(item.type ?? '')} />
-                <Text style={[s.cardTime, { marginLeft: 'auto' }]}>{timeAgo(item.createdAt)}</Text>
-              </View>
-              <View style={s.actionRow}>
-                <Pressable style={[s.actionBtn, { backgroundColor: RED + '12', borderColor: RED + '40' }]}
-                  onPress={() => { Haptics.selectionAsync(); setReviewTarget({ id: item.id, staffName: item.staffName ?? 'staff', action: 'reject' }); }}>
-                  <Feather name="x" size={13} color={RED} />
-                  <Text style={[s.actionBtnText, { color: RED }]}>Reject</Text>
-                </Pressable>
-                <Pressable style={[s.actionBtn, { backgroundColor: GREEN + '12', borderColor: GREEN + '40' }]}
-                  onPress={() => { Haptics.selectionAsync(); setReviewTarget({ id: item.id, staffName: item.staffName ?? 'staff', action: 'approve' }); }}>
-                  <Feather name="check" size={13} color={GREEN} />
-                  <Text style={[s.actionBtnText, { color: GREEN }]}>Approve</Text>
-                </Pressable>
-              </View>
-            </View>
-          ))
-        }
-      </ScrollView>
+        ListHeaderComponent={<KitSection title="Leave requests"><View /></KitSection>}
+        ListEmptyComponent={<KitEmpty icon="calendar" title="No leave requests" text="Staff leave requests will appear here." />}
+        renderItem={({ item }) => (
+          <LeaveCard
+            item={item}
+            title={item.staffName ?? 'Unknown staff'}
+            subtitle={`${fmtDate(item.startDate)} → ${fmtDate(item.endDate)}`}
+            time={timeAgo(item.createdAt)}
+          >
+            <KitActions>
+              <KitButton title="Reject" kind="danger" icon="x" onPress={() => setReviewTarget({
+                id: item.id, staffName: item.staffName ?? 'staff', action: 'reject',
+              })} />
+              <KitButton title="Approve" icon="check" onPress={() => setReviewTarget({
+                id: item.id, staffName: item.staffName ?? 'staff', action: 'approve',
+              })} />
+            </KitActions>
+          </LeaveCard>
+        )}
+      />
 
-      {/* Review bottom sheet */}
-      <Modal visible={!!reviewTarget} transparent animationType="fade" onRequestClose={() => setReviewTarget(null)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }} onPress={() => setReviewTarget(null)}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <Pressable onPress={() => {}} style={{ backgroundColor: CARD, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 14 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 17, fontWeight: '700', color: TEXT }}>
-                  {reviewTarget?.action === 'approve' ? 'Approve' : 'Reject'} Leave
-                </Text>
-                <Pressable onPress={() => setReviewTarget(null)} hitSlop={8}>
-                  <Feather name="x" size={20} color={MUTED} />
-                </Pressable>
-              </View>
-              <Text style={{ fontSize: 14, color: MUTED }}>
-                For <Text style={{ fontWeight: '600', color: TEXT }}>{reviewTarget?.staffName}</Text>
-              </Text>
-              <View style={s.fieldWrap}>
-                <Text style={s.fieldLabel}>NOTE (OPTIONAL)</Text>
-                <TextInput style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]}
-                  placeholder={reviewTarget?.action === 'approve' ? 'e.g. Enjoy your break!' : 'e.g. Insufficient notice period'}
-                  placeholderTextColor={MUTED} value={reviewNote} onChangeText={setReviewNote} multiline autoFocus />
-              </View>
-              <Pressable
-                style={[s.primaryBtn, { backgroundColor: reviewTarget?.action === 'approve' ? GREEN : RED, opacity: reviewMut.isPending ? 0.7 : 1 }]}
-                onPress={() => { if (!reviewTarget) return; reviewMut.mutate({ id: reviewTarget.id, approved: reviewTarget.action === 'approve', note: reviewNote }); }}
-                disabled={reviewMut.isPending}>
-                <Text style={s.primaryBtnText}>{reviewMut.isPending ? 'Saving…' : reviewTarget?.action === 'approve' ? 'Approve' : 'Reject'}</Text>
-              </Pressable>
-            </Pressable>
-          </KeyboardAvoidingView>
-        </Pressable>
-      </Modal>
+      <LeaveReviewModal
+        target={reviewTarget}
+        note={reviewNote}
+        saving={reviewMut.isPending}
+        onClose={() => setReviewTarget(null)}
+        onChangeNote={setReviewNote}
+        onSubmit={() => {
+          if (!reviewTarget) return;
+          reviewMut.mutate({
+            id: reviewTarget.id,
+            approved: reviewTarget.action === 'approve',
+            note: reviewNote,
+          });
+        }}
+      />
     </>
-  );
-}
-
-// ══════════════════════════════════════════════════════════════════════════════
-// FEEDBACK TAB — managers only
-// ══════════════════════════════════════════════════════════════════════════════
-function FeedbackTab() {
-  const qc = useQueryClient();
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['director-all-feedback'], queryFn: () => api.director.allFeedback(), staleTime: 0,
-  });
-  const { refreshing, onRefresh } = useRefreshControl(refetch);
-  const feedback: DirectorFeedback[] = data?.data ?? [];
-
-  const markRead = useMutation({
-    mutationFn: (id: string) => api.director.markFeedbackRead(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['director-all-feedback'] });
-      qc.invalidateQueries({ queryKey: ['director-stats'] });
-    },
-  });
-
-  const ratingColor = (r: number) => { if (r >= 4) return GREEN; if (r >= 3) return AMBER; return RED; };
-
-  if (isLoading) return <ActivityIndicator color={BLUE} style={{ marginTop: 40 }} />;
-
-  const unread = feedback.filter(f => !f.isRead).length;
-
-  return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-      showsVerticalScrollIndicator={false}>
-      {unread > 0 && (
-        <View style={[s.summaryCard, { backgroundColor: BLUE + '12', borderColor: BLUE + '40' }]}>
-          <View style={[s.summaryIcon, { backgroundColor: BLUE + '20', borderColor: BLUE + '44' }]}>
-            <Feather name="message-circle" size={16} color={BLUE} />
-          </View>
-          <Text style={[s.summaryTitle, { color: BLUE }]}>{unread} unread — tap to mark read</Text>
-        </View>
-      )}
-      {feedback.length === 0 ? <EmptyState icon="message-circle" message="No feedback submitted yet" /> :
-        feedback.map((item) => (
-          <Pressable key={item.id} style={[s.glassCard, !item.isRead && { borderColor: BLUE + '50' }]}
-            onPress={() => {
-              if (!item.isRead) markRead.mutate(item.id);
-              Alert.alert(
-                `Feedback${item.rating ? ` · ${item.rating}/5 ⭐` : ''}`,
-                `${item.message}\n\nCategory: ${item.category ?? 'General'}\nSubmitted: ${fmtDate(item.createdAt)}`,
-                [{ text: 'OK' }],
-              );
-            }}>
-            <View style={s.cardHeader}>
-              <View style={[s.iconBox, { backgroundColor: item.rating ? ratingColor(item.rating) + '33' : MUTED + '33', borderColor: item.rating ? ratingColor(item.rating) + '55' : MUTED + '55' }]}>
-                <Feather name="message-circle" size={15} color={item.rating ? ratingColor(item.rating) : MUTED} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                {item.rating ? (
-                  <Text style={s.cardTitle}>{'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)}</Text>
-                ) : (
-                  <Text style={s.cardTitle}>Feedback</Text>
-                )}
-                <Text style={s.cardSub} numberOfLines={1}>{item.category ?? 'General'}</Text>
-              </View>
-              {!item.isRead && <View style={s.unreadDot} />}
-              <Text style={s.cardTime}>{timeAgo(item.createdAt)}</Text>
-            </View>
-            <Text style={[s.cardDesc, { color: TEXT }]} numberOfLines={3}>{item.message}</Text>
-          </Pressable>
-        ))
-      }
-    </ScrollView>
   );
 }
 
@@ -1468,79 +957,27 @@ function HubSummaryBar({ isManagerView }: { isManagerView: boolean }) {
     ? issues.filter(i => (i.priority === 'urgent' || i.priority === 'high') && i.status === 'open')
     : [];
 
-  const allDone = totalTasks > 0 && completedTasks === totalTasks;
-  const taskColor = allDone ? GREEN : (completedTasks > 0 ? BLUE : MUTED);
   const pct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
+      <View style={{ paddingHorizontal: 18, paddingTop: 14, gap: 10 }}>
       {/* Urgent issue banner — manager view only, only when critical */}
       {urgentIssues.length > 0 && (
-        <View style={s.alertBanner}>
-          <View style={[s.alertIconWrap, { backgroundColor: RED + '20' }]}>
-            <Feather name="alert-triangle" size={18} color={RED} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.alertLabel}>URGENT ISSUE</Text>
-            <Text style={s.alertTitle} numberOfLines={1}>{urgentIssues[0]?.title ?? 'High-priority issue open'}</Text>
-            {urgentIssues.length > 1 && (
-              <Text style={s.alertSub}>+{urgentIssues.length - 1} more open</Text>
-            )}
-          </View>
-          <Feather name="chevron-right" size={18} color={RED} />
-        </View>
+        <KitNotice
+          tone="red"
+          icon="alert-triangle"
+          text={`Urgent issue: ${urgentIssues[0]?.title ?? 'High-priority issue open'}${urgentIssues.length > 1 ? ` · ${urgentIssues.length - 1} more open` : ''}`}
+        />
       )}
 
       {/* Stat summary card */}
-      <View style={s.hubSummaryCard}>
-        {/* Tasks */}
-        <View style={s.hubStatItem}>
-          <Text style={[s.hubStatValue, { color: taskColor }]}>
-            {totalTasks > 0 ? `${completedTasks}/${totalTasks}` : '—'}
-          </Text>
-          <Text style={s.hubStatLabel} numberOfLines={1}>Tasks</Text>
-        </View>
-
-        {/* Progress % */}
-        <View style={s.hubDivider} />
-        <View style={s.hubStatItem}>
-          <Text style={[s.hubStatValue, { color: allDone ? GREEN : TEXT }]}>
-            {totalTasks > 0 ? (allDone ? '✓' : `${pct}%`) : '—'}
-          </Text>
-          <Text style={s.hubStatLabel} numberOfLines={1}>Done</Text>
-        </View>
-
-        {/* Open issues (manager) or pending leave (staff) */}
-        <View style={s.hubDivider} />
-        {isManagerView ? (
-          <View style={s.hubStatItem}>
-            <Text style={[s.hubStatValue, { color: openIssues > 0 ? AMBER : GREEN }]}>
-              {openIssues}
-            </Text>
-            <Text style={s.hubStatLabel} numberOfLines={1}>Open Issues</Text>
-          </View>
-        ) : (
-          <View style={s.hubStatItem}>
-            <Text style={[s.hubStatValue, { color: TEXT }]}>
-              {pendingLeave}
-            </Text>
-            <Text style={s.hubStatLabel} numberOfLines={1}>My Leave</Text>
-          </View>
-        )}
-
-        {/* Pending leave (manager) */}
-        {isManagerView && (
-          <>
-            <View style={s.hubDivider} />
-            <View style={s.hubStatItem}>
-              <Text style={[s.hubStatValue, { color: pendingLeave > 0 ? PURPLE : MUTED }]}>
-                {pendingLeave}
-              </Text>
-              <Text style={s.hubStatLabel} numberOfLines={1}>Leave Reqs</Text>
-            </View>
-          </>
-        )}
-      </View>
+      <KitStats items={[
+        { label: 'Tasks complete', value: totalTasks > 0 ? `${completedTasks}/${totalTasks}` : '—', note: totalTasks > 0 ? `${pct}% complete` : 'No tasks yet' },
+        isManagerView
+          ? { label: 'Open issues', value: openIssues, note: openIssues ? 'Needs attention' : 'All clear' }
+          : { label: 'My leave', value: pendingLeave },
+        ...(isManagerView ? [{ label: 'Leave requests', value: pendingLeave }] : []),
+      ]} />
     </View>
   );
 }
@@ -1587,61 +1024,38 @@ export default function StaffHubScreen() {
     <DirectorTabScreen
       title="Staff Hub"
       subtitle={showManagerContent ? 'Manage your team' : 'Your shift tools'}
-      backgroundColor="#F4F6F9"
-      headerBackgroundColor="#F4F6F9"
+      backgroundColor={BG}
+      headerBackgroundColor={BG}
       headerLeft={
         <Pressable
           accessibilityLabel="Go back"
           onPress={() => { Haptics.selectionAsync(); router.back(); }}
-          style={{ width: 36, height: 36, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}
+          style={{ width: 36, height: 36, borderRadius: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' }}
           hitSlop={8}
         >
           <Feather name="arrow-left" size={18} color={NAVY} />
         </Pressable>
       }
       headerBottom={isManager ? (
-        <View style={s.modeToggleBar}>
-          <View style={s.modeToggle}>
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); setManageMode(false); }}
-              style={[s.modeBtn, !manageMode && s.modeBtnActive]}
-            >
-              <Text style={[s.modeBtnText, !manageMode && { color: '#fff' }]}>My Shift</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); setManageMode(true); }}
-              style={[s.modeBtn, manageMode && s.modeBtnActive]}
-            >
-              <Text style={[s.modeBtnText, manageMode && { color: '#fff' }]}>Manage</Text>
-            </Pressable>
-          </View>
+        <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+          <KitChips
+            items={[{ key: 'shift', label: 'My Shift' }, { key: 'manage', label: 'Manage' }]}
+            value={manageMode ? 'manage' : 'shift'}
+            onChange={value => setManageMode(value === 'manage')}
+          />
         </View>
       ) : undefined}
     >
       {/* ── Summary stats + alert banner ── */}
       <HubSummaryBar isManagerView={showManagerContent} />
 
-      {/* ── Tab bar (scrollable pills) ── */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={s.tabRow}
-      >
-        {tabs.map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() => { Haptics.selectionAsync(); setActiveTab(tab.key); }}
-              style={[s.tabPill, active && s.tabPillActive]}
-            >
-              <Feather name={tab.icon} size={13} color={active ? '#fff' : MUTED} />
-              <Text style={[s.tabPillText, active && { color: '#fff' }]} numberOfLines={1}>{tab.label}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+        <KitTabs
+          items={tabs.map(tab => ({ key: tab.key, label: tab.label }))}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
+      </View>
 
       {/* ── Content ── */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -1649,125 +1063,7 @@ export default function StaffHubScreen() {
         {activeTab === 'issues'   && (showManagerContent ? <ManagerIssuesTab />  : <StaffIssuesTab />)}
         {activeTab === 'wastage'  && (showManagerContent ? <ManagerWastageTab /> : <StaffWastageTab />)}
         {activeTab === 'leave'    && (showManagerContent ? <ManagerLeaveTab />   : <StaffLeaveTab />)}
-        {activeTab === 'feedback' && showManagerContent  && <FeedbackTab />}
       </KeyboardAvoidingView>
     </DirectorTabScreen>
   );
 }
-
-// ══════════════════════════════════════════════════════════════════════════════
-// STYLES
-// ══════════════════════════════════════════════════════════════════════════════
-const s = StyleSheet.create({
-  // Page chrome
-  header:     { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  title:      { fontSize: 28, fontWeight: '700', color: TEXT },
-  subtitle:   { fontSize: 13, color: MUTED, marginTop: 2, fontWeight: '400' },
-
-  // Manager mode toggle
-  modeToggleBar: { backgroundColor: BG, paddingHorizontal: 12, paddingBottom: 10, alignItems: 'flex-end' },
-  modeToggle:   { flexDirection: 'row', backgroundColor: BORDER, borderRadius: 20, padding: 3, gap: 2 },
-  modeBtn:      { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 17 },
-  modeBtnActive:{ backgroundColor: '#000' },
-  modeBtnText:  { fontSize: 12, fontWeight: '700', color: MUTED },
-
-  // Tab pills (horizontal-scroll row)
-  tabRow:       { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 10, gap: 8, alignItems: 'center' },
-  tabPill:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
-  tabPillActive:{ backgroundColor: '#000', borderColor: '#000' },
-  tabPillText:  { fontSize: 12, fontWeight: '600', color: MUTED },
-
-  // Summary tiles (Completed / Incomplete)
-  tileBig:   { padding: 14, borderRadius: 18, borderWidth: 1, alignItems: 'center', gap: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
-  tileIcon:  { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-  tileCount: { fontSize: 28, fontWeight: '700' },
-  tileLabel: { fontSize: 12, fontWeight: '600', color: MUTED },
-
-  // Glass card
-  glassCard:  { backgroundColor: CARD, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, padding: 14, gap: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
-
-  // Task row (inside glass card)
-  taskRow:    { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingVertical: 10 },
-  checkbox:   { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  taskTitle:  { fontSize: 14, fontWeight: '500', color: TEXT },
-  taskDesc:   { fontSize: 12, color: MUTED, marginTop: 2 },
-  taskCat:    { fontSize: 11, fontWeight: '500', marginTop: 3 },
-
-  // Card anatomy
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  iconBox:    { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0, borderWidth: 1.5 },
-  cardTitle:  { fontSize: 14, fontWeight: '600', color: TEXT },
-  cardSub:    { fontSize: 12, color: MUTED },
-  cardDesc:   { fontSize: 13, color: MUTED, lineHeight: 19 },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  cardTime:   { fontSize: 11, color: MUTED },
-  actionRow:  { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  actionBtn:  { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, borderWidth: 1 },
-  actionBtnText: { fontSize: 12, fontWeight: '600' },
-
-  // Chips
-  chipRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip:       { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
-  chipText:   { fontSize: 12, fontWeight: '600', color: MUTED, textTransform: 'capitalize' },
-
-  // Form
-  formHeading: { fontSize: 16, fontWeight: '700', color: TEXT },
-  fieldWrap:  { gap: 6 },
-  fieldLabel: { fontSize: 11, fontWeight: '600', color: MUTED, letterSpacing: 0.5 },
-  input:      { backgroundColor: CARD, color: TEXT, borderRadius: 12, borderColor: BORDER, borderWidth: 1, padding: 14, fontSize: 14 },
-  primaryBtn: { backgroundColor: BLUE, paddingVertical: 15, alignItems: 'center', borderRadius: 14, marginTop: 4 },
-  primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-
-  // Summary cards
-  summaryCard:  { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1 },
-  summaryIcon:  { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-  summaryTitle: { fontSize: 14, fontWeight: '600', flex: 1 },
-  summarySub:   { fontSize: 12, color: MUTED, marginTop: 2 },
-
-  // Metrics
-  metricsRow:   { flexDirection: 'row', gap: 12 },
-  metricCard:   { flex: 1, borderRadius: 16, padding: 14, gap: 2, borderWidth: 1 },
-  metricLabel:  { fontSize: 10, fontWeight: '600', letterSpacing: 0.8, color: MUTED, marginBottom: 4 },
-  metricValue:  { fontSize: 22, fontWeight: '700', color: TEXT },
-  metricSub:    { fontSize: 12, color: MUTED },
-
-  // Progress
-  metaLabel:    { fontSize: 12, fontWeight: '600', color: MUTED },
-  progressTrack: { height: 4, backgroundColor: BORDER, borderRadius: 2, overflow: 'hidden' },
-  progressFill:  { height: 4, backgroundColor: BLUE, borderRadius: 2 },
-
-  // Hub summary bar
-  hubSummaryCard: {
-    flexDirection: 'row', backgroundColor: CARD, borderRadius: 14,
-    borderWidth: 1, borderColor: BORDER, padding: 16,
-  },
-  hubStatItem:  { flex: 1, alignItems: 'center' },
-  hubStatValue: { fontSize: 18, fontWeight: '700', color: TEXT },
-  hubStatLabel: { fontSize: 11, color: MUTED, marginTop: 2, textAlign: 'center' },
-  hubDivider:   { width: 1, backgroundColor: BORDER, marginVertical: 4 },
-
-  // Alert banner (urgent issues)
-  alertBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: CARD, borderRadius: 14, padding: 16,
-    borderWidth: 1, borderColor: RED + '40',
-  },
-  alertIconWrap: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  alertLabel:    { fontSize: 10, fontWeight: '700', color: RED, letterSpacing: 0.5 },
-  alertTitle:    { fontSize: 15, fontWeight: '700', color: TEXT, marginTop: 2 },
-  alertSub:      { fontSize: 12, color: MUTED, marginTop: 1 },
-
-  // Empty state
-  emptyState:  { alignItems: 'center', gap: 12, paddingVertical: 48 },
-  emptyText:   { fontSize: 14, color: MUTED, textAlign: 'center' },
-
-  // Badges
-  badge:       { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
-  badgeText:   { fontSize: 10, fontWeight: '600' },
-  unreadDot:   { width: 8, height: 8, borderRadius: 4, backgroundColor: BLUE },
-
-  // Modal
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  modalTitle:  { fontSize: 16, fontWeight: '700', color: TEXT },
-  modalCloseBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#F3F4F6' },
-});

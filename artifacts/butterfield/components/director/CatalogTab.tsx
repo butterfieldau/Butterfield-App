@@ -7,47 +7,34 @@ import {
   Platform, Pressable, RefreshControl, ScrollView, StyleSheet,
   Switch, Text, TextInput, View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import * as T from './kit/theme';
+import { Card } from './kit';
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
-const BG          = '#EFF6FF';
-const CARD        = '#FFFFFF';
-const BLUE        = '#1493FF';
-const NAVY        = '#1A2B4A';
-const RED         = '#EF4444';
-const TEXT        = '#1C1C1E';
-const MUTED       = '#8E8E93';
-const BORDER      = '#E5E7EB';
-const GLASS_BG    = 'rgba(255,255,255,0.6)';
-const GLASS_BORDER= 'rgba(255,255,255,0.85)';
-const GREEN       = '#22C55E';
-const AMBER       = '#F59E0B';
-const PURPLE      = '#8B5CF6';
-const PINK        = '#EC4899';
+const BG = T.BG;
+const CARD = T.CARD;
+const BLUE = T.BLUE;
+const NAVY = T.NAVY;
+const RED = T.RED;
+const TEXT = T.TEXT;
+const MUTED = T.MUTED;
+const BORDER = T.BORDER;
+const GREEN = T.GREEN;
+const AMBER = T.AMBER;
+const PURPLE = T.BLUE;
+const PINK = T.SKY;
 
 // ─── Data constants ────────────────────────────────────────────────────────────
-const PRODUCT_TYPES = ['standard','limited','seasonal','wholesale-only','staff-only'];
-const ALLERGEN_LIST = ['Gluten','Dairy','Eggs','Nuts','Peanuts','Soy','Sesame','Sulphites','Fish','Shellfish'];
-const DIETARY_LIST  = ['Vegan','Vegetarian','Gluten-Free','Dairy-Free','Nut-Free','Halal','Kosher','Low-Sugar'];
-const DAYS_LIST     = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const CAT_COLORS: Record<string, string> = {
-  cookies:'#F59E0B', coffee:'#8B5CF6', tea:'#22C55E', matcha:'#16A34A',
-  desserts:'#EC4899', bundles:'#1493FF', sandwiches:'#22C55E', merch:'#6B7280',
-  pastries:'#F97316', drinks:'#06B6D4', 'iced-drinks':'#06B6D4',
-  boxes:'#F59E0B', seasonal:'#F97316', specials:'#EF4444', other:'#8E8E93',
+  cookies: T.AMBER, coffee: T.NAVY, tea: T.GREEN, matcha: T.GREEN,
+  desserts: T.SKY, bundles: T.BLUE, sandwiches: T.GREEN, merch: T.MUTED,
+  pastries: T.AMBER, drinks: T.BLUE, 'iced-drinks': T.BLUE,
+  boxes: T.AMBER, seasonal: T.AMBER, specials: T.RED, other: T.MUTED,
 };
-const PRESET_COLORS = [
-  '#EF4444', '#F97316', '#F59E0B', '#10B981',
-  '#06B6D4', '#1493FF', '#8B5CF6', '#EC4899',
-  '#92400E', '#0F766E', '#4F46E5', '#64748B',
-];
-const STATUS_OPTIONS = ['All','Active','Draft','Archived'] as const;
-type StatusOption = typeof STATUS_OPTIONS[number];
-const SORT_OPTIONS = ['Name A → Z','Name Z → A','Price: Low → High','Price: High → Low','Newest First'] as const;
-type SortOption = typeof SORT_OPTIONS[number];
+const PRESET_COLORS = [T.RED, T.AMBER, T.GREEN, T.BLUE, T.NAVY];
 
 function SectionHeader({ title, icon, color }: { title: string; icon: string; color: string }) {
   return (
@@ -76,7 +63,7 @@ function Toggle({ label, value, onChange, color, desc }: { label: string; value:
         {desc ? <Text style={[form.toggleDesc, { fontWeight: '400', color: MUTED }]}>{desc}</Text> : null}
       </View>
       <Switch value={value} onValueChange={onChange}
-        trackColor={{ false: BORDER, true: color ?? BLUE }} thumbColor="#fff" ios_backgroundColor="transparent" />
+        trackColor={{ false: BORDER, true: color ?? BLUE }} thumbColor={CARD} ios_backgroundColor={BG} />
     </View>
   );
 }
@@ -152,7 +139,6 @@ function getRecommendedProductSort(category: string | null | undefined, name: st
 // ─── Category list sub-screen ──────────────────────────────────────────────────
 function CatalogTab() {
   const qc = useQueryClient();
-  const insets = useSafeAreaInsets();
   const [catModal, setCatModal] = useState(false);
   const [editCat, setEditCat] = useState<any>(null);
   const editCatRef = useRef<any>(null);
@@ -307,24 +293,23 @@ function CatalogTab() {
           const thumbUrl = c.imageUrl ? toDisplayUrl(c.imageUrl) : null;
           const productCount = c.productCount ?? 0;
           return (
-            <Pressable
-              onPress={() => { Haptics.selectionAsync(); openEditCat(c); }}
-              onLongPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                Alert.alert(c.name, 'Choose an action', [
-                  { text: 'Edit', onPress: () => openEditCat(c) },
-                  { text: 'Delete', style: 'destructive', onPress: () => deleteCat(c) },
-                  { text: 'Cancel', style: 'cancel' },
-                ]);
-              }}
-              style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: 14,
-                backgroundColor: CARD, borderRadius: 18,
-                paddingVertical: 16, paddingHorizontal: 16,
-                borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER,
-                opacity: pressed ? 0.8 : 1,
-              })}
-            >
+            <Card style={{ padding: 0, overflow: 'hidden' }}>
+              <Pressable
+                onPress={() => { Haptics.selectionAsync(); openEditCat(c); }}
+                onLongPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  Alert.alert(c.name, 'Choose an action', [
+                    { text: 'Edit', onPress: () => openEditCat(c) },
+                    { text: 'Delete', style: 'destructive', onPress: () => deleteCat(c) },
+                    { text: 'Cancel', style: 'cancel' },
+                  ]);
+                }}
+                style={({ pressed }) => ({
+                  flexDirection: 'row', alignItems: 'center', gap: 14,
+                  backgroundColor: CARD, paddingVertical: 16, paddingHorizontal: 16,
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
               {/* Icon circle */}
               <View style={{ width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, backgroundColor: catCol + '33', borderColor: catCol + '55', overflow: 'hidden', flexShrink: 0 }}>
                 {thumbUrl
@@ -348,7 +333,7 @@ function CatalogTab() {
                       <Text style={{ fontSize: 11, fontWeight: '600', color: MUTED }}>Hidden</Text>
                     </View>
                   )}
-                  {c.showOnHome && (
+                  {!!(c.showOnHome) && (
                     <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, backgroundColor: AMBER + '22' }}>
                       <Text style={{ fontSize: 11, fontWeight: '600', color: AMBER }}>Home</Text>
                     </View>
@@ -359,7 +344,8 @@ function CatalogTab() {
                 <Feather name="trash-2" size={16} color={RED} />
               </Pressable>
               <Feather name="chevron-right" size={18} color={MUTED} />
-            </Pressable>
+              </Pressable>
+            </Card>
           );
         }}
       />
@@ -396,11 +382,11 @@ function CatalogTab() {
                 <View style={{ borderRadius: 14, overflow: 'hidden', height: 140, backgroundColor: BG }}>
                   <Image source={{ uri: toDisplayUrl(catImageUrl) }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
                   <View style={{ position: 'absolute', top: 8, right: 8, flexDirection: 'row', gap: 6 }}>
-                    <Pressable onPress={handlePickCategoryImage} style={{ backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, padding: 8 }}>
-                      <Feather name="camera" size={14} color="#fff" />
+                    <Pressable onPress={handlePickCategoryImage} style={{ backgroundColor: NAVY, borderRadius: 20, padding: 8 }}>
+                      <Feather name="camera" size={14} color={CARD} />
                     </Pressable>
-                    <Pressable onPress={() => setCatImageUrl('')} style={{ backgroundColor: 'rgba(220,0,0,0.7)', borderRadius: 20, padding: 8 }}>
-                      <Feather name="trash-2" size={14} color="#fff" />
+                    <Pressable onPress={() => setCatImageUrl('')} style={{ backgroundColor: RED, borderRadius: 20, padding: 8 }}>
+                      <Feather name="trash-2" size={14} color={CARD} />
                     </Pressable>
                   </View>
                 </View>
@@ -430,13 +416,13 @@ function CatalogTab() {
                   const selected = catColor === c;
                   return (
                     <Pressable key={c} onPress={() => { setCatColor(selected ? null : c); Haptics.selectionAsync(); }}
-                      style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c, borderWidth: selected ? 3 : 1.5, borderColor: selected ? '#000' : 'rgba(0,0,0,0.12)', alignItems: 'center', justifyContent: 'center' }}>
-                      {selected && <Feather name="check" size={16} color="#fff" />}
+                      style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c, borderWidth: selected ? 3 : 1.5, borderColor: selected ? NAVY : BORDER, alignItems: 'center', justifyContent: 'center' }}>
+                      {selected && <Feather name="check" size={16} color={CARD} />}
                     </Pressable>
                   );
                 })}
               </View>
-              {catColor && (
+              {!!(catColor) && (
                 <Pressable onPress={() => { setCatColor(null); Haptics.selectionAsync(); }}
                   style={{ alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: RED + '12', borderWidth: 1, borderColor: RED + '25' }}>
                   <Text style={{ color: RED, fontSize: 12, fontWeight: '600' }}>Clear colour</Text>
@@ -491,7 +477,7 @@ const modal = StyleSheet.create({
   closeBtn:    { width: 36, height: 36, borderRadius: 10, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   title:       { flex: 1, fontSize: 17, textAlign: 'center' },
   saveBtn:     { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 12 },
-  saveBtnText: { color: '#fff', fontSize: 14 },
+  saveBtnText: { color: CARD, fontSize: 14 },
 });
 
 const form = StyleSheet.create({
@@ -501,19 +487,9 @@ const form = StyleSheet.create({
   fieldWrap:     { gap: 6 },
   label:         { fontSize: 12 },
   input:         { backgroundColor: BG, borderRadius: 10, paddingHorizontal: 14, paddingTop: 12, borderWidth: 1, borderColor: BORDER, fontSize: 14 },
-  row2:          { flexDirection: 'row', gap: 10 },
   toggleRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: BORDER },
   toggleLabel:   { fontSize: 14 },
   toggleDesc:    { fontSize: 12, marginTop: 2 },
-  tagGrid:       { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  uploadArea:    { height: 160, borderRadius: 14, backgroundColor: BLUE + '08', borderWidth: 1.5, borderColor: BLUE + '40', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 4 },
-});
-
-
-const seg = StyleSheet.create({
-  wrap: { flexDirection: 'row', backgroundColor: BG, borderRadius: 10, padding: 3, borderWidth: 1, borderColor: BORDER, flexWrap: 'wrap', gap: 3 },
-  btn:  { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  text: { fontSize: 12, color: MUTED },
 });
 
 export default CatalogTab;

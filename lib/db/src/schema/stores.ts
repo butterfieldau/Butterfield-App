@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, real, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, boolean, real, pgEnum, index } from "drizzle-orm/pg-core";
 
 export const storeStatusEnum = pgEnum("store_status", [
   "open",
@@ -52,7 +52,7 @@ export const storeOpeningHoursTable = pgTable("store_opening_hours", {
   closeTime:  text("close_time"),              // "21:00"
   isClosed:   boolean("is_closed").notNull().default(false),
   notes:      text("notes"),
-});
+}, (t) => [index("idx_store_opening_hours_store_day").on(t.storeId, t.dayOfWeek)]);
 
 export const staffStoreAssignmentsTable = pgTable("staff_store_assignments", {
   id:        text("id").primaryKey(),

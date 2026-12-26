@@ -290,7 +290,7 @@ export function StoreHoursSection() {
                           </Pressable>
                         </View>
                       </View>
-                      {rowErr && (
+                      {!!(rowErr) && (
                         <Text style={{ fontSize: 11, fontWeight: '400', color: RED, paddingLeft: 44 }}>
                           {rowErr}
                         </Text>

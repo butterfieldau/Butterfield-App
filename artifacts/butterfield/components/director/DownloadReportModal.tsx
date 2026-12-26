@@ -4,13 +4,14 @@ import * as Haptics from 'expo-haptics';
 import * as Sharing from 'expo-sharing';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform,
+  Alert, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { getFreshAccessToken as getToken } from '@/lib/api';
 import { dl } from './reportStyles';
-import { BLUE, BORDER, MUTED } from './directorColors';
+import { BLUE, MUTED, CARD } from './kit/theme';
 import { toYMD, fmtDisplayDate } from './reportHelpers';
+import { Button } from './kit';
 
 const API_BASE = Platform.OS === 'web' ? '/api' : process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/api`
@@ -114,7 +115,7 @@ export default function DownloadReportModal({ visible, onClose }: DownloadModalP
                 {PRESETS.map(p => (
                   <Pressable key={p.label} onPress={() => { setFromStr(p.from()); setToStr(p.to()); Haptics.selectionAsync(); }}
                     style={[dl.preset, fromStr === p.from() && toStr === p.to() && dl.presetActive]}>
-                    <Text style={[dl.presetText, fromStr === p.from() && toStr === p.to() && { color: '#fff' }]}>{p.label}</Text>
+                    <Text style={[dl.presetText, fromStr === p.from() && toStr === p.to() && { color: CARD }]}>{p.label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -141,12 +142,10 @@ export default function DownloadReportModal({ visible, onClose }: DownloadModalP
               </View>
             </View>
           </ScrollView>
-          <View style={[dl.footer, { borderTopColor: BORDER }]}>
-            <Pressable onPress={onClose} style={dl.cancelBtn} disabled={loading}><Text style={dl.cancelText}>Cancel</Text></Pressable>
-            <Pressable onPress={handleDownload} style={[dl.downloadBtn, loading && { opacity: 0.7 }]} disabled={loading}>
-              {loading ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="download" size={16} color="#fff" />}
-              <Text style={dl.downloadText}>{loading ? 'Generating…' : 'Download Excel'}</Text>
-            </Pressable>
+          <View style={dl.footer}>
+            <Button title="Cancel" kind="secondary" onPress={onClose} disabled={loading} style={{ flex: 1 }} />
+            <Button title={loading ? 'Generating…' : 'Download Excel'} icon="download" onPress={handleDownload}
+              disabled={loading} loading={loading} style={{ flex: 2 }} />
           </View>
         </View>
       </KeyboardAvoidingView>

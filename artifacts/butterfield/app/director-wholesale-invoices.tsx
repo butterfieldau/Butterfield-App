@@ -12,17 +12,10 @@ import { api } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { normalizeOrderItems } from '@/lib/orderItems';
+import { Badge, Button, Card, Chips, Empty, Hero, Loading, Row } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
-const NAVY   = '#1A2B4A';
-const BLUE   = '#1493FF';
-const BG     = '#F8F9FB';
-const CARD   = '#FFFFFF';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#8E8E93';
-const BORDER = '#E5E7EB';
-const RED    = '#EF4444';
-const GREEN  = '#22C55E';
-const AMBER  = '#F59E0B';
+const { BLUE, BG, CARD, TEXT, MUTED, BORDER, RED, GREEN } = T;
 
 const PAYMENT_TERMS_LABELS: Record<string, string> = {
   net_7:  'NET 7',
@@ -79,16 +72,7 @@ function getLines(order: any) {
 // ── Status badge ─────────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: 'paid' | 'overdue' | 'unpaid' }) {
-  const cfg = {
-    paid:    { label: 'Paid',    color: GREEN, bg: '#DCFCE7' },
-    overdue: { label: 'Overdue', color: RED,   bg: '#FEE2E2' },
-    unpaid:  { label: 'Unpaid',  color: AMBER, bg: '#FEF3C7' },
-  }[status];
-  return (
-    <View style={[ss.badge, { backgroundColor: cfg.bg, borderColor: cfg.color }]}>
-      <Text style={[ss.badgeText, { color: cfg.color }]}>{cfg.label}</Text>
-    </View>
-  );
+  return <Badge label={status === 'paid' ? 'Paid' : status === 'overdue' ? 'Overdue' : 'Unpaid'} tone={status === 'paid' ? 'green' : status === 'overdue' ? 'red' : 'amber'} />;
 }
 
 // ── Detail Modal ──────────────────────────────────────────────────────────────
@@ -153,7 +137,7 @@ function DetailModal({
                 <Text style={[mdl.sub, status === 'overdue' && { color: RED }]}>
                   Due {formatDate(order.invoiceDueDate)}
                 </Text>
-                {order.paymentTerms && (
+                {!!(order.paymentTerms) && (
                   <Text style={mdl.sub}>
                     Terms: {PAYMENT_TERMS_LABELS[order.paymentTerms] ?? order.paymentTerms}
                   </Text>
@@ -265,8 +249,8 @@ function DetailModal({
                 style={({ pressed }) => [mdl.markPaidBtn, { opacity: pressed || marking ? 0.7 : 1 }]}
               >
                 {marking
-                  ? <ActivityIndicator size="small" color="#fff" />
-                  : <Feather name="check-circle" size={16} color="#fff" />
+                  ? <ActivityIndicator size="small" color={CARD} />
+                  : <Feather name="check-circle" size={16} color={CARD} />
                 }
                 <Text style={mdl.markPaidText}>{marking ? 'Marking…' : 'Mark as Paid'}</Text>
               </Pressable>
@@ -354,8 +338,8 @@ function MarkPaidModal({
               style={({ pressed }) => [mpd.confirmBtn, { opacity: pressed || confirming ? 0.7 : 1, flex: 2 }]}
             >
               {confirming
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Feather name="check-circle" size={16} color="#fff" />
+                ? <ActivityIndicator size="small" color={CARD} />
+                : <Feather name="check-circle" size={16} color={CARD} />
               }
               <Text style={mpd.confirmText}>{confirming ? 'Marking…' : 'Mark as Paid'}</Text>
             </Pressable>
@@ -447,7 +431,7 @@ export default function DirectorWholesaleInvoices() {
   };
 
   return (
-    <DirectorStandaloneScreen title="Invoice Management" backgroundColor={BG}>
+    <DirectorStandaloneScreen title="Invoices" subtitle="Wholesale">
       {/* Mark Paid Modal */}
       <MarkPaidModal
         order={markPaidTarget}
@@ -472,157 +456,61 @@ export default function DirectorWholesaleInvoices() {
         sendingReminder={sendReminderMutation.isPending}
       />
 
-      {/* ── Stats strip ── */}
-      <View style={ss.statsStrip}>
-        <View style={ss.statItem}>
-          <Text style={ss.statLabel}>Outstanding</Text>
-          <Text style={[ss.statValue, { color: outstandingCents > 0 ? NAVY : MUTED }]}>
-            {formatAUD(outstandingCents)}
-          </Text>
-        </View>
-        <View style={ss.statDivider} />
-        <View style={ss.statItem}>
-          <Text style={ss.statLabel}>Unpaid</Text>
-          <Text style={[ss.statValue, { color: unpaidOrders.length > 0 ? AMBER : MUTED }]}>
-            {unpaidOrders.length}
-          </Text>
-        </View>
-        <View style={ss.statDivider} />
-        <View style={ss.statItem}>
-          <Text style={ss.statLabel}>Overdue</Text>
-          <Text style={[ss.statValue, { color: overdueOrders.length > 0 ? RED : MUTED }]}>
-            {overdueOrders.length}
-          </Text>
-        </View>
+      <View style={{ paddingHorizontal: 18, paddingTop: 8, gap: 12 }}>
+        <Hero label="Outstanding" value={formatAUD(outstandingCents)} pairs={[
+          { label: 'Unpaid', value: String(unpaidOrders.length) },
+          { label: 'Overdue', value: String(overdueOrders.length) },
+        ]} />
+        <Chips
+          items={FILTER_TABS.map((tab) => ({ key: tab, label: `${tab}${countFor(tab) > 0 ? ` · ${countFor(tab)}` : ''}` }))}
+          value={filter}
+          onChange={(tab) => setFilter(tab)}
+        />
       </View>
-
-      {/* ── Filter chips ── */}
-      <View style={ss.filterRow}>
-        {FILTER_TABS.map((tab) => {
-          const count  = countFor(tab);
-          const active = filter === tab;
-          return (
-            <Pressable
-              key={tab}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setFilter(tab); }}
-              style={[ss.filterChip, active && ss.filterChipActive]}
-            >
-              <Text style={[ss.filterChipText, active && ss.filterChipTextActive]}>
-                {tab}{count > 0 ? ` (${count})` : ''}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* ── Invoice list ── */}
-      <FlatList
-        data={filtered}
-        keyExtractor={(o) => o.id}
-        contentContainerStyle={{ padding: 12, gap: 8, paddingBottom: 100 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
-        ListEmptyComponent={
-          isLoading ? (
-            <ActivityIndicator color={BLUE} style={{ marginTop: 60 }} />
-          ) : (
-            <View style={{ alignItems: 'center', paddingTop: 60, gap: 8 }}>
-              <Feather name="file-text" size={38} color={MUTED} />
-              <Text style={{ color: MUTED, fontSize: 14 }}>
-                {filter === 'All' ? 'No NET-account invoices found' : `No ${filter.toLowerCase()} invoices`}
-              </Text>
-              {filter === 'All' && (
-                <Text style={{ color: MUTED, fontSize: 12, textAlign: 'center', paddingHorizontal: 32 }}>
-                  Invoices appear here when wholesale accounts have NET payment terms
-                </Text>
-              )}
-            </View>
-          )
-        }
-        renderItem={({ item: order }) => {
-          const status     = deriveStatus(order);
-          const isOverdue  = status === 'overdue';
-          const accentColor = status === 'paid' ? GREEN : isOverdue ? RED : AMBER;
-
-          return (
-            <Pressable
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSelectedOrder(order); }}
-              style={({ pressed }) => [ss.card, { borderLeftColor: accentColor, opacity: pressed ? 0.92 : 1 }]}
-            >
-              {/* Main row */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={ss.companyName} numberOfLines={1}>{order.companyName}</Text>
-                  <Text style={ss.invoiceNum}>{invoiceNumber(order)}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                    <Text style={[ss.dueDate, isOverdue && { color: RED }]}>
-                      Due {formatDate(order.invoiceDueDate)}
-                    </Text>
-                    {order.paymentTerms && (
-                      <View style={ss.termsBadge}>
-                        <Text style={ss.termsText}>
-                          {PAYMENT_TERMS_LABELS[order.paymentTerms] ?? order.paymentTerms}
-                        </Text>
-                      </View>
-                    )}
+      {isLoading ? <Loading /> : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(o) => o.id}
+          contentContainerStyle={{ padding: 18, gap: 10, paddingBottom: 100 }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BLUE} />}
+          ListEmptyComponent={
+            <Empty
+              icon="file-text"
+              title={filter === 'All' ? 'No NET-account invoices found' : `No ${filter.toLowerCase()} invoices`}
+              text={filter === 'All' ? 'Invoices appear here when wholesale accounts have NET payment terms.' : undefined}
+            />
+          }
+          renderItem={({ item: order }) => {
+            const status = deriveStatus(order);
+            const isOverdue = status === 'overdue';
+            return (
+              <Card>
+                <Row
+                  first
+                  title={order.companyName}
+                  subtitle={`${invoiceNumber(order)} · Due ${formatDate(order.invoiceDueDate)}${order.paymentTerms ? ` · ${PAYMENT_TERMS_LABELS[order.paymentTerms] ?? order.paymentTerms}` : ''}`}
+                  icon="file-text"
+                  tone={status === 'paid' ? 'green' : isOverdue ? 'red' : 'amber'}
+                  value={formatAUD(order.totalCents ?? 0)}
+                  badge={{ label: status === 'paid' ? 'Paid' : isOverdue ? 'Overdue' : 'Unpaid', tone: status === 'paid' ? 'green' : isOverdue ? 'red' : 'amber' }}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setSelectedOrder(order); }}
+                />
+                {status !== 'paid' ? (
+                  <View style={{ paddingHorizontal: 16, paddingBottom: 12, paddingTop: 4 }}>
+                    <Button title="Mark as Paid" icon="check-circle" kind="secondary" onPress={() => setMarkPaidTarget(order)} />
                   </View>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 5 }}>
-                  <StatusBadge status={status} />
-                  <Text style={ss.amount}>{formatAUD(order.totalCents ?? 0)}</Text>
-                </View>
-              </View>
-
-              {/* Mark as Paid quick action */}
-              {status !== 'paid' && (
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation?.();
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setMarkPaidTarget(order);
-                  }}
-                  style={ss.markBtn}
-                >
-                  <Feather name="check-circle" size={12} color={GREEN} />
-                  <Text style={ss.markBtnText}>Mark as Paid</Text>
-                </Pressable>
-              )}
-            </Pressable>
-          );
-        }}
-      />
+                ) : null}
+              </Card>
+            );
+          }}
+        />
+      )}
     </DirectorStandaloneScreen>
   );
 }
 
-// ── Styles ────────────────────────────────────────────────────────────────────
-const ss = StyleSheet.create({
-  // Stats strip
-  statsStrip:   { flexDirection: 'row', backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER, paddingVertical: 10 },
-  statItem:     { flex: 1, alignItems: 'center', gap: 2 },
-  statLabel:    { color: MUTED, fontSize: 10, fontWeight: '500', textTransform: 'uppercase', letterSpacing: 0.4 },
-  statValue:    { fontSize: 17, fontWeight: '700' },
-  statDivider:  { width: StyleSheet.hairlineWidth, backgroundColor: BORDER, marginVertical: 4 },
-  // Filters
-  filterRow:    { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 8, gap: 6, backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  filterChip:   { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: BORDER },
-  filterChipActive: { backgroundColor: NAVY, borderColor: NAVY },
-  filterChipText:   { color: MUTED, fontSize: 12, fontWeight: '500' },
-  filterChipTextActive: { color: '#fff', fontWeight: '600' },
-  // Cards
-  card:         { backgroundColor: CARD, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BORDER, borderLeftWidth: 4, gap: 8 },
-  companyName:  { color: TEXT, fontSize: 14, fontWeight: '700' },
-  invoiceNum:   { color: MUTED, fontSize: 11, fontWeight: '500' },
-  dueDate:      { color: MUTED, fontSize: 11 },
-  amount:       { color: TEXT, fontSize: 15, fontWeight: '700' },
-  termsBadge:   { backgroundColor: '#EFF6FF', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  termsText:    { color: BLUE, fontSize: 10, fontWeight: '600' },
-  badge:        { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, borderWidth: 1 },
-  badgeText:    { fontSize: 10, fontWeight: '600' },
-  markBtn:      { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#86EFAC' },
-  markBtnText:  { color: GREEN, fontSize: 11, fontWeight: '600' },
-});
-
+// Modal presentation follows the same shared palette as the rest of Director.
 const mdl = StyleSheet.create({
   header:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 14, backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER },
   closeBtn:      { width: 36, height: 36, borderRadius: 18, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
@@ -631,14 +519,14 @@ const mdl = StyleSheet.create({
   card:          { backgroundColor: CARD, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: BORDER },
   sectionTitle:  { fontSize: 11, fontWeight: '600', color: MUTED, textTransform: 'uppercase', letterSpacing: 0.5 },
   sub:           { fontSize: 12, color: MUTED, marginTop: 3 },
-  overdueBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF2F2', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#FECACA' },
-  qtyBadge:      { width: 30, height: 30, borderRadius: 8, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
+  overdueBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.RED_SOFT, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: T.RED_SOFT },
+  qtyBadge:      { width: 30, height: 30, borderRadius: 8, backgroundColor: T.BLUE_SOFT, alignItems: 'center', justifyContent: 'center' },
   qtyText:       { color: BLUE, fontWeight: '700', fontSize: 12 },
-  reminderBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#EFF6FF', borderRadius: 12, padding: 15, borderWidth: 1, borderColor: '#BFDBFE' },
+  reminderBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.BLUE_SOFT, borderRadius: 12, padding: 15, borderWidth: 1, borderColor: T.BLUE_SOFT },
   reminderText:  { color: BLUE, fontWeight: '600', fontSize: 15 },
   markPaidBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GREEN, borderRadius: 12, padding: 15 },
-  markPaidText:  { color: '#fff', fontWeight: '700', fontSize: 15 },
-  paidConfirm:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#DCFCE7', borderRadius: 12, padding: 15, borderWidth: 1, borderColor: '#86EFAC' },
+  markPaidText:  { color: T.CARD, fontWeight: '700', fontSize: 15 },
+  paidConfirm:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.GREEN_SOFT, borderRadius: 12, padding: 15, borderWidth: 1, borderColor: T.GREEN_SOFT },
 });
 
 const mpd = StyleSheet.create({
@@ -652,5 +540,5 @@ const mpd = StyleSheet.create({
   cancelBtn:  { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: BG, borderWidth: 1, borderColor: BORDER, borderRadius: 12, padding: 14 },
   cancelText: { color: TEXT, fontWeight: '600', fontSize: 14 },
   confirmBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GREEN, borderRadius: 12, padding: 14 },
-  confirmText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  confirmText: { color: T.CARD, fontWeight: '700', fontSize: 14 },
 });

@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { s } from './reportStyles';
-import { PURPLE } from './directorColors';
+import { NAVY } from './kit/theme';
 import { fmtAUD, fmtMins } from './reportHelpers';
 import ReportSectionHeader from './ReportSectionHeader';
 import HBar from './HBar';
@@ -34,7 +34,7 @@ export default function StaffSection({ from, to }: { from: string; to: string })
                 <View style={s.breakRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.breakLabel}>{r.name}</Text>
-                    {r.position && <Text style={s.breakSub}>{r.position}</Text>}
+                    {!!(r.position) && <Text style={s.breakSub}>{r.position}</Text>}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={s.breakCount}>{r.shiftCount} {r.shiftCount === 1 ? 'shift' : 'shifts'} · {fmtMins(r.totalMinutes)}</Text>
@@ -45,7 +45,7 @@ export default function StaffSection({ from, to }: { from: string; to: string })
                   </View>
                 </View>
                 <View style={{ marginTop: 6 }}>
-                  <HBar value={r.totalMinutes} max={maxMins} color={PURPLE} />
+                    <HBar value={r.totalMinutes} max={maxMins} color={NAVY} />
                 </View>
               </View>
             ))}

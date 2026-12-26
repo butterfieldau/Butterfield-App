@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
-import { BLUE, CARD, MUTED, TEXT } from './workforceTheme';
+import { BLUE, CARD, MUTED, NAVY, TEXT } from './kit/theme';
 import { Button, IconButton } from './workforceUI';
 
 interface Props {
@@ -77,7 +77,7 @@ const s = StyleSheet.create({
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   label:    { fontSize: 15, fontWeight: '800', color: TEXT },
   context:  { fontSize: 12, fontWeight: '600', color: MUTED, marginTop: 1 },
-  overlay:  { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(16,37,63,0.45)' },
+  overlay:  { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: `${NAVY}73` },
   sheet:    { width: '100%', maxWidth: 380, backgroundColor: CARD, borderRadius: 22, padding: 16, gap: 12 },
   title:    { fontSize: 17, fontWeight: '800', color: TEXT },
 });

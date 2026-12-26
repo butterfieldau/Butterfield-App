@@ -3,8 +3,6 @@ export { default as StatCard }              from './StatCard';
 export { default as HBar }                  from './HBar';
 export { default as EmptyState }            from './EmptyState';
 export { default as SectionLoader }         from './SectionLoader';
-export { default as KpiTile }               from './KpiTile';
-export { default as QuickBtn }              from './QuickBtn';
 export { default as DeltaBadge }            from './DeltaBadge';
 export { default as Sparkline }             from './Sparkline';
 
@@ -28,8 +26,6 @@ export { default as FeedbackTab }           from './FeedbackTab';
 export { default as ExportCentreTab }       from './ExportCentreTab';
 
 // ── Orders ───────────────────────────────────────────────────────────────────
-export { default as OrderDetailModal }      from './OrderDetailModal';
-export { default as OrderCard }             from './OrderCard';
 export { default as OrdersSectionHeader }   from './OrdersSectionHeader';
 export { default as CalendarModal }         from './CalendarModal';
 export { default as PosTransactionCard }    from './PosTransactionCard';

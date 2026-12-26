@@ -1,6 +1,5 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import React, { useState, useMemo, type ComponentProps } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView,
@@ -13,24 +12,14 @@ import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { useAuth } from '@/context/AuthContext';
 import { api, type StockCategory, type StockItem, type StockItemInput } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
-import { DirectorSearchBar } from '@/components/DirectorSearchBar';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
+import { Card, Chips, HeaderButton, SearchBox, Stats } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
+
+const BG = T.BG, CARD = T.CARD, BLUE = T.BLUE, NAVY = T.NAVY, TEXT = T.TEXT, MUTED = T.MUTED, BORDER = T.BORDER;
+const GREEN = T.GREEN, AMBER = T.AMBER, RED = T.RED;
 
 type FeatherIconName = ComponentProps<typeof Feather>['name'];
-
-const CAT_COLORS: Record<string, string> = {
-  coffee:         '#7C3AED',
-  drinks:         '#06B6D4',
-  front_of_house: '#F59E0B',
-  sauces:         '#EF4444',
-  chocolate:      '#92400E',
-  kitchen:        '#22C55E',
-  milk:           '#3B82F6',
-  dairy:          '#8B5CF6',
-  packaging:      '#EC4899',
-  cleaning:       '#14B8A6',
-};
 
 const CAT_ICONS: Record<string, FeatherIconName> = {
   coffee:         'coffee',
@@ -45,10 +34,10 @@ const CAT_ICONS: Record<string, FeatherIconName> = {
   cleaning:       'wind',
 };
 
-const PALETTE = ['#7C3AED','#06B6D4','#F59E0B','#EF4444','#22C55E','#3B82F6','#8B5CF6','#EC4899','#14B8A6','#F97316'];
-
 function catColor(id: string): string {
-  return CAT_COLORS[id] ?? PALETTE[Math.abs(id.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % PALETTE.length];
+  const tones: T.Tone[] = ['blue', 'green', 'amber', 'red', 'navy'];
+  const index = Math.abs(id.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % tones.length;
+  return T.TONES[tones[index]!][0];
 }
 
 function catIcon(id: string): FeatherIconName {
@@ -96,7 +85,7 @@ function QuantityModal({ item, onClose, onSave }: {
                 <Text style={[qm.btnText, { color: TEXT }]}>Cancel</Text>
               </Pressable>
               <Pressable style={[qm.btn, { backgroundColor: BLUE }]} onPress={handleSave}>
-                <Text style={[qm.btnText, { color: '#fff' }]}>Save</Text>
+                <Text style={[qm.btnText, { color: T.CARD }]}>Save</Text>
               </Pressable>
             </View>
           </Pressable>
@@ -107,7 +96,7 @@ function QuantityModal({ item, onClose, onSave }: {
 }
 
 const qm = StyleSheet.create({
-  overlay:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
+  overlay:  { flex: 1, backgroundColor: `${T.NAVY}66`, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
   sheet:    { backgroundColor: CARD, borderRadius: 20, padding: 24, width: '100%', gap: 12 },
   title:    { fontSize: 17, fontWeight: '700', color: TEXT },
   sub:      { fontSize: 13, color: MUTED, marginTop: -6 },
@@ -178,7 +167,7 @@ function ManageCategoriesModal({
             onSubmitEditing={handleAdd}
           />
           <Pressable onPress={handleAdd} disabled={saving || !newName.trim()} style={[mm.addBtn, (!newName.trim() || saving) && { opacity: 0.4 }]}>
-            {saving ? <ActivityIndicator size="small" color="#fff" /> : <Feather name="plus" size={18} color="#fff" />}
+            {saving ? <ActivityIndicator size="small" color={T.CARD} /> : <Feather name="plus" size={18} color={T.CARD} />}
           </Pressable>
         </View>
 
@@ -302,7 +291,7 @@ function EditModal({ item, onClose, onSave, categories }: {
                   onPress={() => { Haptics.selectionAsync(); setCategory(c.id); setCustomCat(''); }}
                   style={[em.catChip, active && { backgroundColor: color, borderColor: color }]}
                 >
-                  <Text style={[em.catLabel, active && { color: '#fff' }]}>{c.label}</Text>
+                  <Text style={[em.catLabel, active && { color: T.CARD }]}>{c.label}</Text>
                 </Pressable>
               );
             })}
@@ -321,8 +310,8 @@ function EditModal({ item, onClose, onSave, categories }: {
           <Label>Unit</Label>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
             {COMMON_UNITS.map((u) => (
-              <Pressable key={u} onPress={() => setUnit(u)} style={[em.unitChip, unit === u && { backgroundColor: '#000', borderColor: '#000' }]}>
-                <Text style={[em.unitLabel, unit === u && { color: '#fff' }]}>{u}</Text>
+              <Pressable key={u} onPress={() => setUnit(u)} style={[em.unitChip, unit === u && { backgroundColor: T.NAVY, borderColor: T.NAVY }]}>
+                <Text style={[em.unitLabel, unit === u && { color: T.CARD }]}>{u}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -369,7 +358,7 @@ const em = StyleSheet.create({
   title:       { fontSize: 18, fontWeight: '700', color: TEXT },
   closeBtn:    { width: 36, height: 36, borderRadius: 18, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
   saveBtn:     { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: BLUE },
-  saveTxt:     { fontSize: 14, fontWeight: '700', color: '#fff' },
+  saveTxt:     { fontSize: 14, fontWeight: '700', color: T.CARD },
   scrollContent: { padding: 20, paddingBottom: 40 },
   label:       { fontSize: 12, fontWeight: '600', color: MUTED, letterSpacing: 0.8, marginBottom: 6, marginTop: 14 },
   input:       { borderWidth: 1.5, borderColor: BORDER, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: TEXT },
@@ -380,7 +369,7 @@ const em = StyleSheet.create({
   costRow:     { flexDirection: 'row', alignItems: 'center', gap: 8 },
   costPrefix:  { fontSize: 18, fontWeight: '600', color: TEXT },
   primaryBtn:  { marginTop: 28, marginBottom: 8, backgroundColor: BLUE, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
-  primaryBtnTxt: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  primaryBtnTxt: { fontSize: 16, fontWeight: '700', color: T.CARD },
 });
 
 // ── Stock item card ──────────────────────────────────────────────────────────
@@ -394,7 +383,7 @@ function StockCard({ item, isDirector, onQtyPress, onEditPress, onDeletePress }:
   const levelColor = level === 'out' ? RED : level === 'low' ? AMBER : GREEN;
 
   return (
-    <View style={sc.card}>
+    <Card style={sc.card}>
       <View style={sc.left}>
         <View style={[sc.catDot, { backgroundColor: color + '33', borderColor: color + '55' }]}>
           <Feather name={icon} size={14} color={color} />
@@ -431,12 +420,12 @@ function StockCard({ item, isDirector, onQtyPress, onEditPress, onDeletePress }:
           </View>
         )}
       </View>
-    </View>
+    </Card>
   );
 }
 
 const sc = StyleSheet.create({
-  card:    { backgroundColor: CARD, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  card:    { backgroundColor: CARD, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, shadowColor: T.NAVY, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
   left:    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, marginRight: 8 },
   catDot:  { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
   name:    { fontSize: 15, fontWeight: '600', color: TEXT },
@@ -555,93 +544,32 @@ export default function StockScreen() {
       subtitle={lowCount > 0 ? `⚠ ${lowCount} item${lowCount > 1 ? 's' : ''} need attention` : undefined}
       headerRight={isDirector ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable
-            onPress={() => { Haptics.selectionAsync(); setManageCats(true); }}
-            style={s.manageBtn}
-          >
-            <Feather name="tag" size={16} color={BLUE} />
-          </Pressable>
-          <Pressable
-            onPress={() => { Haptics.selectionAsync(); setEditItem({}); }}
-            style={s.addBtn}
-          >
-            <Feather name="plus" size={18} color="#fff" />
-            <Text style={s.addBtnTxt}>Add</Text>
-          </Pressable>
+          <HeaderButton icon="tag" label="Manage categories" onPress={() => { Haptics.selectionAsync(); setManageCats(true); }} />
+          <HeaderButton icon="plus" label="Add stock item" onPress={() => { Haptics.selectionAsync(); setEditItem({}); }} />
         </View>
       ) : undefined}
       headerBottom={
-        <View style={s.header}>
-          {/* Search */}
-          <DirectorSearchBar
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search items or supplier…"
-            onClear={() => setSearch('')}
-          />
-
-          {/* Category filter — only categories with items */}
-          {(activeCatIds.length > 0 || items.length > 0) && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-              <Pressable
-                key="all"
-                onPress={() => { Haptics.selectionAsync(); setCatFilter('all'); }}
-                style={[s.catTab, catFilter === 'all' && { backgroundColor: '#000', borderColor: '#000' }]}
-              >
-                <Text style={[s.catTabTxt, catFilter === 'all' && { color: '#fff' }]}>All</Text>
-                <View style={[s.catCount, catFilter === 'all' && { backgroundColor: 'rgba(255,255,255,0.3)' }]}>
-                  <Text style={[s.catCountTxt, catFilter === 'all' && { color: '#fff' }]}>{items.length}</Text>
-                </View>
-              </Pressable>
-              {activeCatIds.map((catId) => {
-                const active = catFilter === catId;
-                const color  = catColor(catId);
-                const count  = items.filter((i) => i.category === catId).length;
-                const label  = catLabel(catId);
-                return (
-                  <Pressable
-                    key={catId}
-                    onPress={() => { Haptics.selectionAsync(); setCatFilter(catId); }}
-                    style={[s.catTab, active && { backgroundColor: color, borderColor: color }]}
-                  >
-                    <Text style={[s.catTabTxt, active && { color: '#fff' }]}>{label}</Text>
-                    <View style={[s.catCount, active && { backgroundColor: 'rgba(255,255,255,0.3)' }]}>
-                      <Text style={[s.catCountTxt, active && { color: '#fff' }]}>{count}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
+        <View style={{ paddingHorizontal: 18, paddingBottom: 8, gap: 10 }}>
+          <SearchBox value={search} onChangeText={setSearch} placeholder="Search items or supplier…" />
+          {(activeCatIds.length > 0 || items.length > 0) && <Chips
+            items={[{ key: 'all', label: `All · ${items.length}` }, ...activeCatIds.map((catId) => ({
+              key: catId, label: `${catLabel(catId)} · ${items.filter((i) => i.category === catId).length}`,
+            }))]}
+            value={catFilter} onChange={(key) => { Haptics.selectionAsync(); setCatFilter(key); }} />}
         </View>
       }
     >
 
       {/* ── Stats strip ── */}
       {items.length > 0 && (
-        <View style={s.statsRow}>
-          <View style={s.statPill}>
-            <Feather name="package" size={13} color={BLUE} />
-            <Text style={s.statTxt}>{items.length} items</Text>
-          </View>
-          {lowCount > 0 && (
-            <View style={[s.statPill, { backgroundColor: AMBER + '15' }]}>
-              <Feather name="alert-triangle" size={13} color={AMBER} />
-              <Text style={[s.statTxt, { color: AMBER }]}>{lowCount} low/out</Text>
-            </View>
-          )}
-          {isDirector && (() => {
+        <Stats items={[
+          { label: 'Stock items', value: items.length },
+          ...(lowCount > 0 ? [{ label: 'Low / out', value: lowCount }] : []),
+          ...(() => {
             const costed = items.filter((i) => i.costCents != null);
-            if (costed.length === 0) return null;
-            const total = costed.reduce((acc, i) => acc + (i.costCents! * i.currentQuantity), 0);
-            return (
-              <View style={[s.statPill, { backgroundColor: GREEN + '15' }]}>
-                <Feather name="dollar-sign" size={13} color={GREEN} />
-                <Text style={[s.statTxt, { color: GREEN }]}>{centsToAud(Math.round(total))} stock value</Text>
-              </View>
-            );
-          })()}
-        </View>
+            return isDirector && costed.length ? [{ label: 'Stock value', value: centsToAud(Math.round(costed.reduce((acc, i) => acc + i.costCents! * i.currentQuantity, 0))) ?? '$0.00' }] : [];
+          })(),
+        ]} />
       )}
 
       {/* ── List ── */}
@@ -659,7 +587,7 @@ export default function StockScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(i) => i.id}
-          contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: insets.bottom + 32 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={NAVY} />}
           renderItem={({ item }) => (
             <StockCard
@@ -712,22 +640,3 @@ export default function StockScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  header:      { backgroundColor: BG, paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  backBtn:     { width: 36, height: 36, borderRadius: 10, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER },
-  title:       { fontSize: 22, fontWeight: '700', color: TEXT },
-  manageBtn:   { width: 36, height: 36, borderRadius: 10, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER },
-  addBtn:      { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: BLUE, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
-  addBtnTxt:   { fontSize: 14, fontWeight: '700', color: '#fff' },
-  searchBox:   { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: CARD, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginTop: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER },
-  searchInput: { flex: 1, fontSize: 15, color: TEXT },
-  catTab:      { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1.5, borderColor: BORDER, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8, backgroundColor: CARD },
-  catTabTxt:   { fontSize: 13, fontWeight: '600', color: MUTED },
-  catCount:    { backgroundColor: BG, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
-  catCountTxt: { fontSize: 11, fontWeight: '700', color: MUTED },
-  statsRow:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  statPill:    { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: BLUE + '12', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
-  statTxt:     { fontSize: 12, fontWeight: '600', color: BLUE },
-  empty:       { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 40 },
-  emptyTxt:    { fontSize: 15, color: MUTED, textAlign: 'center', lineHeight: 22 },
-});

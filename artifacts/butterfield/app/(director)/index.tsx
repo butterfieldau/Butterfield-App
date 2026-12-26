@@ -33,7 +33,6 @@ const openPeople = (params?: Record<string, string>) =>
 const openProducts = () => open(isDirectorBrowserMode() ? '/(director)/products' : '/drill-products');
 const openTimesheets = (tab: 'roster' | 'timesheets') => open('/director-timesheets', { tab });
 const openStaffHub = (tab: string, manage = false) => open('/director-staffhub', manage ? { tab, manage: '1' } : { tab });
-const openCategory = (category: string) => open('/director-more-category', { category });
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -111,7 +110,7 @@ function DirectorDashboardInner() {
 
   const alerts: Array<{ key: string; icon: IconName; title: string; detail: string; onPress: () => void }> = [];
   if (pendingStaff > 0) alerts.push({ key: 'staff', icon: 'user-check', title: `${plural(pendingStaff, 'staff account')} awaiting approval`, detail: 'Review in People', onPress: () => openPeople({ tab: 'Staff' }) });
-  if (pendingWholesale > 0) alerts.push({ key: 'wholesale', icon: 'briefcase', title: `${plural(pendingWholesale, 'wholesale application')} pending`, detail: 'Review in People', onPress: () => openPeople({ tab: 'Wholesale' }) });
+  if (pendingWholesale > 0) alerts.push({ key: 'wholesale', icon: 'briefcase', title: `${plural(pendingWholesale, 'wholesale application')} pending`, detail: 'Review in Wholesale', onPress: () => open('/director-wholesale-accounts') });
   if (highIssues > 0) alerts.push({ key: 'issues', icon: 'alert-triangle', title: `${plural(highIssues, 'high-priority issue')} open`, detail: 'Open in Staff Hub', onPress: () => openStaffHub('issues', true) });
 
   const hero = (
@@ -173,7 +172,7 @@ function DirectorDashboardInner() {
         <View style={styles.kpiFooter}>
           {([
             { label: 'new customers', value: s?.revenue.newCustomersToday, icon: 'users', tone: 'green', onPress: () => openPeople() },
-            { label: 'approvals', value: pendingApprovals, icon: 'check-square', tone: pendingApprovals > 0 ? 'red' : 'amber', onPress: () => openPeople({ tab: pendingStaff === 0 && pendingWholesale > 0 ? 'Wholesale' : 'Staff' }) },
+            { label: 'approvals', value: pendingApprovals, icon: 'check-square', tone: pendingApprovals > 0 ? 'red' : 'amber', onPress: () => (pendingStaff === 0 && pendingWholesale > 0 ? open('/director-wholesale-accounts') : openPeople({ tab: 'Staff' })) },
           ] as const).map((k, i) => (
             <Touch key={k.label} label={k.label} onPress={k.onPress} style={[styles.kpiSmall, i > 0 && styles.leftDivider]}>
               <IconTile icon={k.icon} color={tones[k.tone][0]} background={tones[k.tone][1]} size={28} />
@@ -330,9 +329,9 @@ function DirectorDashboardInner() {
           { icon: 'bar-chart-2', label: 'Reports', tone: 'blue', onPress: () => open('/director-reports') },
           { icon: 'users', label: 'Staff', tone: 'amber', onPress: () => openPeople({ tab: 'Staff' }) },
           { icon: 'bell', label: 'Notify', tone: 'blue', onPress: () => open('/director-settings-notify') },
-          { icon: 'briefcase', label: 'Wholesale', tone: 'amber', onPress: () => openCategory('wholesale') },
+          { icon: 'briefcase', label: 'Wholesale', tone: 'amber', onPress: () => open('/director-wholesale-accounts') },
           { icon: 'clipboard', label: 'Tasks', tone: 'navy', onPress: () => openStaffHub('tasks') },
-          { icon: 'settings', label: 'Settings', tone: 'navy', onPress: () => openCategory('system') },
+          { icon: 'settings', label: 'Settings', tone: 'navy', onPress: () => open('/director-settings') },
         ] as const).map(a => (
           <Touch key={a.label} label={a.label} onPress={a.onPress} style={styles.action}>
             <IconTile icon={a.icon} color={tones[a.tone][0]} background={tones[a.tone][1]} size={46} />

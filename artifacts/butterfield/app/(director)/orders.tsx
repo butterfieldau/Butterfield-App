@@ -18,9 +18,9 @@ import { api, getWholesaleInvoiceUrl } from '@/lib/api';
 import type { ApiOrder } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { orderToPrintJob, sendReceiptPrint } from '@/lib/printer';
-import { STATUS_COLORS, STATUS_LABEL } from '@/lib/orderStatus';
+import { STATUS_LABEL } from '@/lib/orderStatus';
 import {
-  CalendarModal, PosTabContent, OrdersSectionHeader,
+  CalendarModal, PosTabContent,
   EditWholesaleOrderSheet, AdjustWholesaleOrderSheet, CreateWholesaleOrderSheet,
 } from '@/components/director';
 import DirectorOrderCard from '@/components/director/DirectorOrderCard';
@@ -31,11 +31,21 @@ import {
   isThisMonth, isThisWeek, getOrderTimelineDate, fmtDateChip, fmtCents, fmtTime,
 } from '@/components/director/ordersHelpers';
 import { styles } from '@/components/director/directorOrdersStyles';
-import {
-  BG, SURFACE, SURFACE_RAISED, BORDER, TEXT, TEXT_MUTED, TEXT_FAINT, BRAND, BRAND_DIM, BRAND_TEXT_ON,
-  GREEN, GREEN_DIM, AMBER, AMBER_DIM, RED,
-} from '@/components/director/commandCenterColors';
 import { normalizeOrderItems } from '@/lib/orderItems';
+import { Chips, Stats, Tabs } from '@/components/director/kit';
+import * as Theme from '@/components/director/kit/theme';
+
+const BG = Theme.BG, SURFACE = Theme.CARD, SURFACE_RAISED = Theme.RAISED, BORDER = Theme.BORDER;
+const TEXT = Theme.TEXT, TEXT_MUTED = Theme.MUTED, TEXT_FAINT = Theme.FAINT;
+const BRAND = Theme.BLUE, BRAND_DIM = Theme.BLUE_SOFT;
+const GREEN = Theme.GREEN, GREEN_DIM = Theme.GREEN_SOFT, AMBER = Theme.AMBER, AMBER_DIM = Theme.AMBER_SOFT, RED = Theme.RED;
+const getStatusColors = (status: string) => {
+  const tone = ['completed', 'delivered', 'ready_for_pickup'].includes(status) ? 'green'
+    : ['cancelled', 'refunded'].includes(status) ? 'red'
+    : ['scheduled', 'pending_customer_approval'].includes(status) ? 'amber' : 'blue';
+  const [text, bg] = Theme.TONES[tone];
+  return { text, bg };
+};
 
 const APP_FILTER_TABS = [
   { key: 'all',                       label: 'All' },
@@ -65,7 +75,7 @@ const TERMINAL_STATUSES    = ['completed', 'cancelled', 'refunded'];
 
 // ── Live active order card (pinned strip) ─────────────────────────────────────
 function LiveOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => void }) {
-  const col   = STATUS_COLORS[order.status] ?? STATUS_COLORS.received;
+  const col   = getStatusColors(order.status);
   const items = normalizeOrderItems(order.items);
   const label = STATUS_LABEL[order.status] ?? order.status;
   const isDineIn = (order as any).source === 'dine_in';
@@ -91,18 +101,18 @@ function LiveOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => voi
         <Text style={{ fontSize: 13, fontWeight: '700', color: TEXT }} numberOfLines={1}>
           #{order.orderNumber ?? order.id.slice(-5).toUpperCase()}
         </Text>
-        <View style={{ backgroundColor: col?.bg ?? '#F3F4F6', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
+        <View style={{ backgroundColor: col?.bg ?? Theme.TRACK, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
           <Text style={{ fontSize: 9, fontWeight: '700', color: col?.text ?? TEXT_MUTED }}>{label}</Text>
         </View>
       </View>
       {isDineIn && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 4 }}>
-          <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+          <View style={{ backgroundColor: Theme.AMBER_SOFT, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
             <Text style={{ fontSize: 9, fontWeight: '700', color: AMBER }}>{tableNumber ? `TABLE ${tableNumber}` : 'DINE-IN'}</Text>
           </View>
         </View>
       )}
-      {order.customerName && (
+      {!!(order.customerName) && (
         <Text style={{ fontSize: 11, color: TEXT_MUTED, marginBottom: 4 }} numberOfLines={1}>{order.customerName}</Text>
       )}
       {items.length > 0 ? (
@@ -137,7 +147,7 @@ function LiveOrderCard({ order, onPress }: { order: ApiOrder; onPress: () => voi
 
 // ── iOS-style grouped order row ───────────────────────────────────────────────
 function OrderListRow({ order, isLast, onPress }: { order: ApiOrder; isLast?: boolean; onPress: () => void }) {
-  const col = STATUS_COLORS[order.status] ?? STATUS_COLORS.received;
+  const col = getStatusColors(order.status);
   const lbl = STATUS_LABEL[order.status] ?? order.status;
   const orderRef = `#${order.orderNumber ?? order.id.slice(0, 6).toUpperCase()}`;
   const items = normalizeOrderItems(order.items);
@@ -155,7 +165,7 @@ function OrderListRow({ order, isLast, onPress }: { order: ApiOrder; isLast?: bo
       style={({ pressed }) => [
         ios.listRow,
         !isLast && ios.listRowBorder,
-        pressed && { backgroundColor: '#F8F8F8' },
+        pressed && { backgroundColor: Theme.RAISED },
       ]}
     >
       <View style={{ flex: 1 }}>
@@ -171,7 +181,7 @@ function OrderListRow({ order, isLast, onPress }: { order: ApiOrder; isLast?: bo
               <Text style={[ios.badgeText, { color: col.text }]}>{lbl}</Text>
             </View>
             {isDineIn && (
-              <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+              <View style={{ backgroundColor: Theme.AMBER_SOFT, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
                 <Text style={{ fontSize: 10, fontWeight: '700', color: AMBER }}>{orderType}</Text>
               </View>
             )}
@@ -180,7 +190,7 @@ function OrderListRow({ order, isLast, onPress }: { order: ApiOrder; isLast?: bo
           <Text style={ios.listRowTotal}>{fmtCents(order.totalCents ?? 0)}</Text>
         </View>
       </View>
-      <Feather name="chevron-right" size={20} color="#C7C7CC" style={{ marginLeft: 10 }} />
+      <Feather name="chevron-right" size={20} color={Theme.FAINT} style={{ marginLeft: 10 }} />
     </Pressable>
   );
 }
@@ -195,21 +205,11 @@ function AnalyticsStrip({ orders }: { orders: ApiOrder[] }) {
   const fulfilment = nonCancelled > 0 ? Math.round((completed / nonCancelled) * 100) : 0;
 
   return (
-    <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: BG }}>
-      {[
-        { label: 'Total Orders', value: String(total),         icon: 'shopping-bag' as const, color: BRAND },
-        { label: 'Avg Ticket',   value: fmtCents(avgCents),    icon: 'dollar-sign'  as const, color: AMBER },
-        { label: 'Fulfilment',   value: `${fulfilment}%`,      icon: 'check-circle' as const, color: GREEN },
-      ].map((tile) => (
-        <View key={tile.label} style={{ flex: 1, backgroundColor: SURFACE_RAISED, borderRadius: 12, padding: 10, borderWidth: 1, borderColor: BORDER, alignItems: 'center', gap: 3 }}>
-          <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: tile.color + '18', alignItems: 'center', justifyContent: 'center' }}>
-            <Feather name={tile.icon} size={12} color={tile.color} />
-          </View>
-          <Text style={{ fontSize: 13, fontWeight: '700', color: TEXT }}>{tile.value}</Text>
-          <Text style={{ fontSize: 9, color: TEXT_MUTED, fontWeight: '500', textTransform: 'uppercase', letterSpacing: 0.4 }}>{tile.label}</Text>
-        </View>
-      ))}
-    </View>
+    <Stats items={[
+      { label: 'Total orders', value: total },
+      { label: 'Avg ticket', value: fmtCents(avgCents) },
+      { label: 'Fulfilment', value: `${fulfilment}%` },
+    ]} />
   );
 }
 
@@ -538,6 +538,7 @@ export default function DirectorOrdersScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={BRAND} />}
       >
+          <AnalyticsStrip orders={orders} />
           {/* Live Queue — vertical grouped card */}
         {liveActiveOrders.length > 0 && (
           <View style={ios.section}>
@@ -550,9 +551,9 @@ export default function DirectorOrdersScreen() {
                     <Pressable
                       key={t.key}
                       onPress={() => { setLiveFilter(t.key); Haptics.selectionAsync(); }}
-                      style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: a ? '#000' : '#fff', borderWidth: 1, borderColor: a ? '#000' : '#E5E7EB' }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: a ? Theme.NAVY : Theme.CARD, borderWidth: 1, borderColor: a ? Theme.NAVY : Theme.BORDER }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: a ? '#fff' : '#000' }}>{t.label}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: a ? Theme.CARD : Theme.NAVY }}>{t.label}</Text>
                     </Pressable>
                   );
                 })}
@@ -579,9 +580,9 @@ export default function DirectorOrdersScreen() {
             onPress={() => { Haptics.selectionAsync(); setHistorySearchOpen((v) => { if (v) setHistorySearchQuery(''); return !v; }); }}
             hitSlop={10}
             testID="history-search-toggle"
-            style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: historySearchOpen ? '#000' : '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: historySearchOpen ? '#000' : '#E5E7EB' }}
+            style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: historySearchOpen ? Theme.NAVY : Theme.CARD, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: historySearchOpen ? Theme.NAVY : Theme.BORDER }}
           >
-            <Feather name={historySearchOpen ? 'x' : 'search'} size={13} color={historySearchOpen ? '#fff' : TEXT_MUTED} />
+            <Feather name={historySearchOpen ? 'x' : 'search'} size={13} color={historySearchOpen ? Theme.CARD : Theme.MUTED} />
           </Pressable>
         </View>
         {historySearchOpen && (
@@ -633,28 +634,16 @@ export default function DirectorOrdersScreen() {
     >
       {/* ── Channel tab bar (director/manager only) ── */}
       {!isStaff && (
-        <View style={{ backgroundColor: SURFACE, borderBottomWidth: 1, borderBottomColor: BORDER, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 }}>
-          <View style={{ flexDirection: 'row', backgroundColor: BG, borderRadius: 12, padding: 3 }}>
-            {([
-              { key: 'app'       as const, label: 'App Orders' },
-              { key: 'wholesale' as const, label: 'Wholesale' },
-              { key: 'pos'       as const, label: 'POS Terminal' },
-            ] as const).map((t) => {
-              const active = channelTab === t.key;
-              return (
-                <Pressable
-                  key={t.key}
-                  onPress={() => { setChannelTab(t.key); Haptics.selectionAsync(); }}
-                  style={[{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
-                    active && { backgroundColor: '#000' }]}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? '#fff' : TEXT_MUTED }}>
-                    {t.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        <View style={{ backgroundColor: Theme.BG, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10 }}>
+          <Tabs
+            items={[
+              { key: 'app', label: 'App Orders' },
+              { key: 'wholesale', label: 'Wholesale' },
+              { key: 'pos', label: 'POS Terminal' },
+            ]}
+            value={channelTab}
+            onChange={(tab) => { setChannelTab(tab); Haptics.selectionAsync(); }}
+          />
         </View>
       )}
 
@@ -681,7 +670,7 @@ export default function DirectorOrdersScreen() {
         /* ── App tab ─────────────────────────────────────────────── */
         <>
           {/* Drill-down banner */}
-          {isDrillActive && drillLabel && (
+          {!!(isDrillActive && drillLabel) && (
             <View style={{ backgroundColor: SURFACE, borderBottomWidth: 1, borderBottomColor: BORDER, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 10 }}>
               <View style={{ backgroundColor: BRAND + '20', borderRadius: 8, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
                 <Feather name="filter" size={13} color={BRAND} />
@@ -697,25 +686,12 @@ export default function DirectorOrdersScreen() {
           )}
 
           {/* Status filter chips */}
-          <View style={{ backgroundColor: BG, borderBottomWidth: 1, borderBottomColor: BORDER }}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}
-            >
-              {APP_FILTER_TABS.map((t) => {
-                const active = filter === t.key;
-                return (
-                  <Pressable
-                    key={t.key}
-                    onPress={() => { setFilter(t.key); Haptics.selectionAsync(); }}
-                    style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: active ? '#000' : '#fff', borderWidth: 1, borderColor: active ? '#000' : '#E5E7EB' }}
-                  >
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#fff' : '#000' }}>{t.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+          <View style={{ backgroundColor: Theme.BG, paddingHorizontal: 18, paddingVertical: 10 }}>
+            <Chips
+              items={APP_FILTER_TABS.map((t) => ({ key: t.key, label: t.label }))}
+              value={filter}
+              onChange={(value) => { setFilter(value); Haptics.selectionAsync(); }}
+            />
           </View>
 
           {/* Date view selector */}
@@ -853,9 +829,9 @@ const ios = StyleSheet.create({
   section:       { marginBottom: 20 },
   sectionRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, paddingHorizontal: 2 },
   sectionLabel:  { fontSize: 13, fontWeight: '600', color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: 1 },
-  listCard:      { backgroundColor: '#fff', borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: '#E5E7EB', overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 1 },
-  listRow:       { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: '#fff' },
-  listRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0' },
+  listCard:      { backgroundColor: Theme.CARD, borderRadius: Theme.RADIUS.card, borderWidth: StyleSheet.hairlineWidth, borderColor: Theme.BORDER, overflow: 'hidden', ...Theme.SHADOW },
+  listRow:       { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: Theme.CARD },
+  listRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Theme.DIVIDER },
   listRowTitle:  { fontSize: 16, fontWeight: '600', color: TEXT, flex: 1, marginRight: 6 },
   listRowTime:   { fontSize: 13, color: TEXT_MUTED, flexShrink: 0 },
   listRowMeta:   { fontSize: 13, color: TEXT_MUTED, fontWeight: '500' },
@@ -878,7 +854,7 @@ function MarkPaidModal({ order, onClose, onConfirm, marking }: {
     <Modal visible animationType="fade" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}
+        style={{ flex: 1, backgroundColor: `${Theme.NAVY}73`, justifyContent: 'flex-end' }}
       >
         <View style={{ backgroundColor: SURFACE, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: insets.bottom + 16, gap: 12, borderWidth: 1, borderColor: BORDER, borderBottomWidth: 0 }}>
           <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: BORDER, alignSelf: 'center', marginBottom: 4 }} />
@@ -912,10 +888,10 @@ function MarkPaidModal({ order, onClose, onConfirm, marking }: {
               style={({ pressed }) => ({ flex: 2, height: 46, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: GREEN, opacity: pressed || marking ? 0.7 : 1 })}
             >
               {marking
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Feather name="check-circle" size={16} color="#fff" />
+                ? <ActivityIndicator size="small" color={Theme.CARD} />
+                : <Feather name="check-circle" size={16} color={Theme.CARD} />
               }
-              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{marking ? 'Marking…' : 'Mark as Paid'}</Text>
+              <Text style={{ color: Theme.CARD, fontWeight: '700', fontSize: 14 }}>{marking ? 'Marking…' : 'Mark as Paid'}</Text>
             </Pressable>
           </View>
         </View>

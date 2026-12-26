@@ -1,4 +1,5 @@
 import { priceSpecialOrderModification } from '../lib/specialOrderModification.js';
+import { averageOrderCents, revenueBetween } from '../lib/metrics.js';
 import { ApproveDirectorTimesheetsBody } from '@workspace/api-zod';
 import { approveTimesheetBatch, TimesheetApprovalError } from '../lib/approveTimesheetBatch.js';
 import { Router } from 'express';
@@ -205,7 +206,6 @@ router.get('/stats', async (req, res) => {
 
   const [
     [totalOrders], [todayOrders], [weekOrders],
-    [todayRev], [weekRev], [monthRev],
     [activeOrders], [wholesaleOrders],
     [totalUsers], [pendingStaff], [pendingWholesale], [totalWholesale],
     [totalProducts], [soldOutProds], [lowStockProds],
@@ -215,27 +215,13 @@ router.get('/stats', async (req, res) => {
     [pendingLeave],
     [unreadFeedback],
     [openTasks],
-    // Trend & AOV queries
-    [sameDayLastWeekRev],
-    [lastWeekTotalRev],
-    [lastMonthTotalRev],
-    [todayNonCancelledCount],
-    [sameDayLastWeekCount],
-    [lastMondayRevAtHour],
-    [lastMondayFullRev],
     [appOrdersToday],
     [posOrdersToday],
     [wholesaleActiveToday],
-    [wholesalePaidToday],
-    [wholesalePaidWeek],
-    [wholesalePaidMonth],
   ] = await Promise.all([
     db.select({ count: count() }).from(ordersTable),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfToday)),
     db.select({ count: count() }).from(ordersTable).where(gte(ordersTable.createdAt, startOfWeek)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfWeekMonday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfMonth), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     db.select({ count: count() }).from(ordersTable).where(sql`${ordersTable.status} IN ('received','being_prepared','ready_for_pickup')`),
     db.select({ count: count() }).from(wholesaleOrdersTable).where(sql`${wholesaleOrdersTable.status} IN ('pending','confirmed','processing')`),
     db.select({ count: count() }).from(usersTable),
@@ -256,30 +242,12 @@ router.get('/stats', async (req, res) => {
     db.select({ count: count() }).from(staffLeaveRequestsTable).where(eq(staffLeaveRequestsTable.status, 'pending')),
     db.select({ count: count() }).from(feedbackTable).where(eq(feedbackTable.isRead, false)),
     db.select({ count: count() }).from(staffTasksTable).where(eq(staffTasksTable.isCompleted, false)),
-    // Same weekday last week up to the same elapsed time today (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    // Prior week-to-date: same days elapsed into last week (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastWeekMonday), lt(ordersTable.createdAt, endOfLastWeekAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    // Prior month-to-date: same days elapsed into last month (like-for-like)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfLastMonth), lt(ordersTable.createdAt, endOfLastMonthAtSamePoint), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    // Today non-cancelled order count (for AOV)
-    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    // Same day last week order count up to same elapsed time (for AOV delta)
-    db.select({ count: count() }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfSameDayLastWeek), lt(ordersTable.createdAt, sameDayLastWeekAtNow), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    // Last Monday revenue up to current hour (for daily pace)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayAtThisHour), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
-    // Last Monday full-day revenue (for EOD projection)
-    db.select({ total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, lastMondayStart), lt(ordersTable.createdAt, lastMondayEnd), sql`${ordersTable.status} NOT IN ('cancelled','refunded')`)),
     // Channel breakdown — App orders today (all non-POS sources)
-    db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`(source IS NULL OR source != 'pos')`, sql`status NOT IN ('cancelled','refunded')`)),
+    db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`(source IS NULL OR source != 'pos')`, sql`status NOT IN ('cancelled','refunded','voided')`)),
     // Channel breakdown — POS transactions today
     db.select({ count: count(), total: sum(ordersTable.totalCents) }).from(ordersTable).where(and(gte(ordersTable.createdAt, startOfToday), sql`source = 'pos'`, sql`status NOT IN ('cancelled','refunded','voided')`)),
     // Channel breakdown — Wholesale active orders + outstanding value
     db.select({ count: count(), total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(sql`status IN ('pending','confirmed','processing')`),
-    // Wholesale paid revenue — counted on paidAt so it lands in the period the cash actually arrived
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfToday))),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfWeekMonday))),
-    db.select({ total: sql<string>`COALESCE(SUM(total_cents), 0)::text` }).from(wholesaleOrdersTable).where(and(eq(wholesaleOrdersTable.isPaid, true), gte(wholesaleOrdersTable.paidAt, startOfMonth))),
   ]);
 
   const weekShifts = await db.select({
@@ -354,24 +322,18 @@ router.get('/stats', async (req, res) => {
     return Math.round(((current - previous) / previous) * 100);
   }
 
-  const wholesalePaidTodayNum = Number(wholesalePaidToday.total ?? 0);
-  const wholesalePaidWeekNum  = Number(wholesalePaidWeek.total ?? 0);
-  const wholesalePaidMonthNum = Number(wholesalePaidMonth.total ?? 0);
 
-  const todayRevNum          = Number(todayRev.total ?? 0) + (canViewWholesaleFinancials ? wholesalePaidTodayNum : 0);
-  const weekRevNum           = Number(weekRev.total ?? 0)  + (canViewWholesaleFinancials ? wholesalePaidWeekNum : 0);
-  const monthRevNum          = Number(monthRev.total ?? 0) + (canViewWholesaleFinancials ? wholesalePaidMonthNum : 0);
-  const sameDayLastWeekNum   = Number(sameDayLastWeekRev.total ?? 0);
-  const lastWeekTotalNum     = Number(lastWeekTotalRev.total ?? 0);
-  const lastMonthTotalNum    = Number(lastMonthTotalRev.total ?? 0);
-  const lastMondayAtHourNum  = Number(lastMondayRevAtHour.total ?? 0);
-  const lastMondayFullNum    = Number(lastMondayFullRev.total ?? 0);
-
-  // AOV
-  const todayOrderCnt        = Number(todayNonCancelledCount.count ?? 0);
-  const sameDayLastWeekCnt   = Number(sameDayLastWeekCount.count ?? 0);
-  const aovTodayCents        = todayOrderCnt > 0 ? Math.round(todayRevNum / todayOrderCnt) : 0;
-  const aovLastWeekCents     = sameDayLastWeekCnt > 0 ? Math.round(sameDayLastWeekNum / sameDayLastWeekCnt) : 0;
+  // All revenue and averages come from one definition (lib/metrics).
+  const [todayR, weekR, monthR, sameDayR, lastWeekR, lastMonthR, lastMonAtHourR, lastMonFullR] = await Promise.all(([
+    [startOfToday, null], [startOfWeekMonday, null], [startOfMonth, null],
+    [startOfSameDayLastWeek, sameDayLastWeekAtNow], [startOfLastWeekMonday, endOfLastWeekAtSamePoint],
+    [startOfLastMonth, endOfLastMonthAtSamePoint], [lastMondayStart, lastMondayAtThisHour], [lastMondayStart, lastMondayEnd],
+  ] as Array<[Date, Date | null]>).map(([from, to]) => revenueBetween(from, to, canViewWholesaleFinancials)));
+  const todayRevNum = todayR.cents, weekRevNum = weekR.cents, monthRevNum = monthR.cents;
+  const sameDayLastWeekNum = sameDayR.cents, lastWeekTotalNum = lastWeekR.cents, lastMonthTotalNum = lastMonthR.cents;
+  const lastMondayAtHourNum = lastMonAtHourR.cents, lastMondayFullNum = lastMonFullR.cents;
+  const aovTodayCents = averageOrderCents(todayR);
+  const aovLastWeekCents = averageOrderCents(sameDayR);
 
   // Daily pace: how today's revenue compares to last Monday at this same hour
   const dailyPacePct         = lastMondayAtHourNum > 0 ? Math.round((todayRevNum / lastMondayAtHourNum) * 100) : null;
@@ -446,7 +408,7 @@ router.get('/stats', async (req, res) => {
           activeCount: wholesaleActiveToday.count,
           ...(canViewWholesaleFinancials ? {
             outstandingCents: Number(wholesaleActiveToday.total ?? 0),
-            paidTodayCents: wholesalePaidTodayNum,
+            paidTodayCents: todayR.cents - (await revenueBetween(startOfToday, null, false)).cents,
           } : {}),
         },
       },
@@ -5441,75 +5403,10 @@ router.get('/stats/revenue', async (req, res) => {
     return res.status(400).json({ error: 'Invalid date format.' });
   }
 
-  // ── Analytics fast path — single past Sydney day ────────────────────────
-  // When the request spans exactly one Sydney calendar day that has already
-  // ended (i.e. not today), use the pre-computed pos_daily_summaries row for
-  // the POS total, then add a small bounded query for non-POS app orders.
-  // This avoids a full orders-table scan for historical director analytics.
-  const sydFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' });
-  const fromSydney  = sydFmt.format(fromDate);
-  const toSydney    = sydFmt.format(toDate);
-  const todaySydney = sydFmt.format(new Date());
-
-  if (fromSydney === toSydney && fromSydney < todaySydney) {
-    try {
-      await ensureShopDisplaySchemaReady();
-      const [summaryRaw, [appResult], [wholesaleResult]] = await Promise.all([
-        db.execute(sql`
-          SELECT total_sales_cents
-          FROM pos_daily_summaries
-          WHERE date = ${fromSydney} AND store_id = ''
-          LIMIT 1
-        `),
-        db.select({ total: sum(ordersTable.totalCents) })
-          .from(ordersTable)
-          .where(and(
-            gte(ordersTable.createdAt, fromDate),
-            lte(ordersTable.createdAt, toDate),
-            sql`source != 'pos'`,
-            sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
-          )),
-        db.select({ total: sum(wholesaleOrdersTable.totalCents) })
-          .from(wholesaleOrdersTable)
-          .where(and(
-            gte(wholesaleOrdersTable.createdAt, fromDate),
-            lte(wholesaleOrdersTable.createdAt, toDate),
-            sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
-          )),
-      ]);
-      const summaryRow = ((summaryRaw as any).rows ?? (summaryRaw as any))[0];
-      if (summaryRow) {
-        const total =
-          Number(summaryRow.total_sales_cents ?? 0) +
-          Number(appResult?.total ?? 0) +
-          Number(wholesaleResult?.total ?? 0);
-        return res.json({ data: { total, from: fromDate.toISOString(), to: toDate.toISOString() } });
-      }
-    } catch {
-      // fall through to live query below
-    }
-  }
-
-  // Live fallback — includes both app/POS orders and wholesale orders so the
-  // channel composition matches the fast-path calculation above exactly.
-  const [[appResult], [wholesaleResult]] = await Promise.all([
-    db.select({ total: sum(ordersTable.totalCents) })
-      .from(ordersTable)
-      .where(and(
-        gte(ordersTable.createdAt, fromDate),
-        lte(ordersTable.createdAt, toDate),
-        sql`${ordersTable.status} NOT IN ('cancelled','refunded')`,
-      )),
-    db.select({ total: sum(wholesaleOrdersTable.totalCents) })
-      .from(wholesaleOrdersTable)
-      .where(and(
-        gte(wholesaleOrdersTable.createdAt, fromDate),
-        lte(wholesaleOrdersTable.createdAt, toDate),
-        sql`${wholesaleOrdersTable.status} NOT IN ('cancelled','refunded')`,
-      )),
-  ]);
-  const total = Number(appResult?.total ?? 0) + Number(wholesaleResult?.total ?? 0);
-  return res.json({ data: { total, from: fromDate.toISOString(), to: toDate.toISOString() } });
+  const canViewWholesaleFinancials = req.user!.role === 'director' || req.user!.role === 'master';
+  // `to` is inclusive for callers; the shared query uses an exclusive upper bound.
+  const { cents } = await revenueBetween(fromDate, new Date(toDate.getTime() + 1), canViewWholesaleFinancials);
+  return res.json({ data: { total: cents, from: fromDate.toISOString(), to: toDate.toISOString() } });
 });
 
 // ── Deleted accounts (30-day soft-delete recovery) ─────────────────────────

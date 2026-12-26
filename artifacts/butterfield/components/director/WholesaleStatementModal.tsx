@@ -6,7 +6,10 @@ import { assertBrowserBoundary, captureBrowserBoundary, type BrowserRequestBound
 import { buildStatementHtml, formatStatementCents, formatStatementDate, statementFileName, type StatementData } from '@/lib/wholesaleStatementTemplate';
 import { StatementPreviewFrame } from './StatementPreviewFrame';
 import { downloadStatementHtml, printStatementHtml } from './statementPrint';
-import { BG, SURFACE, SURFACE_RAISED, BORDER, TEXT, TEXT_MUTED, TEXT_FAINT, BRAND, BRAND_TEXT_ON, RED, RED_DIM, AMBER } from './commandCenterColors';
+import * as T from './kit/theme';
+const BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
+const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT;
+const BRAND = T.BLUE, BRAND_TEXT_ON = T.CARD, RED = T.RED, RED_DIM = T.RED_SOFT, AMBER = T.AMBER;
 
 function errMsg(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
@@ -139,7 +142,7 @@ export function WholesaleStatementModal({ visible, onClose }: { visible: boolean
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <View style={{ flex: 1, backgroundColor: `${T.NAVY}80`, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
         <View
           accessibilityRole="none" accessibilityLabel="Account statement"
           style={{ width: '100%', maxWidth: 1180, height: '100%', maxHeight: 820, backgroundColor: BG, borderRadius: 14, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' }}
@@ -245,7 +248,7 @@ export function WholesaleStatementModal({ visible, onClose }: { visible: boolean
                   {statement.invoices.length === 0 && (
                     <Text style={{ fontSize: 12, color: AMBER, fontWeight: '600' }}>This account has no outstanding invoices. The statement will show a nil balance.</Text>
                   )}
-                  {printError && <Text style={{ fontSize: 12, color: RED, fontWeight: '600' }}>{printError}</Text>}
+                  {!!(printError) && <Text style={{ fontSize: 12, color: RED, fontWeight: '600' }}>{printError}</Text>}
                   <View style={{ flex: 1, minHeight: 420 }}>
                     <StatementPreviewFrame html={html} title={`Statement preview for ${statement.account.companyName}`} />
                   </View>

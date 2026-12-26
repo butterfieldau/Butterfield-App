@@ -1,9 +1,8 @@
-import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Text, View,
 } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -16,8 +15,8 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): st
 import type { DirectorProduct, HomeBannerCarouselConfig, HomeBannerSlide } from '@/lib/api';
 import { styles } from './settingsStyles';
 import SlideEditor from './SlideEditor';
+import { Body, Button, Notice, BLUE } from './kit';
 
-const BLUE = '#1493FF';
 const MAX_SLIDES = 8;
 
 function makeBlankSlide(idx: number): HomeBannerSlide {
@@ -154,24 +153,13 @@ export function BannerTab() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={[styles.card, { backgroundColor: '#EBF8FF', borderColor: BLUE + '40' }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-            <Feather name="layers" size={14} color={BLUE} />
-            <Text style={{ flex: 1, fontSize: 13, fontWeight: '400', color: BLUE, lineHeight: 18 }}>
-              The hero banner is a full-screen carousel at the top of the customer home screen. Add up to {MAX_SLIDES} slides — each with its own image, headline, and call-to-action. Slides auto-advance every 5 seconds.
-            </Text>
-          </View>
-        </View>
+      <Body contentStyle={{ paddingBottom: 100 }}>
+        <Notice tone="blue" icon="layers" text={`The hero banner is a full-screen carousel at the top of the customer home screen. Add up to ${MAX_SLIDES} slides — each with its own image, headline, and call-to-action. Slides auto-advance every 5 seconds.`} />
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 }}>
           <Text style={[styles.section, { marginBottom: 0 }]}>SLIDES ({slides.length}/{MAX_SLIDES})</Text>
           {slides.length < MAX_SLIDES && (
-            <Pressable onPress={addSlide}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: BLUE, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 }}>
-              <Feather name="plus" size={14} color="#fff" />
-              <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>Add Slide</Text>
-            </Pressable>
+            <Button title="Add slide" icon="plus" onPress={addSlide} />
           )}
         </View>
 
@@ -193,11 +181,8 @@ export function BannerTab() {
           />
         ))}
 
-        <Pressable onPress={save} disabled={saving}
-          style={[styles.saveBtn, { backgroundColor: BLUE, opacity: saving ? 0.8 : 1 }]}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Save Banner</Text>}
-        </Pressable>
-      </ScrollView>
+        <Button title="Save banner" icon="save" onPress={save} loading={saving} disabled={saving} />
+      </Body>
     </KeyboardAvoidingView>
   );
 }

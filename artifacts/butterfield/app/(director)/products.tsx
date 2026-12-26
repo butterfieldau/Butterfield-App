@@ -1,53 +1,27 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
-  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal,
-  Platform, Pressable, RefreshControl, ScrollView, StyleSheet,
-  Switch, Text, TextInput, View,
+  ActivityIndicator, Alert, Modal,
+  FlatList, Platform, Pressable, RefreshControl, StyleSheet,
+  Text, View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { DirectorTabScreen } from '@/components/DirectorTabScreen';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { OptionsTab, ProductModal, CatalogTab } from '@/components/director';
-import { styles } from '@/components/director/productsStyles';
-import { BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED, PURPLE, PINK, TEAL, ROSE, GOLD, GLASS_BG, GLASS_BORDER } from '@/components/director/directorColors';
-import { DirectorSearchBar } from '@/components/DirectorSearchBar';
 import { DirectorEmptyState } from '@/components/DirectorEmptyState';
-
-// ─── Palette ──────────────────────────────────────────────────────────────────
-
-// ─── Build a Box categories ────────────────────────────────────────────────────
-const BOX_CATEGORIES = ['bundles', 'boxes'];
+import { Card, Chips, HeaderButton, Loading, Row, SearchBox, Tabs } from '@/components/director/kit';
+import * as Theme from '@/components/director/kit/theme';
 
 // ─── Data constants ────────────────────────────────────────────────────────────
-const PRODUCT_TYPES = ['standard','limited','seasonal','wholesale-only','staff-only'];
-const ALLERGEN_LIST = ['Gluten','Dairy','Eggs','Nuts','Peanuts','Soy','Sesame','Sulphites','Fish','Shellfish'];
-const DIETARY_LIST  = ['Vegan','Vegetarian','Gluten-Free','Dairy-Free','Nut-Free','Halal','Kosher','Low-Sugar'];
-const DAYS_LIST     = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const CAT_COLORS: Record<string, string> = {
-  cookies:'#F59E0B', coffee:'#8B5CF6', tea:'#22C55E', matcha:'#16A34A',
-  desserts:'#EC4899', bundles:'#1493FF', sandwiches:'#22C55E', merch:'#6B7280',
-  pastries:'#F97316', drinks:'#06B6D4', 'iced-drinks':'#06B6D4',
-  boxes:'#F59E0B', seasonal:'#F97316', specials:'#EF4444', other:'#8E8E93',
-};
-const PRESET_COLORS = [
-  '#EF4444', '#F97316', '#F59E0B', '#10B981',
-  '#06B6D4', '#1493FF', '#8B5CF6', '#EC4899',
-  '#92400E', '#0F766E', '#4F46E5', '#64748B',
-];
 const STATUS_OPTIONS = ['All','Active','Draft','Archived'] as const;
 type StatusOption = typeof STATUS_OPTIONS[number];
-const SORT_OPTIONS = ['Name A → Z','Name Z → A','Price: Low → High','Price: High → Low','Newest First'] as const;
-type SortOption = typeof SORT_OPTIONS[number];
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function DirectorProductsScreen() {
-  const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const requestedTab: 'products' | 'catalog' | 'options' =
@@ -55,7 +29,7 @@ export default function DirectorProductsScreen() {
   const [activeTab, setActiveTab] = useState<'products' | 'catalog' | 'options'>(requestedTab);
   const [statusFilter, setStatusFilter] = useState<StatusOption>('All');
   const [catFilter, setCatFilter] = useState('all');
-  const [sortBy, setSortBy] = useState<SortOption>('Name A → Z');
+  const [sortBy] = useState('Name A → Z');
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -91,18 +65,6 @@ export default function DirectorProductsScreen() {
     else if (sortBy === 'Newest First')  list.sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
     return list;
   }, [all, statusFilter, catFilter, sortBy, search]);
-
-  const [openDropdown, setOpenDropdown] = useState<'sort' | null>(null);
-  const toggleDropdown = (which: 'sort') => {
-    Haptics.selectionAsync();
-    setOpenDropdown(prev => (prev === which ? null : which));
-  };
-  const counts = useMemo(() => ({
-    all:      all.length,
-    active:   all.filter(p => p.isActive && (p.isAvailable ?? true)).length,
-    draft:    all.filter(p => p.isActive && !(p.isAvailable ?? true)).length,
-    archived: all.filter(p => !p.isActive).length,
-  }), [all]);
 
   const toggle = async (product: any, field: string, value: boolean) => {
     Haptics.selectionAsync();
@@ -209,36 +171,27 @@ export default function DirectorProductsScreen() {
   };
 
   const TAB_ITEMS = [
-    { id: 'products' as const, label: 'Products'   },
-    { id: 'catalog'  as const, label: 'Categories' },
-    { id: 'options'  as const, label: 'Options'    },
+    { key: 'products' as const, label: 'Products'   },
+    { key: 'catalog'  as const, label: 'Categories' },
+    { key: 'options'  as const, label: 'Options'    },
   ] as const;
 
   return (
     <DirectorTabScreen
       title="Products"
+      subtitle={activeTab === 'products' ? `${all.length} products` : activeTab === 'catalog' ? 'Menu order and visibility' : 'Option groups'}
       headerRight={
-        <Pressable
-          onPress={() => { setSearchOpen(prev => !prev); Haptics.selectionAsync(); }}
-          style={[styles.headerSearchBtn, searchOpen && styles.headerSearchBtnActive]}
-        >
-          <Feather name="search" size={18} color={searchOpen ? BLUE : MUTED} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <HeaderButton icon="search" label={searchOpen ? 'Close product search' : 'Search products'}
+            onPress={() => { setSearchOpen(prev => !prev); Haptics.selectionAsync(); }} />
+          {activeTab === 'products' && (
+            <HeaderButton icon="plus" label="Add product" onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); openAdd(); }} />
+          )}
+        </View>
       }
       headerBottom={
-        <View style={styles.pillTabRow}>
-          {TAB_ITEMS.map(t => {
-            const active = activeTab === t.id;
-            return (
-              <Pressable
-                key={t.id}
-                onPress={() => { setActiveTab(t.id); Haptics.selectionAsync(); }}
-                style={[styles.pillTab, active && styles.pillTabActive]}
-              >
-                <Text style={[styles.pillTabText, active && styles.pillTabTextActive]}>{t.label}</Text>
-              </Pressable>
-            );
-          })}
+        <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}>
+          <Tabs items={TAB_ITEMS} value={activeTab} onChange={setActiveTab} />
         </View>
       }
     >
@@ -252,140 +205,91 @@ export default function DirectorProductsScreen() {
         <>
           {/* Search bar */}
           {(searchOpen || search.trim().length > 0) && (
-            <DirectorSearchBar
+            <SearchBox
               value={search}
-              onChangeText={setSearch}
+              onChangeText={value => { setSearch(value); if (!value) setSearchOpen(false); }}
               placeholder="Search products, SKU, category…"
-              onClear={() => { setSearch(''); setSearchOpen(false); }}
             />
           )}
 
           {/* Filter pills — black/white iOS style */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0, flexShrink: 0 }}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8, alignItems: 'center' }}
-          >
-            {/* Status pills */}
-            {STATUS_OPTIONS.map(opt => {
-              const active = statusFilter === opt && catFilter === 'all';
-              return (
-                <Pressable
-                  key={opt}
-                  onPress={() => { setStatusFilter(opt); setCatFilter('all'); Haptics.selectionAsync(); }}
-                  style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: active ? '#000' : CARD, borderWidth: 1, borderColor: active ? '#000' : '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: active ? '#fff' : TEXT }}>{opt}</Text>
-                </Pressable>
-              );
-            })}
-            {/* Separator */}
-            <View style={{ width: 1, backgroundColor: '#E5E7EB', height: 20, marginHorizontal: 4 }} />
-            {/* Category pills */}
-            {dbCategories.map((c: any) => {
-              const active = catFilter === c.slug;
-              return (
-                <Pressable
-                  key={c.slug}
-                  onPress={() => { setCatFilter(active ? 'all' : c.slug); setStatusFilter('All'); Haptics.selectionAsync(); }}
-                  style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: active ? '#000' : CARD, borderWidth: 1, borderColor: active ? '#000' : '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: active ? '#fff' : TEXT }}>{c.name}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <View style={{ paddingHorizontal: 18, paddingVertical: 10, gap: 8 }}>
+            <Chips
+              items={[
+                ...STATUS_OPTIONS.map(value => ({ key: `status:${value}`, label: value })),
+                ...dbCategories.map((category: any) => ({ key: `category:${category.slug}`, label: category.name })),
+              ]}
+              value={catFilter === 'all' ? `status:${statusFilter}` : `category:${catFilter}`}
+              onChange={key => {
+                if (key.startsWith('status:')) {
+                  setStatusFilter(key.slice(7) as StatusOption);
+                  setCatFilter('all');
+                } else {
+                  setCatFilter(key.slice(9));
+                  setStatusFilter('All');
+                }
+                Haptics.selectionAsync();
+              }}
+            />
+          </View>
 
           {/* Product list — grouped white card */}
           {isLoading ? (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
-              <ActivityIndicator color={BLUE} />
-            </View>
+            <Loading />
           ) : (
-            <ScrollView
-              showsVerticalScrollIndicator={false}
+            <FlatList
+              data={products}
+              keyExtractor={product => product.id}
               style={{ flex: 1 }}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 170 }}
-              refreshControl={<RefreshControl refreshing={productsRefreshing} onRefresh={onRefreshProducts} tintColor={BLUE} />}
-              nestedScrollEnabled
-            >
-              <Text style={{ fontSize: 13, color: MUTED, fontWeight: '400', marginBottom: 10 }}>
-                {products.length} product{products.length !== 1 ? 's' : ''}
-              </Text>
-              {products.length === 0 ? (
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 170, gap: 8 }}
+              refreshControl={<RefreshControl refreshing={productsRefreshing} onRefresh={onRefreshProducts} tintColor={Theme.BLUE} />}
+              ListHeaderComponent={
+                <Text style={{ fontSize: 13, color: Theme.MUTED, fontWeight: '400', marginBottom: 10 }}>
+                  {products.length} product{products.length !== 1 ? 's' : ''}
+                </Text>
+              }
+              ListEmptyComponent={
                 <DirectorEmptyState
                   icon="package"
                   title={`No products${statusFilter !== 'All' ? ` in "${statusFilter}"` : catFilter !== 'all' ? ` in "${dbCategories.find((c: any) => c.slug === catFilter)?.name ?? catFilter}"` : ''}`}
                   description="Tap + New to add a product"
                   action={{ label: 'Add first product', onPress: openAdd }}
                 />
-              ) : (
-                <View style={p$.listCard}>
-                  {products.map((p, index) => {
-                    const isLast    = index === products.length - 1;
-                    const priceFmt  = `$${((p.priceCents ?? 0) / 100).toFixed(2)}`;
-                    const isAvail   = p.isActive && (p.isAvailable ?? true) && !p.isSoldOut;
-                    return (
-                      <Pressable
-                        key={p.id}
-                        onPress={() => { Haptics.selectionAsync(); openEdit(p); }}
-                        onLongPress={() => openProductActions(p)}
-                        style={({ pressed }) => [
-                          p$.row,
-                          !isLast && p$.rowBorder,
-                          !p.isActive && { opacity: 0.45 },
-                          pressed && { backgroundColor: '#F8F8F8' },
-                        ]}
-                      >
-                        {/* Name + badges + price */}
-                        <View style={{ flex: 1, gap: 3 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={p$.name} numberOfLines={1}>{p.name}</Text>
-                            {p.isFeatured && (
-                              <View style={{ backgroundColor: '#007AFF18', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#007AFF', letterSpacing: 0.5 }}>FEATURED</Text>
-                              </View>
-                            )}
-                            {p.isNew && (
-                              <View style={{ backgroundColor: '#FF950018', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#FF9500', letterSpacing: 0.5 }}>NEW</Text>
-                              </View>
-                            )}
-                            {p.isSoldOut && (
-                              <View style={{ backgroundColor: '#EF444418', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#EF4444', letterSpacing: 0.5 }}>SOLD OUT</Text>
-                              </View>
-                            )}
-                          </View>
-                          <Text style={p$.price}>{priceFmt}</Text>
-                        </View>
-                        {/* Toggle + web actions + chevron */}
-                        <Switch
-                          value={isAvail}
-                          onValueChange={(val) => toggle(p, 'isAvailable', val)}
-                          trackColor={{ false: '#E5E5EA', true: '#34C759' }}
-                          thumbColor="#fff"
-                          ios_backgroundColor="#E5E5EA"
-                          style={{ marginRight: 6 }}
-                        />
-                        {Platform.OS === 'web' && (
-                          <Pressable
-                            onPress={(e: any) => { e?.stopPropagation?.(); openProductActions(p); }}
-                            hitSlop={8}
-                            accessibilityLabel={`More actions for ${p.name}`}
-                            style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center', marginRight: 4 }}
-                          >
-                            <Feather name="more-horizontal" size={16} color={MUTED} />
-                          </Pressable>
-                        )}
-                        <Feather name="chevron-right" size={18} color="#C7C7CC" />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-            </ScrollView>
+              }
+              renderItem={({ item: p }) => {
+                const priceFmt = `$${((p.priceCents ?? 0) / 100).toFixed(2)}`;
+                const isAvail = p.isActive && (p.isAvailable ?? true) && !p.isSoldOut;
+                return (
+                  <Card style={{ padding: 0, overflow: 'hidden' }}>
+                    <Row
+                      title={p.name}
+                      subtitle={`${p.category ?? 'Uncategorised'} · ${!p.isActive ? 'archived' : p.isSoldOut ? 'sold out' : isAvail ? 'available' : 'draft'}`}
+                      value={priceFmt}
+                      badge={p.isFeatured ? { label: 'Featured', tone: 'blue' } : p.isNew ? { label: 'New', tone: 'amber' } : p.isSoldOut ? { label: 'Sold out', tone: 'red' } : undefined}
+                      icon="package"
+                      tone={p.isSoldOut ? 'red' : 'blue'}
+                      onPress={() => { Haptics.selectionAsync(); openEdit(p); }}
+                      onLongPress={() => openProductActions(p)}
+                      toggle={{
+                        value: isAvail,
+                        onChange: val => toggle(p, 'isAvailable', val),
+                        disabled: !p.isActive,
+                      }}
+                      right={Platform.OS === 'web' ? (
+                        <Pressable
+                          onPress={(e: any) => { e?.stopPropagation?.(); openProductActions(p); }}
+                          hitSlop={8}
+                          accessibilityLabel={`More actions for ${p.name}`}
+                          style={{ padding: 8 }}
+                        >
+                          <Feather name="more-horizontal" size={18} color={Theme.MUTED} />
+                        </Pressable>
+                      ) : null}
+                    />
+                  </Card>
+                );
+              }}
+            />
           )}
 
           <ProductModal
@@ -405,34 +309,34 @@ export default function DirectorProductsScreen() {
               animationType="fade"
               onRequestClose={() => { if (!actionBusy) { setActionProduct(null); setConfirmMode(null); } }}
             >
-              <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-                <View style={{ width: '100%', maxWidth: 420, backgroundColor: CARD, borderRadius: 18, borderWidth: 1, borderColor: BORDER, overflow: 'hidden' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER }}>
-                    <Text style={{ fontSize: 16, fontWeight: '700', color: TEXT, flex: 1 }} numberOfLines={1}>
+              <View style={{ flex: 1, backgroundColor: Theme.NAVY_SOFT, alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+                <View style={{ width: '100%', maxWidth: 420, backgroundColor: Theme.CARD, borderRadius: 18, borderWidth: 1, borderColor: Theme.BORDER, overflow: 'hidden' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Theme.BORDER }}>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: Theme.TEXT, flex: 1 }} numberOfLines={1}>
                       {actionProduct?.name}
                     </Text>
                     <Pressable onPress={() => { if (!actionBusy) { setActionProduct(null); setConfirmMode(null); } }} style={{ padding: 4 }}>
-                      <Feather name="x" size={18} color={MUTED} />
+                      <Feather name="x" size={18} color={Theme.MUTED} />
                     </Pressable>
                   </View>
 
                   <View style={{ padding: 16, gap: 8 }}>
-                    {actionError && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}>
-                        <Feather name="alert-circle" size={15} color="#DC2626" />
-                        <Text style={{ fontSize: 13, color: '#DC2626', flex: 1 }}>{actionError}</Text>
+                    {!!(actionError) && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, backgroundColor: Theme.RED_SOFT, borderWidth: 1, borderColor: Theme.RED }}>
+                          <Feather name="alert-circle" size={15} color={Theme.RED} />
+                          <Text style={{ fontSize: 13, color: Theme.RED, flex: 1 }}>{actionError}</Text>
                       </View>
                     )}
 
                     {confirmMode === 'archive' ? (
                       <View style={{ gap: 12 }}>
-                        <Text style={{ fontSize: 14, color: TEXT, lineHeight: 20 }}>
+                        <Text style={{ fontSize: 14, color: Theme.TEXT, lineHeight: 20 }}>
                           Archive "{actionProduct?.name}"? It will be hidden from all customer and POS menus while keeping order history intact.
                         </Text>
                         <View style={{ flexDirection: 'row', gap: 10 }}>
                           <Pressable onPress={() => setConfirmMode(null)} disabled={actionBusy}
-                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: BG, borderWidth: 1, borderColor: BORDER, alignItems: 'center' }}>
-                            <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>Cancel</Text>
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: Theme.BG, borderWidth: 1, borderColor: Theme.BORDER, alignItems: 'center' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: Theme.TEXT }}>Cancel</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => runWebProductAction(async () => {
@@ -440,21 +344,21 @@ export default function DirectorProductsScreen() {
                               await qc.invalidateQueries({ queryKey: ['director-products'] });
                             })}
                             disabled={actionBusy}
-                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: AMBER, alignItems: 'center', opacity: actionBusy ? 0.6 : 1 }}
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: Theme.AMBER, alignItems: 'center', opacity: actionBusy ? 0.6 : 1 }}
                           >
-                            {actionBusy ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>Archive Product</Text>}
+                            {actionBusy ? <ActivityIndicator size="small" color={Theme.CARD} /> : <Text style={{ fontSize: 14, fontWeight: '700', color: Theme.CARD }}>Archive Product</Text>}
                           </Pressable>
                         </View>
                       </View>
                     ) : confirmMode === 'delete' ? (
                       <View style={{ gap: 12 }}>
-                        <Text style={{ fontSize: 14, color: TEXT, lineHeight: 20 }}>
+                        <Text style={{ fontSize: 14, color: Theme.TEXT, lineHeight: 20 }}>
                           Permanently delete "{actionProduct?.name}"? This cannot be undone. If it appears in past orders, archive it instead.
                         </Text>
                         <View style={{ flexDirection: 'row', gap: 10 }}>
                           <Pressable onPress={() => setConfirmMode(null)} disabled={actionBusy}
-                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: BG, borderWidth: 1, borderColor: BORDER, alignItems: 'center' }}>
-                            <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>Cancel</Text>
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: Theme.BG, borderWidth: 1, borderColor: Theme.BORDER, alignItems: 'center' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: Theme.TEXT }}>Cancel</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => runWebProductAction(async () => {
@@ -462,48 +366,48 @@ export default function DirectorProductsScreen() {
                               await qc.invalidateQueries({ queryKey: ['director-products'] });
                             })}
                             disabled={actionBusy}
-                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', opacity: actionBusy ? 0.6 : 1 }}
+                            style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: Theme.RED, alignItems: 'center', opacity: actionBusy ? 0.6 : 1 }}
                           >
-                            {actionBusy ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>Delete Permanently</Text>}
+                            {actionBusy ? <ActivityIndicator size="small" color={Theme.CARD} /> : <Text style={{ fontSize: 14, fontWeight: '700', color: Theme.CARD }}>Delete Permanently</Text>}
                           </Pressable>
                         </View>
                       </View>
                     ) : actionProduct ? (
                       <>
                         <Pressable onPress={() => { const p = actionProduct; setActionProduct(null); openEdit(p); }}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
-                          <Feather name="edit-2" size={15} color={TEXT} />
-                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>Edit product & pricing</Text>
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: Theme.BG }}>
+                          <Feather name="edit-2" size={15} color={Theme.TEXT} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: Theme.TEXT }}>Edit product & pricing</Text>
                         </Pressable>
                         <Pressable onPress={() => runWebProductAction(() => toggle(actionProduct, 'isFeatured', !actionProduct.isFeatured))} disabled={actionBusy}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
-                          <Feather name="star" size={15} color={BLUE} />
-                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>{actionProduct.isFeatured ? 'Remove featured' : 'Mark as featured'}</Text>
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: Theme.BG }}>
+                          <Feather name="star" size={15} color={Theme.BLUE} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: Theme.TEXT }}>{actionProduct.isFeatured ? 'Remove featured' : 'Mark as featured'}</Text>
                         </Pressable>
                         <Pressable onPress={() => runWebProductAction(() => toggle(actionProduct, 'isSoldOut', !actionProduct.isSoldOut))} disabled={actionBusy}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
-                          <Feather name="alert-triangle" size={15} color={AMBER} />
-                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>{actionProduct.isSoldOut ? 'Mark back in stock' : 'Mark sold out'}</Text>
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: Theme.BG }}>
+                          <Feather name="alert-triangle" size={15} color={Theme.AMBER} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: Theme.TEXT }}>{actionProduct.isSoldOut ? 'Mark back in stock' : 'Mark sold out'}</Text>
                         </Pressable>
                         <Pressable onPress={() => runWebProductAction(() => toggle(actionProduct, 'isAvailable', !actionProduct.isAvailable))} disabled={actionBusy}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: BG }}>
-                          <Feather name="eye" size={15} color={MUTED} />
-                          <Text style={{ fontSize: 14, fontWeight: '600', color: TEXT }}>{actionProduct.isAvailable ? 'Move to draft' : 'Make active'}</Text>
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: Theme.BG }}>
+                          <Feather name="eye" size={15} color={Theme.MUTED} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: Theme.TEXT }}>{actionProduct.isAvailable ? 'Move to draft' : 'Make active'}</Text>
                         </Pressable>
                         <Pressable
                           onPress={() => actionProduct.isActive ? setConfirmMode('archive') : runWebProductAction(() => handleRestore(actionProduct))}
                           disabled={actionBusy}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: actionProduct.isActive ? '#FFF7ED' : '#ECFDF5' }}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: actionProduct.isActive ? Theme.AMBER_SOFT : Theme.GREEN_SOFT }}
                         >
-                          <Feather name={actionProduct.isActive ? 'archive' : 'rotate-ccw'} size={15} color={actionProduct.isActive ? AMBER : GREEN} />
-                          <Text style={{ fontSize: 14, fontWeight: '600', color: actionProduct.isActive ? AMBER : GREEN }}>
+                          <Feather name={actionProduct.isActive ? 'archive' : 'rotate-ccw'} size={15} color={actionProduct.isActive ? Theme.AMBER : Theme.GREEN} />
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: actionProduct.isActive ? Theme.AMBER : Theme.GREEN }}>
                             {actionProduct.isActive ? 'Archive product' : 'Restore product'}
                           </Text>
                         </Pressable>
                         <Pressable onPress={() => setConfirmMode('delete')} disabled={actionBusy}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: '#FEF2F2' }}>
-                          <Feather name="trash-2" size={15} color="#DC2626" />
-                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#DC2626' }}>Delete permanently</Text>
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 10, backgroundColor: Theme.RED_SOFT }}>
+                          <Feather name="trash-2" size={15} color={Theme.RED} />
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: Theme.RED }}>Delete permanently</Text>
                         </Pressable>
                       </>
                     ) : null}
@@ -513,51 +417,8 @@ export default function DirectorProductsScreen() {
             </Modal>
           )}
 
-          {/* FAB — blue pill */}
-          <Pressable
-            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); openAdd(); }}
-            style={[styles.fab, { backgroundColor: BLUE, bottom: Math.max(insets.bottom + 88, 108) }]}
-          >
-            <Feather name="plus" size={24} color="#fff" />
-          </Pressable>
         </>
       )}
     </DirectorTabScreen>
   );
 }
-
-const API_DOMAIN = Platform.OS === 'web' ? '' : process.env.EXPO_PUBLIC_DOMAIN ?? '';
-function toDisplayUrl(url: string): string {
-  if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return `${API_DOMAIN}${url.startsWith('/') ? '' : '/'}${url}`;
-}
-
-const p$ = StyleSheet.create({
-  listCard: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#fff',
-    gap: 8,
-  },
-  rowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
-  },
-  name:  { fontSize: 16, fontWeight: '600', color: '#1C1C1E', flexShrink: 1 },
-  price: { fontSize: 14, color: '#8E8E93', fontWeight: '500' },
-});

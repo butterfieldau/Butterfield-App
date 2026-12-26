@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  ActivityIndicator,
+  ActivityIndicator, FlatList,
   Alert,
   Platform,
   Animated,
@@ -23,29 +23,22 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVault } from '@/context/VaultContext';
 import { useAuth } from '@/context/AuthContext';
 import { api, ApiError } from '@/lib/api';
+import { Body, Card, Row, Stats, SearchBox, Chips, Tabs, Button, Empty, Loading, Section, TextField, Actions, Touch, HeaderButton, Badge } from '@/components/director/kit';
+import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import * as T from '@/components/director/kit/theme';
 
-const BG       = '#FFFFFF';
-const SURFACE  = '#F5F6FA';
-const BORD     = '#E5E7EB';
-const TEXT     = '#1A1A1A';
-const TEXTD    = '#6B7280';
-const MUTED    = '#9CA3AF';
-const GOLD     = '#40C0F2';
-const GOLD_BG  = '#EDF8FE';
-const GOLD_DK  = '#2AA8DC';
-const ERROR    = '#EF4444';
+const BG = T.BG;
+const SURFACE = T.RAISED;
+const BORD = T.BORDER;
+const TEXT = T.TEXT;
+const TEXTD = T.MUTED;
+const MUTED = T.FAINT;
+const GOLD = T.BLUE;
+const GOLD_BG = T.BLUE_SOFT;
+const ERROR = T.RED;
 
 const DEFAULT_CATEGORIES = ['cookies', 'coffee', 'desserts', 'sauces', 'seasonal'];
 const CAT_STORAGE_KEY    = 'vault:categories';
-
-const CAT_COLORS: Record<string, string> = {
-  cookies: '#C9A84C', coffee: '#92400E', desserts: '#BE185D',
-  sauces: '#065F46', seasonal: '#1D4ED8',
-};
-
-const DOT_COLORS = ['#C9A84C','#92400E','#BE185D','#065F46','#1D4ED8','#7C3AED','#0891B2','#DC2626'];
-
-function catColor(cat: string) { return CAT_COLORS[cat] ?? GOLD; }
 
 /* ─────────────────────────── PIN PAD ─────────────────────────── */
 
@@ -100,7 +93,7 @@ function PinPad({ onDigit, onDelete }: { onDigit: (d: string) => void; onDelete:
 const pin_s = StyleSheet.create({
   key: {
     flex: 1, aspectRatio: 1.6, borderRadius: 14,
-    backgroundColor: GOLD_BG, borderWidth: 1, borderColor: GOLD + '44',
+    backgroundColor: GOLD_BG, borderWidth: 1, borderColor: T.BORDER,
     alignItems: 'center', justifyContent: 'center',
   },
   keyText: { fontSize: 22, fontWeight: '600', color: TEXT },
@@ -109,7 +102,6 @@ const pin_s = StyleSheet.create({
 /* ─────────────────────────── LOCK VIEW ─────────────────────────── */
 
 function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { unlock, getBiometricPin } = useVault();
   const [statusData, setStatusData] = useState<{ isPinSet: boolean } | null>(null);
@@ -268,25 +260,10 @@ function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
   );
 
   return (
-    <View style={[{ flex: 1, backgroundColor: BG, paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={BG} />
-
-      {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: BORD }}>
-        <Pressable onPress={() => router.back()} style={{ padding: 6 }}>
-          <Feather name="chevron-left" size={22} color={MUTED} />
-        </Pressable>
-        <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: TEXT, marginLeft: 8 }}>
-          Recipe Vault
-        </Text>
-        <View style={{ backgroundColor: GOLD_BG, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: GOLD + '44' }}>
-          <Text style={{ fontSize: 11, fontWeight: '700', color: GOLD }}>LOCKED</Text>
-        </View>
-      </View>
-
+    <DirectorStandaloneScreen title="Recipe Vault" subtitle="Locked" headerRight={<Badge label="LOCKED" tone="amber" />}>
       <ScrollView contentContainerStyle={{ padding: 32, alignItems: 'center', gap: 28 }}>
         {/* Lock icon */}
-        <View style={{ width: 80, height: 80, borderRadius: 24, backgroundColor: GOLD_BG, borderWidth: 1.5, borderColor: GOLD + '44', alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 80, height: 80, borderRadius: 24, backgroundColor: GOLD_BG, borderWidth: 1.5, borderColor: T.BORDER, alignItems: 'center', justifyContent: 'center' }}>
           <Feather name={mode === 'lock' ? 'lock' : 'key'} size={34} color={GOLD} />
         </View>
 
@@ -300,7 +277,7 @@ function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
         </Animated.View>
 
         {error ? (
-          <View style={{ backgroundColor: ERROR + '12', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
+          <View style={{ backgroundColor: T.RED_SOFT, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
             <Text style={{ color: ERROR, fontSize: 13, textAlign: 'center' }}>{error}</Text>
           </View>
         ) : null}
@@ -329,7 +306,7 @@ function VaultLockView({ onUnlocked }: { onUnlocked: () => void }) {
           </Pressable>
         )}
       </ScrollView>
-    </View>
+    </DirectorStandaloneScreen>
   );
 }
 
@@ -565,7 +542,7 @@ export default function VaultScreen() {
           The Recipe Vault is only accessible to directors and managers.
         </Text>
         <Pressable onPress={() => router.back()} style={{ paddingHorizontal: 24, paddingVertical: 12, backgroundColor: GOLD, borderRadius: 10 }}>
-          <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Go Back</Text>
+          <Text style={{ color: T.CARD, fontWeight: '600' }}>Go Back</Text>
         </Pressable>
       </View>
     );
@@ -576,150 +553,51 @@ export default function VaultScreen() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top }]} onTouchStart={() => resetInactivityTimer()}>
-      <StatusBar barStyle="dark-content" backgroundColor={BG} />
-
-      {/* Header */}
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.backBtn}>
-          <Feather name="chevron-left" size={22} color={MUTED} />
-        </Pressable>
-        <Text style={s.headerTitle}>Recipe Vault</Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable
-            onPress={() => router.push('/director-vault-recipe-edit' as any)}
-            style={s.addBtn}
-          >
-            <Feather name="plus" size={16} color="#FFF" />
-          </Pressable>
-          <Pressable onPress={handleLock} style={s.lockBtn}>
-            <Feather name="lock" size={16} color={GOLD} />
-          </Pressable>
-        </View>
-      </View>
+    <DirectorStandaloneScreen title="Recipe Vault" subtitle="Recipes and batch costs"
+      headerRight={<View style={{ flexDirection: 'row', gap: 8 }}>
+        <HeaderButton icon="plus" label="New recipe" onPress={() => router.push('/director-vault-recipe-edit' as any)} />
+        <HeaderButton icon="lock" label="Lock vault" onPress={handleLock} />
+      </View>}>
+      <View style={{ flex: 1 }} onTouchStart={() => resetInactivityTimer()}>
 
       {/* View toggle */}
-      <View style={s.viewToggle}>
-        {VIEWS.map(v => (
-          <Pressable
-            key={v}
-            onPress={() => setView(v)}
-            style={[s.viewTab, view === v && s.viewTabActive]}
-          >
-            <Text style={[s.viewTabText, view === v && s.viewTabTextActive]}>{v}</Text>
-          </Pressable>
-        ))}
+      <View style={{ paddingHorizontal: 18, paddingVertical: 6 }}>
+        <Tabs items={VIEWS.map(v => ({ key: v, label: v }))} value={view} onChange={setView} />
       </View>
 
       {/* ── Recipes view ── */}
       {view === 'Recipes' && (
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
-          {/* Stats strip */}
-          <View style={s.statsStrip}>
-            <View style={s.statItem}>
-              <Text style={s.statValue}>{totalRecipes}</Text>
-              <Text style={s.statLabel}>Recipes</Text>
-            </View>
-            <View style={s.statDivider} />
-            <View style={s.statItem}>
-              <Text style={s.statValue}>${(avgCost / 100).toFixed(2)}</Text>
-              <Text style={s.statLabel}>Avg Batch Cost</Text>
-            </View>
-            <View style={s.statDivider} />
-            <View style={s.statItem}>
-              <Text style={s.statValue}>{categories.length}</Text>
-              <Text style={s.statLabel}>Categories</Text>
-            </View>
-          </View>
-
-          {/* Search */}
-          <View style={s.searchRow}>
-            <Feather name="search" size={16} color={MUTED} style={{ marginLeft: 12 }} />
-            <TextInput
-              style={s.searchInput}
-              placeholder="Search recipes…"
-              placeholderTextColor={MUTED}
-              value={search}
-              onChangeText={setSearch}
-            />
-          </View>
-
-          {/* Category chips */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catScroll}>
-            {['all', ...categories].map(cat => (
-              <Pressable
-                key={cat}
-                onPress={() => { setCatFilter(cat); Haptics.selectionAsync(); }}
-                style={[s.catChip, catFilter === cat && { backgroundColor: catColor(cat) + '18', borderColor: catColor(cat) + '55' }]}
-              >
-                <Text style={[s.catChipText, catFilter === cat && { color: catColor(cat), fontWeight: '700' }]}>
-                  {cat === 'all' ? 'All' : cat.charAt(0).toUpperCase() + cat.slice(1)}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          {/* Recipe cards */}
-          <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }}>
-            {filtered.length === 0 && !isLoading && (
-              <View style={{ alignItems: 'center', paddingVertical: 48, gap: 10 }}>
-                <Feather name="book-open" size={32} color={MUTED} />
-                <Text style={{ color: MUTED, fontSize: 15 }}>No recipes found</Text>
-                <Pressable
-                  onPress={() => router.push('/director-vault-recipe-edit' as any)}
-                  style={s.emptyAddBtn}
-                >
-                  <Text style={{ color: GOLD, fontWeight: '600' }}>+ Add First Recipe</Text>
-                </Pressable>
-              </View>
-            )}
-
-            {filtered.map(recipe => (
-              <Pressable
-                key={recipe.id}
-                onPress={() => {
+        <FlatList
+          data={filtered}
+          keyExtractor={recipe => recipe.id}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, gap: 12, paddingBottom: insets.bottom + 24 }}
+          ListHeaderComponent={<View style={{ gap: 12, paddingBottom: 4 }}>
+            <Stats items={[
+              { label: 'Recipes', value: totalRecipes },
+              { label: 'Avg batch cost', value: `$${(avgCost / 100).toFixed(2)}` },
+              { label: 'Categories', value: categories.length },
+            ]} />
+            <SearchBox value={search} onChangeText={setSearch} placeholder="Search recipes" />
+            <Chips items={[{ key: 'all', label: 'All' }, ...categories.map(category => ({ key: category, label: category[0].toUpperCase() + category.slice(1) }))]}
+              value={catFilter} onChange={setCatFilter} />
+          </View>}
+          renderItem={({ item: recipe }) => (
+            <Card>
+              <Row title={recipe.name}
+                subtitle={`${recipe.category[0].toUpperCase() + recipe.category.slice(1)} · ${recipe.yieldCount} ${recipe.yieldUnit} · ${recipe.ingredientCount} ingredients`}
+                value={recipe.totalCostCents > 0 ? `Batch cost $${(recipe.totalCostCents / 100).toFixed(2)}` : undefined}
+                icon="book-open" tone="amber" onPress={() => {
                   Haptics.selectionAsync();
                   router.push({ pathname: '/director-vault-recipe', params: { id: recipe.id } } as any);
-                }}
-                style={({ pressed }) => [s.recipeCard, pressed && { opacity: 0.85 }]}
-              >
-                <View style={{ padding: 14, gap: 6 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={s.recipeName} numberOfLines={1}>{recipe.name}</Text>
-                    <Feather name="chevron-right" size={16} color={MUTED} />
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 12 }}>
-                    <View style={[s.badge, { backgroundColor: GOLD_BG, borderColor: GOLD + '55' }]}>
-                      <Text style={[s.badgeText, { color: GOLD }]}>
-                        {recipe.category.charAt(0).toUpperCase() + recipe.category.slice(1)}
-                      </Text>
-                    </View>
-                    <Text style={s.recipeMetaText}>
-                      {recipe.yieldCount} {recipe.yieldUnit}
-                    </Text>
-                    {recipe.ingredientCount > 0 && (
-                      <Text style={s.recipeMetaText}>{recipe.ingredientCount} ingredients</Text>
-                    )}
-                  </View>
-                  {recipe.totalCostCents > 0 && (
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: GOLD }}>
-                      Batch cost ${(recipe.totalCostCents / 100).toFixed(2)}
-                    </Text>
-                  )}
-                </View>
-              </Pressable>
-            ))}
-
-            <Pressable
-              onPress={() => setShowArchived(a => !a)}
-              style={{ alignSelf: 'center', padding: 12 }}
-            >
-              <Text style={{ color: MUTED, fontSize: 12 }}>
-                {showArchived ? 'Hide archived' : 'Show archived'}
-              </Text>
-            </Pressable>
-          </View>
-        </ScrollView>
+                }} />
+            </Card>
+          )}
+          ListEmptyComponent={isLoading ? <Loading /> : <Empty icon="book-open" title="No recipes found" action="Add First Recipe"
+            onAction={() => router.push('/director-vault-recipe-edit' as any)} />}
+          ListFooterComponent={<Button title={showArchived ? 'Hide archived' : 'Show archived'} kind="secondary"
+            onPress={() => setShowArchived(a => !a)} />}
+        />
       )}
 
       {/* ── Change PIN modal ── */}
@@ -744,7 +622,7 @@ export default function VaultScreen() {
                     width: 8, height: 8, borderRadius: 4,
                     backgroundColor:
                       step === changePinStep ? GOLD :
-                      (['current', 'new', 'confirm'].indexOf(changePinStep) > i) ? GOLD + '55' : BORD,
+                      (['current', 'new', 'confirm'].indexOf(changePinStep) > i) ? GOLD : BORD,
                   }}
                 />
               ))}
@@ -752,7 +630,7 @@ export default function VaultScreen() {
           </View>
 
           <ScrollView contentContainerStyle={{ padding: 32, alignItems: 'center', gap: 28 }}>
-            <View style={{ width: 80, height: 80, borderRadius: 24, backgroundColor: GOLD_BG, borderWidth: 1.5, borderColor: GOLD + '44', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 80, height: 80, borderRadius: 24, backgroundColor: GOLD_BG, borderWidth: 1.5, borderColor: T.BORDER, alignItems: 'center', justifyContent: 'center' }}>
               <Feather name="key" size={34} color={GOLD} />
             </View>
 
@@ -766,7 +644,7 @@ export default function VaultScreen() {
             </Animated.View>
 
             {changePinError ? (
-              <View style={{ backgroundColor: ERROR + '12', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
+              <View style={{ backgroundColor: T.RED_SOFT, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 }}>
                 <Text style={{ color: ERROR, fontSize: 13, textAlign: 'center' }}>{changePinError}</Text>
               </View>
             ) : null}
@@ -790,106 +668,35 @@ export default function VaultScreen() {
 
       {/* ── Settings view ── */}
       {view === 'Settings' && (
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: insets.bottom + 40 }}>
-          <View style={s.settingsCard}>
-            <Text style={s.settingsTitle}>Manage Categories</Text>
-            <Text style={{ fontSize: 13, color: TEXTD, marginBottom: 16 }}>
+        <Body contentStyle={{ paddingBottom: insets.bottom + 40 }}>
+          <Section title="Manage Categories">
+            <Card>
+              {categories.map((cat, idx) => <Row key={cat} title={cat.charAt(0).toUpperCase() + cat.slice(1)}
+                icon="folder" tone={(['amber', 'navy', 'red', 'green', 'blue'] as const)[idx % 5]}
+                first={idx === 0} right={<Touch label={`Remove ${cat}`} onPress={() => removeCategory(cat)}><Feather name="trash-2" size={16} color={ERROR} /></Touch>} />)}
+            </Card>
+            <TextField label="New category name" placeholder="New category name…" value={newCatName}
+              onChangeText={setNewCatName} autoCapitalize="none" onSubmitEditing={addCategory} />
+            <Button title="Add category" icon="plus" onPress={addCategory} />
+            <Text style={{ fontSize: 13, color: TEXTD }}>
               Add or remove recipe categories. These appear as filter chips and in the edit form.
             </Text>
-
-            {categories.map((cat, idx) => (
-              <View key={cat} style={s.catManageRow}>
-                <View style={[s.catDot, { backgroundColor: DOT_COLORS[idx % DOT_COLORS.length] }]} />
-                <Text style={s.catManageName}>{cat.charAt(0).toUpperCase() + cat.slice(1)}</Text>
-                <Pressable
-                  onPress={() => removeCategory(cat)}
-                  style={s.catDeleteBtn}
-                >
-                  <Feather name="trash-2" size={14} color={ERROR} />
-                </Pressable>
-              </View>
-            ))}
-
-            <View style={s.addCatRow}>
-              <TextInput
-                style={s.addCatInput}
-                placeholder="New category name…"
-                placeholderTextColor={MUTED}
-                value={newCatName}
-                onChangeText={setNewCatName}
-                autoCapitalize="none"
-                onSubmitEditing={addCategory}
-              />
-              <Pressable onPress={addCategory} style={s.addCatBtn}>
-                <Feather name="plus" size={18} color="#FFF" />
-              </Pressable>
-            </View>
-          </View>
-
-          <View style={s.settingsCard}>
-            <Text style={s.settingsTitle}>Vault Security</Text>
-            <Text style={{ fontSize: 13, color: TEXTD, marginBottom: 16 }}>
-              The vault auto-locks after 2 minutes of inactivity or when the app goes to background.
-            </Text>
-            <Pressable onPress={openChangePinFlow} style={s.changePinBtn}>
-              <Feather name="key" size={16} color={GOLD_DK} />
-              <Text style={{ color: GOLD_DK, fontWeight: '600', fontSize: 14 }}>Change PIN</Text>
-            </Pressable>
-            <View style={{ height: 10 }} />
-            <Pressable onPress={handleLock} style={s.lockNowBtn}>
-              <Feather name="lock" size={16} color={ERROR} />
-              <Text style={{ color: ERROR, fontWeight: '600', fontSize: 14 }}>Lock Vault Now</Text>
-            </Pressable>
-          </View>
-        </ScrollView>
+          </Section>
+          <Section title="Vault Security">
+            <Card style={{ padding: 16, gap: 12 }}>
+              <Text style={{ fontSize: 13, color: TEXTD }}>
+                The vault auto-locks after 2 minutes of inactivity or when the app goes to background.
+              </Text>
+              <Actions>
+                <Button title="Change PIN" icon="key" kind="secondary" onPress={openChangePinFlow} />
+                <Button title="Lock Vault Now" icon="lock" kind="danger" onPress={handleLock} />
+              </Actions>
+            </Card>
+          </Section>
+        </Body>
       )}
-    </View>
+      </View>
+    </DirectorStandaloneScreen>
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 10, borderBottomWidth: 1, borderBottomColor: BORD },
-  backBtn: { padding: 6 },
-  headerTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: TEXT },
-  addBtn: { backgroundColor: GOLD, borderRadius: 10, padding: 8 },
-  lockBtn: { padding: 8, borderRadius: 10, backgroundColor: GOLD_BG, borderWidth: 1, borderColor: GOLD + '44' },
-
-  viewToggle: { flexDirection: 'row', marginHorizontal: 16, marginVertical: 10, backgroundColor: SURFACE, borderRadius: 10, padding: 3 },
-  viewTab: { flex: 1, paddingVertical: 7, alignItems: 'center', borderRadius: 8 },
-  viewTabActive: { backgroundColor: '#FFF', shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
-  viewTabText: { fontSize: 13, fontWeight: '500', color: MUTED },
-  viewTabTextActive: { color: TEXT, fontWeight: '700' },
-
-  statsStrip: { flexDirection: 'row', marginHorizontal: 16, backgroundColor: SURFACE, borderRadius: 12, borderWidth: 1, borderColor: BORD, overflow: 'hidden' },
-  statItem: { flex: 1, alignItems: 'center', paddingVertical: 12 },
-  statValue: { fontSize: 18, fontWeight: '700', color: GOLD },
-  statLabel: { fontSize: 11, color: MUTED, marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: BORD, marginVertical: 10 },
-
-  searchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 6, backgroundColor: SURFACE, borderRadius: 10, borderWidth: 1, borderColor: BORD, height: 40, gap: 8 },
-  searchInput: { flex: 1, fontSize: 14, color: TEXT, paddingRight: 12 },
-
-  catScroll: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 0, gap: 8, alignItems: 'center' },
-  catChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, borderWidth: 1, backgroundColor: SURFACE, borderColor: BORD },
-  catChipText: { fontSize: 13, fontWeight: '500', color: MUTED },
-
-  recipeCard: { backgroundColor: '#FFF', borderRadius: 14, borderWidth: 1, borderColor: BORD, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  recipeName: { fontSize: 15, fontWeight: '700', color: TEXT, flex: 1 },
-  recipeMetaText: { fontSize: 12, color: MUTED },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 20, borderWidth: 1 },
-  badgeText: { fontSize: 11, fontWeight: '600' },
-  emptyAddBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: GOLD + '55', backgroundColor: GOLD_BG },
-
-  settingsCard: { backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: BORD, padding: 20 },
-  settingsTitle: { fontSize: 16, fontWeight: '700', color: TEXT, marginBottom: 4 },
-  catManageRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: BORD, gap: 10 },
-  catDot: { width: 10, height: 10, borderRadius: 5 },
-  catManageName: { flex: 1, fontSize: 14, fontWeight: '500', color: TEXT, textTransform: 'capitalize' },
-  catDeleteBtn: { padding: 6 },
-  addCatRow: { flexDirection: 'row', gap: 10, marginTop: 14, alignItems: 'center' },
-  addCatInput: { flex: 1, height: 40, borderWidth: 1, borderColor: BORD, borderRadius: 10, paddingHorizontal: 12, fontSize: 14, color: TEXT, backgroundColor: SURFACE },
-  addCatBtn: { width: 40, height: 40, backgroundColor: GOLD, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  changePinBtn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: GOLD + '55', backgroundColor: GOLD_BG },
-  lockNowBtn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: ERROR + '33', backgroundColor: ERROR + '0A' },
-});

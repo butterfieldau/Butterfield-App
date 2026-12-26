@@ -33,8 +33,9 @@ import type {
 } from '@/lib/api';
 import {
   BG, CARD, BLUE, NAVY, TEXT, MUTED, BORDER, GREEN, AMBER, RED,
-  GLASS_BG, GLASS_BORDER,
-} from '@/components/director/directorColors';
+  BLUE_SOFT, GREEN_SOFT, AMBER_SOFT, RED_SOFT, TRACK, FAINT,
+} from '@/components/director/kit/theme';
+import { Badge, Button, Notice, SearchBox, Tabs } from '@/components/director/kit';
 
 type Tab = 'tiers' | 'breaks' | 'custom' | 'assign';
 type RuleType = 'percentage' | 'flat' | 'qty_break';
@@ -42,8 +43,8 @@ type FeatherIconName = ComponentProps<typeof Feather>['name'];
 
 const TABS: { id: Tab; label: string; icon: FeatherIconName }[] = [
   { id: 'tiers',  label: 'Tiers',              icon: 'layers' },
-  { id: 'breaks', label: 'All Volume Rules',    icon: 'trending-down' },
-  { id: 'custom', label: 'Customer Overrides',  icon: 'user' },
+  { id: 'breaks', label: 'Volume rules',    icon: 'trending-down' },
+  { id: 'custom', label: 'Overrides',  icon: 'user' },
   { id: 'assign', label: 'Assign',              icon: 'tag' },
 ];
 
@@ -435,10 +436,7 @@ export default function DirectorPricing() {
       <View style={{ flex: 1 }}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Wholesale Tiers</Text>
-          <Pressable onPress={openNewTier} style={styles.newBtn}>
-            <Feather name="plus" size={14} color="#fff" />
-            <Text style={styles.newBtnText}>New Tier</Text>
-          </Pressable>
+          <Button title="New tier" icon="plus" onPress={openNewTier} />
         </View>
         {tiersLoading ? <ActivityIndicator color={BLUE} style={styles.loader} /> :
          tiers.length === 0 ? (
@@ -468,8 +466,8 @@ export default function DirectorPricing() {
                     <Text style={styles.cardMeta}>{count} customer{count !== 1 ? 's' : ''} · Tap to manage product pricing</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <IconBtn icon="edit-2" color={BLUE} bg="#EBF8FF" onPress={() => openEditTier(t)} />
-                    <IconBtn icon="trash-2" color={RED} bg="#FFF5F5" onPress={() => confirmDeleteTier(t)} />
+                    <IconBtn icon="edit-2" color={BLUE} bg={BLUE_SOFT} onPress={() => openEditTier(t)} />
+                    <IconBtn icon="trash-2" color={RED} bg={RED_SOFT} onPress={() => confirmDeleteTier(t)} />
                     <Feather name="chevron-right" size={16} color={MUTED} />
                   </View>
                 </Pressable>
@@ -503,20 +501,14 @@ export default function DirectorPricing() {
                 </View>
                 {!!tier.description && <Text style={styles.cardSub}>{tier.description}</Text>}
               </View>
-              <IconBtn icon="edit-2" color={BLUE} bg="#EBF8FF" onPress={() => openEditTier(tier)} />
+              <IconBtn icon="edit-2" color={BLUE} bg={BLUE_SOFT} onPress={() => openEditTier(tier)} />
             </View>
             <View style={styles.tierStatRow}>
               <TierStat label="Customers" value={String(count)} />
               <TierStat label="Default Discount" value={discPct > 0 ? `${discPct}% off` : 'None'} />
             </View>
             {discPct === 0 && (
-              <View style={[styles.infoBox, { backgroundColor: '#FFF7ED', borderColor: '#FED7AA' }]}>
-                <Feather name="info" size={13} color="#C2410C" />
-                <Text style={[styles.infoText, { color: '#9A3412', fontSize: 12 }]}>
-                  No default discount set. Products without a specific rule will use standard wholesale price.
-                  Set a default discount % to apply a blanket tier discount.
-                </Text>
-              </View>
+            <Notice tone="amber" icon="info" text="No default discount set. Products without a specific rule will use standard wholesale price. Set a default discount % to apply a blanket tier discount." />
             )}
           </View>
 
@@ -527,31 +519,10 @@ export default function DirectorPricing() {
             </View>
 
             {/* Hint */}
-            <View style={[styles.infoBox, { backgroundColor: '#EBF8FF', borderColor: '#BEE3F8' }]}>
-              <Feather name="info" size={13} color={BLUE} />
-              <Text style={[styles.infoText, { color: '#1E3A5F', fontSize: 12 }]}>
-                Enter a flat price per product and it saves automatically on blur. For volume or percentage rules, tap the edit icon.
-              </Text>
-            </View>
+            <Notice tone="blue" icon="info" text="Enter a flat price per product and it saves automatically on blur. For volume or percentage rules, tap the edit icon." />
 
             {/* Search */}
-            <View style={[styles.searchBar, { borderColor: BORDER, backgroundColor: CARD }]}>
-              <Feather name="search" size={15} color={MUTED} />
-              <TextInput
-                style={{ flex: 1, fontSize: 14, color: TEXT, paddingVertical: 0 }}
-                placeholder="Filter products…"
-                placeholderTextColor={MUTED}
-                value={productSearch}
-                onChangeText={handleSearchChange}
-                autoCorrect={false}
-                autoCapitalize="none"
-              />
-              {productSearch.length > 0 && (
-                <Pressable onPress={() => { setProductSearch(''); setDebouncedSearch(''); }}>
-                  <Feather name="x" size={15} color={MUTED} />
-                </Pressable>
-              )}
-            </View>
+            <SearchBox value={productSearch} onChangeText={handleSearchChange} placeholder="Filter products" />
 
             {tierRulesLoading ? (
               <ActivityIndicator color={BLUE} style={{ marginTop: 20 }} />
@@ -590,8 +561,8 @@ export default function DirectorPricing() {
                       {/* Right: price input (simple/no rule) or edit btn (complex) */}
                       {isComplex ? (
                         <View style={{ flexDirection: 'row', gap: 6 }}>
-                          <IconBtn icon="edit-2" color={BLUE} bg="#EBF8FF" onPress={() => { Haptics.selectionAsync(); openAddRule(p.id, p.name); }} />
-                          <IconBtn icon="trash-2" color={RED} bg="#FFF5F5" onPress={() => confirmDeleteRule(p.id, p.name)} />
+                          <IconBtn icon="edit-2" color={BLUE} bg={BLUE_SOFT} onPress={() => { Haptics.selectionAsync(); openAddRule(p.id, p.name); }} />
+                          <IconBtn icon="trash-2" color={RED} bg={RED_SOFT} onPress={() => confirmDeleteRule(p.id, p.name)} />
                         </View>
                       ) : (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -602,7 +573,7 @@ export default function DirectorPricing() {
                               flexDirection: 'row', alignItems: 'center',
                               borderWidth: 1, borderRadius: 10,
                               borderColor: hasPrice ? GREEN : BORDER,
-                              backgroundColor: hasPrice ? '#F0FFF4' : CARD,
+                              backgroundColor: hasPrice ? GREEN_SOFT : CARD,
                               paddingHorizontal: 10, paddingVertical: 6,
                               width: 90,
                             }}>
@@ -645,11 +616,8 @@ export default function DirectorPricing() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>All Volume Rules</Text>
         </View>
-        <View style={[styles.infoBox, { marginHorizontal: 16, backgroundColor: '#EBF8FF', borderColor: '#BEE3F8' }]}>
-          <Feather name="info" size={14} color={BLUE} />
-          <Text style={[styles.infoText, { color: '#1E3A5F' }]}>
-            Read-only audit view of all tier and customer volume rules. To add or edit rules, open a tier from the Tiers tab or use Customer Overrides.
-          </Text>
+        <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+          <Notice tone="blue" icon="info" text="Read-only audit view of all tier and customer volume rules. To add or edit rules, open a tier from the Tiers tab or use Customer Overrides." />
         </View>
         {breaksLoading ? <ActivityIndicator color={BLUE} style={styles.loader} /> :
          breaks.length === 0 ? (
@@ -693,15 +661,12 @@ export default function DirectorPricing() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Customer Overrides</Text>
           <Pressable onPress={openNewCustom} style={styles.newBtn}>
-            <Feather name="plus" size={14} color="#fff" />
+            <Feather name="plus" size={14} color={CARD} />
             <Text style={styles.newBtnText}>New Override</Text>
           </Pressable>
         </View>
-        <View style={[styles.infoBox, { marginHorizontal: 16, backgroundColor: '#FFF7ED', borderColor: '#FED7AA' }]}>
-          <Feather name="alert-triangle" size={14} color="#C2410C" />
-          <Text style={[styles.infoText, { color: '#9A3412' }]}>
-            These prices override a customer's tier for a specific product. Use sparingly — tier rules are the primary pricing control.
-          </Text>
+        <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+          <Notice tone="amber" icon="alert-triangle" text="These prices override a customer's tier for a specific product. Use sparingly — tier rules are the primary pricing control." />
         </View>
         {customLoading ? <ActivityIndicator color={BLUE} style={styles.loader} /> :
          customPrices.length === 0 ? (
@@ -722,8 +687,8 @@ export default function DirectorPricing() {
                   </Text>
                 </View>
                 <View style={styles.cardActions}>
-                  <IconBtn icon="edit-2" color={BLUE} bg="#EBF8FF" onPress={() => openEditCustom(cp)} />
-                  <IconBtn icon="trash-2" color={RED} bg="#FFF5F5" onPress={() => confirmDeleteCustom(cp)} />
+                  <IconBtn icon="edit-2" color={BLUE} bg={BLUE_SOFT} onPress={() => openEditCustom(cp)} />
+                  <IconBtn icon="trash-2" color={RED} bg={RED_SOFT} onPress={() => confirmDeleteCustom(cp)} />
                 </View>
               </View>
             ))}
@@ -754,7 +719,7 @@ export default function DirectorPricing() {
                   <Text style={styles.cardMeta}>{u.email}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <View style={[styles.tierBadge, { backgroundColor: currentTier ? '#EBF8FF' : '#F3F4F6' }]}>
+                  <View style={[styles.tierBadge, { backgroundColor: currentTier ? BLUE_SOFT : TRACK }]}>
                     <Text style={[styles.tierBadgeText, { color: currentTier ? BLUE : MUTED }]}>
                       {tierName(currentTier)}
                     </Text>
@@ -770,11 +735,11 @@ export default function DirectorPricing() {
                 <Pressable
                   onPress={() => handleAssignTier(wa?.id ?? '', null)}
                   style={[styles.assignChip, {
-                    backgroundColor: !currentTier ? '#000' : '#F3F4F6',
-                    borderColor:     !currentTier ? '#000' : BORDER,
+                    backgroundColor: !currentTier ? NAVY : TRACK,
+                    borderColor:     !currentTier ? NAVY : BORDER,
                   }]}
                 >
-                  <Text style={[styles.assignChipText, { color: !currentTier ? '#fff' : MUTED }]}>No Tier</Text>
+                  <Text style={[styles.assignChipText, { color: !currentTier ? CARD : MUTED }]}>No Tier</Text>
                 </Pressable>
                 {tiers.map((t) => {
                   const active = currentTier === t.id;
@@ -782,11 +747,11 @@ export default function DirectorPricing() {
                     <Pressable key={t.id}
                       onPress={() => handleAssignTier(wa?.id ?? '', t.id)}
                       style={[styles.assignChip, {
-                        backgroundColor: active ? '#000' : '#F3F4F6',
-                        borderColor:     active ? '#000' : BORDER,
+                        backgroundColor: active ? NAVY : TRACK,
+                        borderColor:     active ? NAVY : BORDER,
                       }]}
                     >
-                      <Text style={[styles.assignChipText, { color: active ? '#fff' : TEXT }]}>{t.name}</Text>
+                      <Text style={[styles.assignChipText, { color: active ? CARD : TEXT }]}>{t.name}</Text>
                     </Pressable>
                   );
                 })}
@@ -812,10 +777,10 @@ export default function DirectorPricing() {
 
   return (
     <DirectorTabScreen
-      title="Pricing Management"
-      subtitle="Tiers · volume rules · customer overrides"
-      backgroundColor="#F4F6F9"
-      headerBackgroundColor="#F4F6F9"
+      title="Pricing"
+      subtitle="Wholesale"
+      backgroundColor={BG}
+      headerBackgroundColor={BG}
       headerLeft={canGoBack ? (
         <Pressable
           accessibilityLabel="Go back"
@@ -823,24 +788,17 @@ export default function DirectorPricing() {
           style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}
           hitSlop={12}
         >
-          <Feather name="arrow-left" size={20} color="#1A2B4A" />
+          <Feather name="arrow-left" size={20} color={NAVY} />
         </Pressable>
       ) : undefined}
     >
 
-      <View style={[styles.tabBar, { backgroundColor: CARD, borderBottomColor: BORDER }]}>
-        {TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <Pressable key={t.id} onPress={() => { setTab(t.id); setSelectedTier(null); Haptics.selectionAsync(); }} style={styles.tabItem}>
-              <Feather name={t.icon} size={15} color={active ? BLUE : MUTED} />
-              <Text style={[styles.tabLabel, { color: active ? BLUE : MUTED, fontWeight: active ? '700' : '400' }]}>
-                {t.label}
-              </Text>
-              {active && <View style={[styles.tabUnderline, { backgroundColor: BLUE }]} />}
-            </Pressable>
-          );
-        })}
+      <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+        <Tabs
+          items={TABS.map((item) => ({ key: item.id, label: item.label }))}
+          value={tab}
+          onChange={(value) => { setTab(value); setSelectedTier(null); }}
+        />
       </View>
 
       <View style={{ flex: 1 }}>
@@ -890,11 +848,11 @@ export default function DirectorPricing() {
                   <Pressable key={s} onPress={() => setTierForm((f) => ({ ...f, status: s }))}
                     style={[styles.statusChip, {
                       flex: 1,
-                      backgroundColor: tierForm.status === s ? (s === 'active' ? '#F0FDF4' : '#FEF9C3') : '#F3F4F6',
+                      backgroundColor: tierForm.status === s ? (s === 'active' ? GREEN_SOFT : AMBER_SOFT) : TRACK,
                       borderColor:     tierForm.status === s ? (s === 'active' ? GREEN : AMBER) : BORDER,
                     }]}>
                     <Text style={[styles.statusChipText, {
-                      color: tierForm.status === s ? (s === 'active' ? '#166534' : '#854D0E') : MUTED,
+                      color: tierForm.status === s ? (s === 'active' ? GREEN : AMBER) : MUTED,
                     }]}>
                       {s.charAt(0).toUpperCase() + s.slice(1)}
                     </Text>
@@ -919,9 +877,9 @@ export default function DirectorPricing() {
           <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
             {!!ruleSaveErr && <ErrBanner msg={ruleSaveErr} />}
 
-            <View style={[styles.infoBox, { backgroundColor: '#EBF8FF', borderColor: '#BEE3F8' }]}>
+            <View style={[styles.infoBox, { backgroundColor: BLUE_SOFT, borderColor: BLUE_SOFT }]}>
               <Feather name="package" size={14} color={BLUE} />
-              <Text style={[styles.infoText, { color: '#1E3A5F', fontWeight: '600' }]} numberOfLines={1}>
+              <Text style={[styles.infoText, { color: NAVY, fontWeight: '600' }]} numberOfLines={1}>
                 {ruleForm.productName || 'Unknown product'}
               </Text>
             </View>
@@ -936,12 +894,12 @@ export default function DirectorPricing() {
                   <Pressable key={type}
                     onPress={() => setRuleForm((f) => ({ ...f, type }))}
                     style={[styles.typeChip, {
-                      backgroundColor: ruleForm.type === type ? '#000' : '#F3F4F6',
-                      borderColor:     ruleForm.type === type ? '#000' : BORDER,
+                      backgroundColor: ruleForm.type === type ? NAVY : TRACK,
+                      borderColor:     ruleForm.type === type ? NAVY : BORDER,
                     }]}
                   >
-                    <Feather name={icon} size={13} color={ruleForm.type === type ? '#fff' : MUTED} />
-                    <Text style={[styles.typeChipText, { color: ruleForm.type === type ? '#fff' : TEXT }]}>{label}</Text>
+                    <Feather name={icon} size={13} color={ruleForm.type === type ? CARD : MUTED} />
+                    <Text style={[styles.typeChipText, { color: ruleForm.type === type ? CARD : TEXT }]}>{label}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -1037,9 +995,9 @@ export default function DirectorPricing() {
           />
           <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
             {!!customSaveErr && <ErrBanner msg={customSaveErr} />}
-            <View style={[styles.infoBox, { backgroundColor: '#FFF7ED', borderColor: '#FED7AA' }]}>
-              <Feather name="alert-triangle" size={14} color="#C2410C" />
-              <Text style={[styles.infoText, { color: '#9A3412', fontSize: 12 }]}>
+            <View style={[styles.infoBox, { backgroundColor: AMBER_SOFT, borderColor: AMBER_SOFT }]}>
+              <Feather name="alert-triangle" size={14} color={AMBER} />
+              <Text style={[styles.infoText, { color: AMBER, fontSize: 12 }]}>
                 This override takes priority over the customer's tier pricing. Use sparingly.
               </Text>
             </View>
@@ -1050,8 +1008,8 @@ export default function DirectorPricing() {
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {wholesaleUsers.map((u) => (
                       <Pressable key={u.id} onPress={() => setCustomForm((f) => ({ ...f, customerId: u.id }))}
-                        style={[styles.pickerChip, { backgroundColor: customForm.customerId === u.id ? '#000' : '#F3F4F6', borderColor: customForm.customerId === u.id ? '#000' : BORDER }]}>
-                        <Text style={[styles.pickerChipText, { color: customForm.customerId === u.id ? '#fff' : TEXT }]}>
+                        style={[styles.pickerChip, { backgroundColor: customForm.customerId === u.id ? NAVY : TRACK, borderColor: customForm.customerId === u.id ? NAVY : BORDER }]}>
+                        <Text style={[styles.pickerChipText, { color: customForm.customerId === u.id ? CARD : TEXT }]}>
                           {u.wholesaleAccount?.companyName ?? u.name}
                         </Text>
                       </Pressable>
@@ -1064,8 +1022,8 @@ export default function DirectorPricing() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {allProducts.map((p) => (
                   <Pressable key={p.id} onPress={() => setCustomForm((f) => ({ ...f, productId: p.id }))}
-                    style={[styles.pickerChip, { backgroundColor: customForm.productId === p.id ? '#000' : '#F3F4F6', borderColor: customForm.productId === p.id ? '#000' : BORDER }]}>
-                    <Text style={[styles.pickerChipText, { color: customForm.productId === p.id ? '#fff' : TEXT }]} numberOfLines={1}>{p.name}</Text>
+                    style={[styles.pickerChip, { backgroundColor: customForm.productId === p.id ? NAVY : TRACK, borderColor: customForm.productId === p.id ? NAVY : BORDER }]}>
+                    <Text style={[styles.pickerChipText, { color: customForm.productId === p.id ? CARD : TEXT }]} numberOfLines={1}>{p.name}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -1095,13 +1053,13 @@ function ModalHeader({ title, onCancel, onSave, saveDisabled, saving }: {
   title: string; onCancel: () => void; onSave: () => void; saveDisabled: boolean; saving: boolean;
 }) {
   return (
-    <View style={[mhStyle.row, { backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#E5E7EB' }]}>
+    <View style={[mhStyle.row, { backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER }]}>
       <Pressable onPress={onCancel}>
-        <Text style={{ color: '#EF4444', fontSize: 15, fontWeight: '600' }}>Cancel</Text>
+        <Text style={{ color: RED, fontSize: 15, fontWeight: '600' }}>Cancel</Text>
       </Pressable>
-      <Text style={{ fontSize: 17, fontWeight: '700', color: '#1C1C1E' }}>{title}</Text>
+      <Text style={{ fontSize: 17, fontWeight: '700', color: TEXT }}>{title}</Text>
       <Pressable onPress={onSave} disabled={saveDisabled || saving}>
-        <Text style={{ color: saveDisabled ? '#8E8E93' : '#1493FF', fontSize: 15, fontWeight: '700' }}>
+        <Text style={{ color: saveDisabled ? FAINT : BLUE, fontSize: 15, fontWeight: '700' }}>
           {saving ? 'Saving…' : 'Save'}
         </Text>
       </Pressable>
@@ -1115,14 +1073,14 @@ const mhStyle = StyleSheet.create({
 function Field({ label, children, style }: { label: string; children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ gap: 6 }, style]}>
-      <Text style={{ fontSize: 13, fontWeight: '600', color: '#6B7280' }}>{label}</Text>
+      <Text style={{ fontSize: 13, fontWeight: '600', color: MUTED }}>{label}</Text>
       {children}
     </View>
   );
 }
 function TierStat({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ flex: 1, alignItems: 'center', gap: 2, backgroundColor: '#F3F4F6', borderRadius: 10, paddingVertical: 10 }}>
+    <View style={{ flex: 1, alignItems: 'center', gap: 2, backgroundColor: TRACK, borderRadius: 10, paddingVertical: 10 }}>
       <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{value}</Text>
       <Text style={{ fontSize: 11, color: MUTED }}>{label}</Text>
     </View>
@@ -1130,13 +1088,7 @@ function TierStat({ label, value }: { label: string; value: string }) {
 }
 function StatusBadge({ status }: { status: string }) {
   const active = status === 'active';
-  return (
-    <View style={{ borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: active ? '#F0FDF4' : '#FEF9C3' }}>
-      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#166534' : '#854D0E' }}>
-        {active ? 'Active' : 'Inactive'}
-      </Text>
-    </View>
-  );
+  return <Badge label={active ? 'Active' : 'Inactive'} tone={active ? 'green' : 'amber'} />;
 }
 function IconBtn({ icon, color, bg, onPress }: { icon: FeatherIconName; color: string; bg: string; onPress: () => void }) {
   return (
@@ -1147,27 +1099,23 @@ function IconBtn({ icon, color, bg, onPress }: { icon: FeatherIconName; color: s
 }
 function ErrBanner({ msg }: { msg: string }) {
   return (
-    <View style={{ backgroundColor: '#FFF5F5', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#FECACA' }}>
-      <Text style={{ color: '#EF4444', fontSize: 13, fontWeight: '500' }}>{msg}</Text>
+    <View style={{ backgroundColor: RED_SOFT, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: RED_SOFT }}>
+      <Text style={{ color: RED, fontSize: 13, fontWeight: '500' }}>{msg}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tabBar:          { flexDirection: 'row', borderBottomWidth: 1 },
-  tabItem:         { flex: 1, alignItems: 'center', paddingVertical: 10, gap: 3, position: 'relative' },
-  tabLabel:        { fontSize: 10, letterSpacing: 0.3 },
-  tabUnderline:    { position: 'absolute', bottom: 0, left: 0, right: 0, height: 2.5, borderRadius: 2 },
   sectionHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
   sectionTitle:    { fontSize: 18, fontWeight: '700', color: TEXT },
   newBtn:          { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: BLUE },
-  newBtnText:      { color: '#fff', fontSize: 13, fontWeight: '700' },
+  newBtnText:      { color: CARD, fontSize: 13, fontWeight: '700' },
   listContent:     { padding: 16, gap: 10, paddingBottom: 32 },
   loader:          { marginTop: 40 },
-  card:            { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
-  tierCard:        { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  card:            { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER },
+  tierCard:        { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER },
   productRuleCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER },
-  assignCard:      { padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 8, elevation: 1 },
+  assignCard:      { padding: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, backgroundColor: CARD, borderColor: BORDER },
   cardTitle:       { fontSize: 15, fontWeight: '600', color: TEXT },
   cardSub:         { fontSize: 13, fontWeight: '400', color: MUTED },
   cardMeta:        { fontSize: 12, fontWeight: '400', color: MUTED },
@@ -1176,8 +1124,8 @@ const styles = StyleSheet.create({
   tierBadgeText:   { fontSize: 13, fontWeight: '600' },
   assignChip:      { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
   assignChipText:  { fontSize: 13, fontWeight: '600' },
-  discBadge:       { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0' },
-  discBadgeText:   { fontSize: 11, fontWeight: '700', color: '#166534' },
+  discBadge:       { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: GREEN_SOFT, borderWidth: 1, borderColor: GREEN_SOFT },
+  discBadgeText:   { fontSize: 11, fontWeight: '700', color: GREEN },
   emptyWrap:       { alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 32, marginTop: 40 },
   emptyTitle:      { fontSize: 16, fontWeight: '600', color: TEXT, textAlign: 'center' },
   emptySub:        { fontSize: 13, fontWeight: '400', color: MUTED, textAlign: 'center', lineHeight: 19 },
@@ -1195,9 +1143,6 @@ const styles = StyleSheet.create({
   infoText:        { flex: 1, fontSize: 13, fontWeight: '400', lineHeight: 19 },
   backBtn:         { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
   tierStatRow:     { flexDirection: 'row', gap: 10 },
-  searchBar:       { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
-  addRuleBtn:      { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
-  addRuleBtnText:  { fontSize: 13, fontWeight: '600' },
   typeChip:        { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   typeChipText:    { fontSize: 12, fontWeight: '600' },
   addBreakBtn:     { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: BLUE, justifyContent: 'center', borderStyle: 'dashed' },

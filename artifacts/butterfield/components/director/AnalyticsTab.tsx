@@ -1,14 +1,8 @@
-import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { s as rs } from './reportStyles';
-import {
-  BG, CARD, BLUE, TEXT, MUTED, BORDER, GREEN, RED, AMBER,
-  GLASS_SHADOW, RADIUS_MD,
-} from './directorColors';
+import { Body, Button, Chips, Stats } from './kit';
 import { fmtAUD, toYMD } from './reportHelpers';
 import ReportDateRangePicker, {
   type DateRange, type RangePreset, getPresetRange,
@@ -52,45 +46,6 @@ function calcDelta(curr: number, prev: number): { pct: string; up: boolean } | n
   return { pct: `${Math.abs(pct).toFixed(0)}%`, up: pct >= 0 };
 }
 
-// ── KPI strip card ────────────────────────────────────────────────────────────
-function KpiCard({
-  label, value, delta, valueColor = TEXT,
-}: {
-  label: string;
-  value: string;
-  delta: { pct: string; up: boolean } | null | undefined;
-  valueColor?: string;
-}) {
-  return (
-    <View style={k.cell}>
-      <Text style={k.label}>{label}</Text>
-      <Text style={[k.value, { color: valueColor }]}>{value}</Text>
-      {delta ? (
-        <View style={k.deltaRow}>
-          <Feather
-            name={delta.up ? 'arrow-up-right' : 'arrow-down-right'}
-            size={11}
-            color={delta.up ? GREEN : RED}
-          />
-          <Text style={[k.deltaText, { color: delta.up ? GREEN : RED }]}>
-            {delta.pct} vs last
-          </Text>
-        </View>
-      ) : (
-        <View style={k.deltaRow} />
-      )}
-    </View>
-  );
-}
-
-const k = StyleSheet.create({
-  cell:     { flex: 1, alignItems: 'center', paddingVertical: 14, paddingHorizontal: 4 },
-  label:    { fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 0.9, marginBottom: 4, textTransform: 'uppercase', textAlign: 'center' },
-  value:    { fontSize: 20, fontWeight: '800', letterSpacing: -0.3, textAlign: 'center' },
-  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 3, height: 16 },
-  deltaText:{ fontSize: 10, fontWeight: '600' },
-});
-
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function AnalyticsTab({ onDownloadPress }: { onDownloadPress: () => void }) {
   const [preset,      setPreset]      = useState<RangePreset>('today');
@@ -125,29 +80,23 @@ export default function AnalyticsTab({ onDownloadPress }: { onDownloadPress: () 
   const kpis = [
     {
       label:      'REVENUE',
-      value:      cd ? fmtAUD(cd.totalRevenueCents)    : '—',
-      delta:      cd && pd ? calcDelta(cd.totalRevenueCents,    pd.totalRevenueCents)    : null,
-      valueColor: BLUE,
+      value: cd ? fmtAUD(cd.totalRevenueCents) : '—',
+      delta: cd && pd ? calcDelta(cd.totalRevenueCents, pd.totalRevenueCents) : null,
     },
     {
       label: 'ORDERS',
-      value: cd ? String(cd.orderCount)               : '—',
-      delta: cd && pd ? calcDelta(cd.orderCount,               pd.orderCount)               : null,
+      value: cd ? String(cd.orderCount) : '—',
+      delta: cd && pd ? calcDelta(cd.orderCount, pd.orderCount) : null,
     },
     {
       label: 'AVG ORDER',
-      value: cd ? fmtAUD(cd.avgOrderValueCents)       : '—',
-      delta: cd && pd ? calcDelta(cd.avgOrderValueCents,       pd.avgOrderValueCents)       : null,
+      value: cd ? fmtAUD(cd.avgOrderValueCents) : '—',
+      delta: cd && pd ? calcDelta(cd.avgOrderValueCents, pd.avgOrderValueCents) : null,
     },
   ] as const;
 
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{ paddingBottom: 56 }}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
+    <Body contentStyle={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 40, gap: 14 }}>
       {/* Date range picker */}
       <ReportDateRangePicker
         preset={preset}
@@ -157,43 +106,15 @@ export default function AnalyticsTab({ onDownloadPress }: { onDownloadPress: () 
       />
 
       {/* KPI strip */}
-      <View style={[a.kpiCard, GLASS_SHADOW]}>
-        {kpis.map((kpi, i) => (
-          <React.Fragment key={kpi.label}>
-            {i > 0 && <View style={a.kpiDivider} />}
-            <KpiCard {...kpi} />
-          </React.Fragment>
-        ))}
-      </View>
+      <Stats items={kpis.map(kpi => ({
+        label: kpi.label,
+        value: kpi.value,
+        note: kpi.delta ? `${kpi.delta.up ? '↑' : '↓'} ${kpi.delta.pct} vs last` : undefined,
+      }))} />
 
       {/* Section sub-nav */}
-      <View style={a.subNavWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={a.subNavContent}
-        >
-          {SUB_SECTIONS.map(sec => {
-            const active = section === sec.id;
-            return (
-              <Pressable
-                key={sec.id}
-                onPress={() => { setSection(sec.id); Haptics.selectionAsync(); }}
-                style={[a.subNavChip, active ? a.subNavChipActive : a.subNavChipInactive]}
-              >
-                <Feather
-                  name={sec.icon}
-                  size={12}
-                  color={active ? '#fff' : MUTED}
-                />
-                <Text style={[a.subNavLabel, active ? a.subNavLabelActive : a.subNavLabelInactive]}>
-                  {sec.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      <Chips items={SUB_SECTIONS.map(sec => ({ key: sec.id, label: sec.label }))} value={section}
+        onChange={value => { setSection(value); Haptics.selectionAsync(); }} />
 
       {/* Section content */}
       {section === 'sales' && (
@@ -209,66 +130,7 @@ export default function AnalyticsTab({ onDownloadPress }: { onDownloadPress: () 
       {section === 'busytimes' && <BusyTimesSection      from={range.from} to={range.to} />}
 
       {/* Download button */}
-      <Pressable onPress={onDownloadPress} style={rs.downloadBtn}>
-        <Feather name="download" size={16} color="#fff" />
-        <Text style={rs.downloadBtnText}>Download Excel Report</Text>
-      </Pressable>
-    </ScrollView>
+      <Button title="Download Excel Report" icon="download" onPress={onDownloadPress} />
+    </Body>
   );
 }
-
-const a = StyleSheet.create({
-  kpiCard: {
-    flexDirection: 'row',
-    backgroundColor: CARD,
-    marginHorizontal: 16,
-    marginTop: 14,
-    borderRadius: RADIUS_MD,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: BORDER,
-    overflow: 'hidden',
-  },
-  kpiDivider: {
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: BORDER,
-  },
-  subNavWrap: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: BORDER,
-    backgroundColor: BG,
-    marginTop: 14,
-  },
-  subNavContent: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  subNavChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 30,
-    paddingHorizontal: 12,
-    borderRadius: 15,
-    borderWidth: 1,
-  },
-  subNavChipActive: {
-    backgroundColor: '#1C1C1E',
-    borderColor: '#1C1C1E',
-  },
-  subNavChipInactive: {
-    backgroundColor: CARD,
-    borderColor: BORDER,
-  },
-  subNavLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  subNavLabelActive: {
-    color: '#fff',
-  },
-  subNavLabelInactive: {
-    color: MUTED,
-  },
-});

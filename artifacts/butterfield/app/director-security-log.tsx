@@ -13,17 +13,19 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { api, type AuditLogEntry, type LoginHistoryEntry } from '@/lib/api';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
+import { Tabs, Chips } from '@/components/director/kit';
+import * as T from '@/components/director/kit/theme';
 
-const BG     = '#EFF6FF';
-const CARD   = '#FFFFFF';
-const NAVY   = '#1A2B4A';
-const TEXT   = '#1C1C1E';
-const MUTED  = '#6B7280';
-const BORDER = '#E5E7EB';
-const GREEN  = '#22C55E';
-const RED    = '#EF4444';
-const AMBER  = '#F59E0B';
-const BLUE   = '#1493FF';
+const BG = T.BG;
+const CARD = T.CARD;
+const NAVY = T.NAVY;
+const TEXT = T.TEXT;
+const MUTED = T.MUTED;
+const BORDER = T.BORDER;
+const GREEN = T.GREEN;
+const RED = T.RED;
+const AMBER = T.AMBER;
+const BLUE = T.BLUE;
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 function formatDate(iso: string) {
@@ -149,30 +151,12 @@ function AuditTab() {
     <View style={{ flex: 1, backgroundColor: BG }}>
       <View style={s.filterSection}>
         <Text style={s.filterLabel}>EVENT TYPE</Text>
-        <View style={s.filterRow}>
-          {AUDIT_TYPE_FILTERS.map(f => (
-            <Pressable
-              key={f.value}
-              style={[s.chip, activeFilter === f.value && s.chipActive]}
-              onPress={() => { setActiveFilter(f.value); setPage(1); }}
-            >
-              <Text style={[s.chipText, activeFilter === f.value && s.chipTextActive]}>{f.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Chips items={AUDIT_TYPE_FILTERS.map(f => ({ key: f.value || 'all', label: f.label }))}
+          value={activeFilter || 'all'} onChange={value => { setActiveFilter(value === 'all' ? '' : value); setPage(1); }} />
 
         <Text style={s.filterLabel}>DATE RANGE</Text>
-        <View style={s.filterRow}>
-          {DATE_RANGE_OPTIONS.map((d, idx) => (
-            <Pressable
-              key={d.label}
-              style={[s.chip, dateRangeIdx === idx && s.chipActive]}
-              onPress={() => { setDateRangeIdx(idx); setPage(1); }}
-            >
-              <Text style={[s.chipText, dateRangeIdx === idx && s.chipTextActive]}>{d.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Chips items={DATE_RANGE_OPTIONS.map((d, idx) => ({ key: String(idx), label: d.label }))}
+          value={String(dateRangeIdx)} onChange={value => { setDateRangeIdx(Number(value)); setPage(1); }} />
 
         <Text style={s.filterLabel}>USER / ACTOR</Text>
         <View style={s.searchRow}>
@@ -292,30 +276,13 @@ function LoginTab() {
     <View style={{ flex: 1, backgroundColor: BG }}>
       <View style={s.filterSection}>
         <Text style={s.filterLabel}>STATUS</Text>
-        <View style={s.filterRow}>
-          {SUCCESS_FILTERS.map(f => (
-            <Pressable
-              key={String(f.value)}
-              style={[s.chip, successFilter === f.value && s.chipActive]}
-              onPress={() => { setSuccessFilter(f.value); setPage(1); }}
-            >
-              <Text style={[s.chipText, successFilter === f.value && s.chipTextActive]}>{f.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Chips items={SUCCESS_FILTERS.map(f => ({ key: f.value === undefined ? 'all' : String(f.value), label: f.label }))}
+          value={successFilter === undefined ? 'all' : String(successFilter)}
+          onChange={value => { setSuccessFilter(value === 'all' ? undefined : value === 'true'); setPage(1); }} />
 
         <Text style={s.filterLabel}>DATE RANGE</Text>
-        <View style={s.filterRow}>
-          {DATE_RANGE_OPTIONS.map((d, idx) => (
-            <Pressable
-              key={d.label}
-              style={[s.chip, dateRangeIdx === idx && s.chipActive]}
-              onPress={() => { setDateRangeIdx(idx); setPage(1); }}
-            >
-              <Text style={[s.chipText, dateRangeIdx === idx && s.chipTextActive]}>{d.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Chips items={DATE_RANGE_OPTIONS.map((d, idx) => ({ key: String(idx), label: d.label }))}
+          value={String(dateRangeIdx)} onChange={value => { setDateRangeIdx(Number(value)); setPage(1); }} />
 
         <Text style={s.filterLabel}>SEARCH BY EMAIL</Text>
         <View style={s.searchRow}>
@@ -331,7 +298,7 @@ function LoginTab() {
             returnKeyType="search"
           />
           <Pressable style={s.searchBtn} onPress={() => { setEmailQuery(emailSearch.trim()); setPage(1); }}>
-            <Feather name="search" size={16} color="#fff" />
+            <Feather name="search" size={16} color={T.CARD} />
           </Pressable>
           {emailQuery ? (
             <Pressable style={s.clearBtn} onPress={() => { setEmailSearch(''); setEmailQuery(''); setPage(1); }}>
@@ -379,9 +346,9 @@ function LoginTab() {
 // ── Main screen ───────────────────────────────────────────────────────────────
 type LogTab = 'audit' | 'logins';
 
-const LOG_TABS: { key: LogTab; label: string; icon: string }[] = [
-  { key: 'audit',  label: 'Audit Log',      icon: 'list' },
-  { key: 'logins', label: 'Login History',  icon: 'log-in' },
+const LOG_TABS: { key: LogTab; label: string }[] = [
+  { key: 'audit',  label: 'Audit Log' },
+  { key: 'logins', label: 'Login History' },
 ];
 
 export default function DirectorSecurityLogScreen() {
@@ -390,22 +357,9 @@ export default function DirectorSecurityLogScreen() {
   return (
     <DirectorStandaloneScreen title="Security Log" subtitle="Audit events & login history">
       {/* Tab bar */}
-      <View style={s.tabBar}>
-        {LOG_TABS.map(t => {
-          const active = activeTab === t.key;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => { Haptics.selectionAsync(); setActiveTab(t.key); }}
-              style={[s.tabItem, active && s.tabItemActive]}
-            >
-              <Feather name={t.icon as any} size={15} color={active ? NAVY : MUTED} />
-              <Text style={[s.tabLabel, { color: active ? NAVY : MUTED, fontWeight: active ? '700' : '400' }]}>
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View style={{ paddingHorizontal: 18, paddingTop: 8 }}>
+        <Tabs items={LOG_TABS.map(t => ({ key: t.key, label: t.label }))} value={activeTab}
+          onChange={tab => { Haptics.selectionAsync(); setActiveTab(tab); }} />
       </View>
 
       {activeTab === 'audit'  ? <AuditTab /> : <LoginTab />}
@@ -414,24 +368,13 @@ export default function DirectorSecurityLogScreen() {
 }
 
 const s = StyleSheet.create({
-  tabBar:   { flexDirection: 'row', backgroundColor: CARD, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: BORDER },
-  tabItem:  { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12 },
-  tabItemActive: { borderBottomWidth: 2, borderBottomColor: NAVY },
-  tabLabel: { fontSize: 14 },
-
   filterSection: { backgroundColor: CARD, borderBottomWidth: 1, borderBottomColor: BORDER, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   filterLabel:   { fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 0.8, marginBottom: 6, marginTop: 4 },
-  filterRow:     { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   searchRow:     { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   searchInput:   { flex: 1, height: 36, borderRadius: 8, borderWidth: 1, borderColor: BORDER, paddingHorizontal: 10, fontSize: 14, color: TEXT, backgroundColor: BG },
   searchBtn:     { width: 36, height: 36, borderRadius: 8, backgroundColor: NAVY, alignItems: 'center', justifyContent: 'center' },
   clearBtn:      { width: 36, height: 36, borderRadius: 8, backgroundColor: BORDER, alignItems: 'center', justifyContent: 'center' },
-  chip:          { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
-  chipActive:    { backgroundColor: NAVY, borderColor: NAVY },
-  chipText:      { fontSize: 13, color: TEXT },
-  chipTextActive:{ color: '#fff' },
-
-  card:       { flexDirection: 'row', backgroundColor: CARD, borderRadius: 12, padding: 14, marginBottom: 10, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  card:       { flexDirection: 'row', backgroundColor: CARD, borderRadius: T.RADIUS.card, padding: 14, marginBottom: 10, ...T.SHADOW },
   dot:        { width: 8, height: 8, borderRadius: 4, marginTop: 5, marginRight: 12 },
   cardBody:   { flex: 1 },
   cardRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 2 },
@@ -439,7 +382,7 @@ const s = StyleSheet.create({
   dateText:   { fontSize: 12, color: MUTED },
   actorText:  { fontSize: 13, color: TEXT, marginBottom: 2 },
   metaText:   { fontSize: 12, color: MUTED, marginTop: 1 },
-  detailsBox: { marginTop: 8, backgroundColor: '#F9FAFB', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: BORDER },
+  detailsBox: { marginTop: 8, backgroundColor: T.RAISED, borderRadius: T.RADIUS.control, padding: 10, borderWidth: 1, borderColor: BORDER },
   detailsLabel:{ fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 0.6, marginBottom: 4, marginTop: 6 },
   detailsJson: { fontSize: 11, color: TEXT, fontFamily: 'monospace', lineHeight: 16 },
 

@@ -3,9 +3,9 @@ import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import InlineCalendarPicker from '@/components/InlineCalendarPicker';
-import { s } from './reportStyles';
-import { BLUE, BG, CARD, BORDER, TEXT, MUTED } from './directorColors';
 import { toYMD } from './reportHelpers';
+import { Chips } from './kit';
+import { BLUE, BG, CARD, BORDER, TEXT, MUTED } from './kit/theme';
 
 export type RangePreset = 'today' | 'week' | 'month' | 'custom';
 export interface DateRange { from: string; to: string }
@@ -60,32 +60,22 @@ export default function ReportDateRangePicker({ preset, range, onPreset, onCusto
   }
 
   return (
-    <View style={s.drpContainer}>
-      <View style={s.drpRow}>
-        {PRESETS.map(p => (
-          <Pressable
-            key={p.key}
-            onPress={() => { Haptics.selectionAsync(); onPreset(p.key); }}
-            style={[s.drpChip, preset === p.key && s.drpChipActive]}
-          >
-            <Text style={[s.drpChipText, preset === p.key && s.drpChipTextActive]}>{p.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+    <View style={{ gap: 10 }}>
+      <Chips items={PRESETS} value={preset} onChange={key => { Haptics.selectionAsync(); onPreset(key); }} />
 
       {preset === 'custom' && (
         <>
-          <View style={s.drpCustomRow}>
-            <Pressable style={s.drpDateBtn} onPress={() => { Haptics.selectionAsync(); setShowFromCal(true); }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: BG, borderRadius: 13, paddingHorizontal: 10, paddingVertical: 9, borderWidth: 1, borderColor: BORDER }} onPress={() => { Haptics.selectionAsync(); setShowFromCal(true); }}>
               <Feather name="calendar" size={13} color={BLUE} />
-              <Text style={[s.drpDateText, !range.from && { color: MUTED }]}>
+              <Text style={{ flex: 1, fontSize: 13, fontWeight: '500', color: range.from ? TEXT : MUTED }}>
                 {range.from ? fmtLabel(range.from) : 'From date'}
               </Text>
             </Pressable>
-            <Text style={s.drpSep}>→</Text>
-            <Pressable style={s.drpDateBtn} onPress={() => { Haptics.selectionAsync(); setShowToCal(true); }}>
+            <Text style={{ fontSize: 14, color: MUTED, fontWeight: '600' }}>→</Text>
+            <Pressable style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: BG, borderRadius: 13, paddingHorizontal: 10, paddingVertical: 9, borderWidth: 1, borderColor: BORDER }} onPress={() => { Haptics.selectionAsync(); setShowToCal(true); }}>
               <Feather name="calendar" size={13} color={BLUE} />
-              <Text style={[s.drpDateText, !range.to && { color: MUTED }]}>
+              <Text style={{ flex: 1, fontSize: 13, fontWeight: '500', color: range.to ? TEXT : MUTED }}>
                 {range.to ? fmtLabel(range.to) : 'To date'}
               </Text>
             </Pressable>

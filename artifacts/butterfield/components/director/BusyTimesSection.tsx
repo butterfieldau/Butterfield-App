@@ -4,7 +4,7 @@ import { View, Text } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { s } from './reportStyles';
-import { AMBER, BORDER, NAVY, MUTED, TEXT } from './directorColors';
+import { AMBER, BORDER, NAVY, MUTED, TEXT, BLUE, CARD } from './kit/theme';
 import { fmtHour } from './reportHelpers';
 import ReportSectionHeader from './ReportSectionHeader';
 import EmptyState from './EmptyState';
@@ -44,12 +44,12 @@ export default function BusyTimesSection({ from, to }: { from: string; to: strin
                 const intensity = b.avgPerDay / maxAvg;
                 const bg = b.orderCount === 0
                   ? BORDER
-                  : `rgba(20, 147, 255, ${Math.max(0.12, intensity)})`;
+                  : `${BLUE}${Math.round(Math.max(0.12, intensity) * 255).toString(16).padStart(2, '0')}`;
                 return (
                   <View key={b.hour} style={s.heatCell}>
                     <View style={[s.heatBlock, { backgroundColor: bg }]}>
                       {b.avgPerDay > 0 && (
-                        <Text style={[s.heatCount, { color: intensity > 0.5 ? '#fff' : TEXT }]}>
+                        <Text style={[s.heatCount, { color: intensity > 0.5 ? CARD : TEXT }]}>
                           {b.avgPerDay}
                         </Text>
                       )}

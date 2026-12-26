@@ -2,8 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
-  ScrollView, Text, TextInput, View,
+  Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View,
 } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -14,19 +13,10 @@ function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): st
   return fallback;
 }
 import type { DirectorUserSummary } from '@/lib/api';
-import { BG } from './directorColors';
-import { styles } from './settingsStyles';
-
-const BLUE   = '#1493FF';
-const BORDER = '#E5E7EB';
-const MUTED  = '#8E8E93';
-const TEXT   = '#1C1C1E';
-const RED    = '#EF4444';
-const PURPLE = '#7C3AED';
+import { BG, BORDER, CARD, MUTED, RED, TEXT } from './kit/theme';
+import { Button, Card, Empty, FormCard, Loading, Notice, Row, TextField } from './kit';
 
 interface DirectorFormData { name: string; email: string; password: string; }
-type DirectorFormFieldKey = keyof DirectorFormData;
-
 export function DirectorsTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
@@ -71,88 +61,43 @@ export function DirectorsTab() {
     ]);
   };
 
-  if (isLoading) return <View style={styles.center}><ActivityIndicator color={BLUE} /></View>;
+  if (isLoading) return <Loading />;
 
   return (
     <>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <View style={[styles.card, { backgroundColor: '#F5F3FF', borderColor: PURPLE + '30' }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Feather name="shield" size={16} color={PURPLE} />
-            <Text style={{ fontSize: 13, fontWeight: '600', color: PURPLE }}>Master Account Controls</Text>
-          </View>
-          <Text style={{ fontSize: 12, fontWeight: '400', color: '#6D28D9', lineHeight: 18 }}>
-            Directors have full access to all store management features, but cannot add or remove other directors. Only the master account can manage directors.
-          </Text>
-        </View>
-
-        <Pressable onPress={() => { Haptics.selectionAsync(); setCreateModal(true); }}
-          style={[styles.addBtn, { backgroundColor: PURPLE }]}>
-          <Feather name="user-plus" size={18} color="#fff" />
-          <Text style={styles.addBtnText}>Add Director</Text>
-        </Pressable>
-
-        {directors.length === 0 ? (
-          <View style={styles.center}>
-            <Feather name="users" size={40} color={BORDER} />
-            <Text style={styles.emptyText}>No directors yet. Add one above.</Text>
-          </View>
-        ) : (
-          directors.map((d) => (
-            <View key={d.id} style={styles.card}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: TEXT }}>{d.name}</Text>
-                  <Text style={{ fontSize: 12, fontWeight: '400', color: MUTED, marginTop: 2 }}>{d.email}</Text>
-                  <View style={[styles.chip, { backgroundColor: PURPLE + '18', borderColor: PURPLE + '40', alignSelf: 'flex-start', marginTop: 6 }]}>
-                    <Text style={[styles.chipText, { color: PURPLE }]}>DIRECTOR</Text>
-                  </View>
-                </View>
-                <Pressable onPress={() => handleDelete(d.id, d.name)} style={{ padding: 6 }}>
-                  <Feather name="trash-2" size={18} color={RED} />
-                </Pressable>
-              </View>
-            </View>
-          ))
-        )}
+      <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        <Notice tone="blue" icon="shield" text="Master account controls. Directors can manage store tools, but only a master can add or remove directors." />
+        <Button title="Add director" icon="user-plus" onPress={() => { Haptics.selectionAsync(); setCreateModal(true); }} />
+        <Card>
+          {directors.length === 0 ? <Empty icon="users" title="No directors yet" text="Add a director account to grant portal access." /> :
+            directors.map((d, index) => (
+              <Row key={d.id} title={d.name} subtitle={d.email} avatar={d.name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()}
+                first={index === 0} badge={{ label: 'Director', tone: 'blue' }}
+                right={<Pressable onPress={() => handleDelete(d.id, d.name)} accessibilityRole="button" accessibilityLabel={`Remove ${d.name}`}>
+                  <Feather name="trash-2" size={17} color={RED} />
+                </Pressable>} />
+            ))}
+        </Card>
       </ScrollView>
 
       <Modal visible={createModal} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setCreateModal(false)}>
         <View style={{ flex: 1, backgroundColor: BG }}>
-          <View style={[styles.modalHeader, { borderBottomColor: BORDER }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: BORDER, backgroundColor: CARD }}>
             <Pressable onPress={() => setCreateModal(false)}>
-              <Text style={[styles.modalCancel, { color: MUTED }]}>Cancel</Text>
+              <Text style={{ color: MUTED, fontSize: 14, fontWeight: '600' }}>Cancel</Text>
             </Pressable>
-            <Text style={styles.modalTitle}>New Director</Text>
-            <Pressable onPress={handleCreate} disabled={creating}>
-              {creating ? <ActivityIndicator color={BLUE} size="small" /> :
-                <Text style={[styles.modalSave, { color: BLUE }]}>Create</Text>}
-            </Pressable>
+            <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '700', color: TEXT }}>New Director</Text>
+            <View style={{ width: 48 }} />
           </View>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-            <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 60 }}>
-              <View style={[styles.card, { backgroundColor: '#F5F3FF', borderColor: PURPLE + '30' }]}>
-                <Text style={{ fontSize: 13, fontWeight: '500', color: '#6D28D9', lineHeight: 18 }}>
-                  Directors have the same access as this master account, except they cannot manage other directors.
-                </Text>
-              </View>
-              {[
-                { label: 'Full Name', key: 'name',     placeholder: 'Jane Smith' },
-                { label: 'Email',     key: 'email',    placeholder: 'jane@butterfield.com.au' },
-                { label: 'Password',  key: 'password', placeholder: 'Min 8 characters' },
-              ].map(field => (
-                <View key={field.key} style={{ gap: 6 }}>
-                  <Text style={styles.fieldLabel}>{field.label}</Text>
-                  <TextInput
-                    value={form[field.key as DirectorFormFieldKey]}
-                    onChangeText={v => setForm(p => ({ ...p, [field.key]: v }))}
-                    placeholder={field.placeholder}
-                    placeholderTextColor={MUTED}
-                    secureTextEntry={field.key === 'password'}
-                    style={[styles.input, { color: TEXT, borderColor: BORDER }]}
-                  />
-                </View>
-              ))}
+            <ScrollView contentContainerStyle={{ padding: 18, gap: 14, paddingBottom: 100 }}>
+              <Notice tone="blue" icon="shield" text="Directors get store management access. Only master accounts can manage directors." />
+              <FormCard title="Account details">
+                <TextField label="Full name" value={form.name} onChangeText={name => setForm(current => ({ ...current, name }))} autoCapitalize="words" />
+                <TextField label="Email address" value={form.email} onChangeText={email => setForm(current => ({ ...current, email }))} keyboardType="email-address" autoCapitalize="none" />
+                <TextField label="Password (min. 8 characters)" value={form.password} onChangeText={password => setForm(current => ({ ...current, password }))} secureTextEntry autoComplete="new-password" />
+              </FormCard>
+              <Button title="Create director" onPress={handleCreate} loading={creating} disabled={creating} />
             </ScrollView>
           </KeyboardAvoidingView>
         </View>

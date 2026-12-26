@@ -2,18 +2,18 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Modal, Pressable, ScrollView,
+  Alert, Modal, Pressable, ScrollView,
   Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { 
-  BG, SURFACE, SURFACE_RAISED, BORDER, 
-  TEXT, TEXT_MUTED, TEXT_FAINT, 
-  BRAND, BRAND_DIM, BRAND_TEXT_ON,
-  GREEN, AMBER, RED, BLUE
-} from './commandCenterColors';
+import * as T from './kit/theme';
+import { Button } from './kit';
+const BG = T.BG, SURFACE = T.CARD, SURFACE_RAISED = T.RAISED, BORDER = T.BORDER;
+const TEXT = T.TEXT, TEXT_MUTED = T.MUTED, TEXT_FAINT = T.FAINT;
+const BRAND = T.BLUE, BRAND_DIM = T.BLUE_SOFT, BRAND_TEXT_ON = T.CARD;
+const AMBER = T.AMBER, RED = T.RED;
 
 interface EditItem {
   productId: string;
@@ -132,7 +132,7 @@ export function EditWholesaleOrderSheet({ order, visible, onClose, onSaved }: {
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: BG }}>
         {/* Header */}
-        <View style={{ backgroundColor: '#0D131C', paddingTop: insets.top + 8, paddingBottom: 12, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: BORDER, flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ backgroundColor: T.NAVY_SOFT, paddingTop: insets.top + 8, paddingBottom: 12, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: BORDER, flexDirection: 'row', alignItems: 'center' }}>
           <Pressable onPress={onClose} style={{ padding: 6, marginRight: 8 }}>
             <Feather name="x" size={20} color={TEXT} />
           </Pressable>
@@ -280,14 +280,14 @@ export function EditWholesaleOrderSheet({ order, visible, onClose, onSaved }: {
         {/* Save button */}
         {isEditable && (
           <View style={{ padding: 16, paddingBottom: insets.bottom + 8, backgroundColor: BG, borderTopWidth: 1, borderTopColor: BORDER }}>
-            <Pressable
+            <Button
+              title={saving ? 'Saving…' : 'Save Changes'}
+              icon="check"
               onPress={handleSave}
               disabled={saving}
-              style={{ height: 52, borderRadius: 14, backgroundColor: saving ? TEXT_MUTED : GREEN, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}
-            >
-              {saving ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="check" size={18} color={BRAND_TEXT_ON} />}
-              <Text style={{ color: BRAND_TEXT_ON, fontWeight: '700', fontSize: 16 }}>{saving ? 'Saving…' : 'Save Changes'}</Text>
-            </Pressable>
+              loading={saving}
+              style={{ minHeight: 52, borderRadius: 14 }}
+            />
           </View>
         )}
       </View>

@@ -3,7 +3,7 @@ import { View, Text } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { s } from './reportStyles';
-import { NAVY, BLUE } from './directorColors';
+import { NAVY, BLUE } from './kit/theme';
 import { fmtAUD } from './reportHelpers';
 import ReportSectionHeader from './ReportSectionHeader';
 import HBar from './HBar';

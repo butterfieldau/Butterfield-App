@@ -1,8 +1,5 @@
 import { StyleSheet } from 'react-native';
-import {
-  BG, CARD, TEXT, MUTED, BORDER, NAVY,
-  GLASS_BG, GLASS_BORDER,
-} from './directorColors';
+import * as T from './kit/theme';
 
 export const styles = StyleSheet.create({
   filterChip:     { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1 },
@@ -10,26 +7,25 @@ export const styles = StyleSheet.create({
   dateTab:        { flex: 1, alignItems: 'center', paddingVertical: 12 },
   dayChip:        { alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, minWidth: 80 },
   orderCard:      { marginBottom: 10 },
-  orderCardAccent:{ borderRadius: 16, padding: 14, borderWidth: 1, borderColor: GLASS_BORDER, backgroundColor: GLASS_BG,
-                    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 14, elevation: 3 },
+  orderCardAccent:{ borderRadius: T.RADIUS.card, padding: 14, borderWidth: 1, borderColor: T.BORDER, backgroundColor: T.CARD, ...T.SHADOW },
   orderCardTop:   { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  orderId:        { fontSize: 14, fontWeight: '700', color: TEXT },
+  orderId:        { fontSize: 14, fontWeight: '700', color: T.NAVY },
   printMiniBtn:   { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
-  printMiniBtnTxt:{ color: '#fff', fontWeight: '600', fontSize: 10 },
+  printMiniBtnTxt:{ color: T.CARD, fontWeight: '600', fontSize: 10 },
   sectionHeader:  { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, marginTop: 4 },
-  sectionHeaderText: { fontSize: 16, fontWeight: '700', color: TEXT, flex: 1 },
+  sectionHeaderText: { fontSize: 16, fontWeight: '700', color: T.NAVY, flex: 1 },
   emptySection:   { alignItems: 'center', paddingVertical: 28, gap: 8 },
-  emptyText:      { color: MUTED, fontWeight: '400', fontSize: 14 },
-  modalHeader:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
-  modalTitle:     { fontSize: 17, fontWeight: '700', color: TEXT },
-  closeBtn:       { width: 36, height: 36, borderRadius: 18, backgroundColor: BG, alignItems: 'center', justifyContent: 'center' },
-  section:        { backgroundColor: GLASS_BG, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: GLASS_BORDER, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 14, elevation: 3 },
-  sectionLabel:   { fontSize: 11, fontWeight: '600', color: MUTED, textTransform: 'uppercase', letterSpacing: 0.5 },
+  emptyText:      { color: T.MUTED, fontWeight: '400', fontSize: 14 },
+  modalHeader:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: T.BORDER },
+  modalTitle:     { fontSize: 17, fontWeight: '700', color: T.NAVY },
+  closeBtn:       { width: 36, height: 36, borderRadius: 18, backgroundColor: T.BG, alignItems: 'center', justifyContent: 'center' },
+  section:        { backgroundColor: T.CARD, borderRadius: T.RADIUS.card, padding: 16, borderWidth: 1, borderColor: T.BORDER, ...T.SHADOW },
+  sectionLabel:   { fontSize: 11, fontWeight: '600', color: T.MUTED, textTransform: 'uppercase', letterSpacing: 0.5 },
   statusPill:     { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, alignSelf: 'flex-start' },
   statusPillText: { fontSize: 13, fontWeight: '600' },
   updateStatusBtn:{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12 },
   printBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, marginHorizontal: 16, marginTop: 2 },
   detailRow:      { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  detailText:     { color: TEXT, fontWeight: '400', fontSize: 14, lineHeight: 20 },
+  detailText:     { color: T.TEXT, fontWeight: '400', fontSize: 14, lineHeight: 20 },
   itemRow:        { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingVertical: 10, gap: 8 },
 });

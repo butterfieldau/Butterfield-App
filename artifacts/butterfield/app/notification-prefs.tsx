@@ -8,6 +8,7 @@ import {
 import { useFocusStatusBar } from '@/hooks/useScrollStatusBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { LoggedOutAccountPrompt } from '@/components/LoggedOutAccountPrompt';
@@ -152,17 +153,7 @@ function NotificationPrefsContent() {
     }
   };
 
-  return (
-    <View style={{ flex: 1, backgroundColor: BG }}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
-      <View style={[s.header, { paddingTop: insets.top + 14, borderBottomColor: BORDER }]}>
-        <Pressable onPress={() => router.back()} style={s.backBtn}>
-          <Feather name="arrow-left" size={22} color={TEXT} />
-        </Pressable>
-        <Text style={s.headerTitle}>Notifications</Text>
-        <View style={{ width: 38 }} />
-      </View>
-
+  const content = (
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 48 }}
         showsVerticalScrollIndicator={false}
@@ -232,6 +223,25 @@ function NotificationPrefsContent() {
           Preferences are saved automatically and sync across your devices.
         </Text>
       </ScrollView>
+  );
+
+  // Directors and managers get the Director page header; everyone else keeps theirs.
+  if (user?.role === 'director' || user?.role === 'master' || user?.role === 'manager') {
+    return <DirectorStandaloneScreen title="Notifications">{content}</DirectorStandaloneScreen>;
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: BG }}>
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <View style={[s.header, { paddingTop: insets.top + 14, borderBottomColor: BORDER }]}>
+        <Pressable onPress={() => router.back()} style={s.backBtn}>
+          <Feather name="arrow-left" size={22} color={TEXT} />
+        </Pressable>
+        <Text style={s.headerTitle}>Notifications</Text>
+        <View style={{ width: 38 }} />
+      </View>
+
+      {content}
     </View>
   );
 }

@@ -48,7 +48,7 @@ export default function DateField({
           </Text>
           <Feather name="calendar" size={14} color={BLUE} />
         </Pressable>
-        {value && (
+        {!!(value) && (
           <Pressable onPress={clear} hitSlop={8}>
             <Feather name="x-circle" size={16} color={MUTED} />
           </Pressable>
@@ -75,7 +75,7 @@ export default function DateField({
               }}
               accentColor={BLUE}
             />
-            {value && (
+            {!!(value) && (
               <Pressable
                 onPress={clear}
                 style={{ marginTop: 12, alignItems: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: BORDER }}
