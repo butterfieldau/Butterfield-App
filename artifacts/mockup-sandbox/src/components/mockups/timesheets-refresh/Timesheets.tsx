@@ -9,7 +9,7 @@ const SHIFTS = [
 ] as const;
 
 const TILES = [
-  { icon: Clock, value: '82h', label: 'Hours', tone: 'bg-[#E4F4FD] text-[#0A75B5]' },
+  { icon: Clock, value: '82h', label: 'Hours', tone: 'bg-[#E0F5FD] text-[#00ADEE]' },
   { icon: DollarSign, value: '$2,378', label: 'Owing', tone: 'bg-[#E3F7EC] text-[#067647]' },
   { icon: ListChecks, value: '13', label: 'Shifts', tone: 'bg-[#FEF3E2] text-[#B54708]' },
 ];
@@ -29,7 +29,7 @@ export function Timesheets() {
           </div>
         ))}
       </div>
-      <button className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#0A75B5] text-[14px] font-bold text-white">
+      <button className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#00ADEE] text-[14px] font-bold text-white">
         <CheckCheck size={18} />Approve 2 pending
       </button>
       <div className="mt-3 grid grid-cols-3 rounded-2xl bg-[#E9EDF3] p-1">
@@ -47,7 +47,7 @@ export function Timesheets() {
             end={<div className="flex flex-col items-end gap-1"><b className="text-[13px]">{s.hours}</b><Pill tone={s.status === 'Approved' ? 'green' : 'amber'}>{s.status}</Pill></div>} />
         ))}
       </List>
-      <button className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#E4F4FD] text-[14px] font-bold text-[#0A75B5]">
+      <button className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#E0F5FD] text-[14px] font-bold text-[#00ADEE]">
         <Download size={17} />Export
       </button>
     </Screen>

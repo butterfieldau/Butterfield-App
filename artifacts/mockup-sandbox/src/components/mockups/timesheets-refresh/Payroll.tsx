@@ -24,7 +24,7 @@ export function Payroll() {
         </div>
       </div>
       <button onClick={() => setFinalized(true)} disabled={finalized}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#0A75B5] text-[14px] font-bold text-white disabled:opacity-40">
+        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#00ADEE] text-[14px] font-bold text-white disabled:opacity-40">
         <CheckCircle2 size={18} />{finalized ? 'Payroll finalized' : 'Review and finalize payroll'}
       </button>
       <Section title="Staff pay" meta="$2,378.00" />
@@ -40,7 +40,7 @@ export function Payroll() {
         <Line label="Net payroll (est.)" value="$1,902.40" />
         <Line label="Superannuation" value="$285.36" />
       </List>
-      <button disabled={!finalized} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#E4F4FD] text-[14px] font-bold text-[#0A75B5] disabled:opacity-50">
+      <button disabled={!finalized} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#E0F5FD] text-[14px] font-bold text-[#00ADEE] disabled:opacity-50">
         <Download size={17} />Download pay slips
       </button>
     </Screen>

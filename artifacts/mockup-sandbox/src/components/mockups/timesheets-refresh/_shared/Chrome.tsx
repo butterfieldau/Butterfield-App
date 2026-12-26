@@ -26,7 +26,7 @@ export function Screen({ title, subtitle, action, active, children }: {
       </div>
       <nav className="mx-3 mb-3 grid grid-cols-3 rounded-[26px] bg-white p-1.5 shadow-[0_8px_28px_rgba(16,37,63,0.12)]">
         {TABS.map(({ label, icon: Icon }) => (
-          <div key={label} className={`flex flex-col items-center gap-1 rounded-[20px] py-2 text-[11px] font-semibold ${label === active ? 'bg-[#E4F4FD] text-[#0A75B5]' : 'text-[#667085]'}`}>
+          <div key={label} className={`flex flex-col items-center gap-1 rounded-[20px] py-2 text-[11px] font-semibold ${label === active ? 'bg-[#E0F5FD] text-[#00ADEE]' : 'text-[#667085]'}`}>
             <Icon size={20} strokeWidth={2} />
             {label}
           </div>
@@ -40,7 +40,7 @@ export function WeekBar() {
   return (
     <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-2 py-2">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F6F9]"><ChevronLeft size={18} /></span>
-      <span className="text-center text-[14px] font-bold">21 – 27 Dec<span className="block text-[11px] font-semibold text-[#0A75B5]">This week</span></span>
+      <span className="text-center text-[14px] font-bold">21 – 27 Dec<span className="block text-[11px] font-semibold text-[#00ADEE]">This week</span></span>
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F6F9]"><ChevronRight size={18} /></span>
     </div>
   );
@@ -62,7 +62,7 @@ export function List({ children }: { children: ReactNode }) {
 const TONES = {
   green: 'bg-[#E3F7EC] text-[#067647]',
   amber: 'bg-[#FEF3E2] text-[#B54708]',
-  blue: 'bg-[#E4F4FD] text-[#0A75B5]',
+  blue: 'bg-[#E0F5FD] text-[#00ADEE]',
 };
 
 export function Pill({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {

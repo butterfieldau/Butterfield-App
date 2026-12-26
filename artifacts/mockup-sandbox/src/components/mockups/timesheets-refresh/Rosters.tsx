@@ -25,7 +25,7 @@ export function Rosters() {
         <div className="mt-4 grid grid-cols-7 gap-1">
           {DAYS.map((label, i) => (
             <button key={label} onClick={() => setDay(i)} aria-pressed={day === i}
-              className={`flex flex-col items-center rounded-2xl py-2 ${day === i ? 'bg-[#0A75B5] text-white' : 'text-[#101828]'}`}>
+              className={`flex flex-col items-center rounded-2xl py-2 ${day === i ? 'bg-[#00ADEE] text-white' : 'text-[#101828]'}`}>
               <span className={`text-[10px] font-semibold ${day === i ? 'text-white' : 'text-[#5F6B7C]'}`}>{label}</span>
               <span className="text-[16px] font-extrabold">{21 + i}</span>
             </button>
@@ -33,8 +33,8 @@ export function Rosters() {
         </div>
       </div>
       <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-        <button className={`${primary} bg-[#0A75B5] text-white`}><Plus size={17} />Add shift</button>
-        <button className={`${primary} bg-[#E4F4FD] px-4 text-[#0A75B5]`}><Users size={17} />Bulk add</button>
+        <button className={`${primary} bg-[#00ADEE] text-white`}><Plus size={17} />Add shift</button>
+        <button className={`${primary} bg-[#E0F5FD] px-4 text-[#00ADEE]`}><Users size={17} />Bulk add</button>
       </div>
       <Section title="Today’s shifts" meta="3 shifts" />
       <List>
