@@ -17,8 +17,8 @@
   "dependencies": {
     "@workspace/db": "workspace:*",
     "drizzle-orm": "catalog:",
-    "jimp": "^1.6.1",
-    "stripe": "^22.1.0"
+    "jimp": "^1.7.0",
+    "stripe": "^22.6.2"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -11,14 +11,14 @@
   },
   "private": true,
   "devDependencies": {
-    "@playwright/test": "^1.61.1",
-    "prettier": "^3.8.1",
-    "typescript": "~5.9.2"
+    "@playwright/test": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "jsonwebtoken": "^9.0.3",
-    "stripe": "^22.1.0",
+    "stripe": "^22.6.2",
     "stripe-replit-sync": "^1.0.0"
   }
 }

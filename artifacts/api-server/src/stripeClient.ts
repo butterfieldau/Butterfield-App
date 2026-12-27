@@ -1,6 +1,10 @@
 import Stripe from 'stripe';
 import { StripeSync } from 'stripe-replit-sync';
 
+// Keep the API version aligned with the mobile Stripe SDK; Stripe's generated
+// type only accepts the newest version published with the installed SDK.
+export const STRIPE_API_VERSION = '2026-04-22.dahlia' as Stripe.LatestApiVersion;
+
 async function fetchCredentialsForEnv(
   hostname: string,
   xReplitToken: string,
@@ -69,7 +73,7 @@ async function getCredentials(): Promise<{ publishableKey: string; secretKey: st
 // WARNING: Never cache this client — tokens expire.
 export async function getUncachableStripeClient(): Promise<Stripe> {
   const { secretKey } = await getCredentials();
-  return new Stripe(secretKey, { apiVersion: '2026-04-22.dahlia' });
+  return new Stripe(secretKey, { apiVersion: STRIPE_API_VERSION });
 }
 
 export async function getStripePublishableKey(): Promise<string | null> {

@@ -59,11 +59,19 @@ function Chip({
   );
 }
 
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+function Card({
+  children,
+  className = "",
+  style,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   return (
     <div
       className={`rounded-[20px] border bg-white ${className}`}
-      style={{ borderColor: BORDER, boxShadow: "0 1px 8px rgba(0,0,0,0.04)" }}
+      style={{ borderColor: BORDER, boxShadow: "0 1px 8px rgba(0,0,0,0.04)", ...style }}
     >
       {children}
     </div>

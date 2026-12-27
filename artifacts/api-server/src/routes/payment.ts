@@ -204,7 +204,7 @@ router.post('/payment-intent', async (req, res) => {
   }
 
   try {
-    const { getUncachableStripeClient } = await import('../stripeClient.js');
+    const { getUncachableStripeClient, STRIPE_API_VERSION } = await import('../stripeClient.js');
     const stripe = await getUncachableStripeClient();
     const customerId = await getOrCreateStripeCustomer(req.user!.id, req.user!.email, req.user!.name);
     const intent = await stripe.paymentIntents.create({
@@ -232,7 +232,7 @@ router.post('/payment-intent', async (req, res) => {
     if (req.body.priceAgreementId) await bindAgreementPayment(req.body.priceAgreementId, intent.id);
     const ephemeralKey = await stripe.ephemeralKeys.create(
       { customer: customerId },
-      { apiVersion: '2026-04-22.dahlia' },
+      { apiVersion: STRIPE_API_VERSION },
     );
     return res.json({
       clientSecret: intent.client_secret,
