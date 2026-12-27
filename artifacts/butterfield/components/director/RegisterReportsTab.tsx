@@ -146,7 +146,7 @@ function RegisterReportDetailModal({
   );
 }
 
-export default function RegisterReportsTab() {
+export default function RegisterReportsTab({ initialReportId }: { initialReportId?: string }) {
   const qc = useQueryClient();
   const [preset, setPreset] = useState<RangePreset>('week');
   const [customRange, setCustomRange] = useState<DateRange>(() => getPresetRange('week'));
@@ -155,7 +155,7 @@ export default function RegisterReportsTab() {
   const [closeMethod, setCloseMethod] = useState<'all' | 'manual' | 'auto'>('all');
   const [variance, setVariance] = useState<'all' | 'with_variance' | 'without_variance'>('all');
   const [activity, setActivity] = useState<'all' | 'meaningful' | 'empty'>('meaningful');
-  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(initialReportId ?? null);
   const [exporting, setExporting] = useState(false);
 
   const range = useMemo<DateRange>(() =>

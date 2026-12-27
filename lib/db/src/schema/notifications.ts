@@ -21,6 +21,7 @@ export const pushTokensTable = pgTable("push_tokens", {
 // notification types (public):  product_launch | order_ready | order_status | app_offer | reward_update | hours_change
 // notification types (staff):   new_roster | task_assigned | shift_reminder | urgent_notice | issue_update
 // notification types (wholesale):order_confirmed | order_ready | invoice_sent | cutoff_reminder | new_product
+// notification types (director):register_closure
 export const notificationLogsTable = pgTable("notification_logs", {
   id: text("id").primaryKey(),
   // null when broadcast to a role

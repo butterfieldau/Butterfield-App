@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { DirectorStandaloneScreen } from '@/components/DirectorStandaloneScreen';
 import {
@@ -17,8 +18,16 @@ const TABS = [
 type TabId = typeof TABS[number]['key'];
 
 export default function DirectorReportsScreen() {
-  const [tab, setTab] = useState<TabId>('Analytics');
+  const params = useLocalSearchParams<{ registerSessionId?: string | string[] }>();
+  const registerSessionId = Array.isArray(params.registerSessionId)
+    ? params.registerSessionId[0]
+    : params.registerSessionId;
+  const [tab, setTab] = useState<TabId>(registerSessionId ? 'Register Reports' : 'Analytics');
   const [showDownload, setShowDownload] = useState(false);
+
+  useEffect(() => {
+    if (registerSessionId) setTab('Register Reports');
+  }, [registerSessionId]);
 
   const openDownload = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -33,7 +42,9 @@ export default function DirectorReportsScreen() {
 
       {/* ── Content ───────────────────────────────────────────────────────── */}
       {tab === 'Analytics'        && <AnalyticsTab onDownloadPress={openDownload} />}
-      {tab === 'Register Reports' && <RegisterReportsTab />}
+      {tab === 'Register Reports' && (
+        <RegisterReportsTab key={registerSessionId ?? 'default'} initialReportId={registerSessionId} />
+      )}
       {tab === 'Export Centre'    && <ExportCentreTab onDownloadPress={openDownload} />}
 
       <DownloadReportModal visible={showDownload} onClose={() => setShowDownload(false)} />

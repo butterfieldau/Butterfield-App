@@ -225,7 +225,7 @@ Login screen has a **Demo accounts** strip with one-tap auto-fill for each role.
 
 ## Pending Items
 - **Stripe integration**: Connect via Replit Integrations → run `pnpm --filter @workspace/scripts run seed-products` to sync real Stripe products
-- **Push notifications**: expo-notifications scaffolded but not wired to backend
+- **Push notifications**: device token registration and backend sends are wired; register-closure and cash-discrepancy alerts go to director devices
 - **Invoice generation**: Wire `accountsEmail` to actual invoice email sending (Resend integration)
 
 ## Key Files

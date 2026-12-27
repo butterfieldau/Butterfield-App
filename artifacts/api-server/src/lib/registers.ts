@@ -11,6 +11,8 @@ import {
 } from '@workspace/db';
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { sydneyDateParts, sydneyStartOfDay } from './sydneyTime.js';
+import { notifyDirectorsOfRegisterClosure } from './registerClosureNotification.js';
+import { logger } from './logger.js';
 
 const REGISTER_AUTO_CLOSE_KEY = 'auto_close_register_enabled';
 const DEFAULT_REGISTER_AUTO_CLOSE_ENABLED = true;
@@ -775,7 +777,7 @@ export async function ensureAutoClosedRegisterSessions() {
     // whatever time the server happened to sweep them up (e.g. 3:59 AM).
     const closedAt = staleSession ? tradingDateEndUtc(session.tradingDate) : new Date();
 
-    await db
+    const [closedSession] = await db
       .update(registerSessionsTable)
       .set({
         closedAt,
@@ -785,8 +787,19 @@ export async function ensureAutoClosedRegisterSessions() {
         varianceNote: null,
         updatedAt: new Date(),
       })
-      .where(eq(registerSessionsTable.id, session.id));
+      .where(and(
+        eq(registerSessionsTable.id, session.id),
+        isNull(registerSessionsTable.closedAt),
+      ))
+      .returning({ id: registerSessionsTable.id });
+    if (!closedSession) continue;
     closedCount += 1;
+    try {
+      const report = await getRegisterSessionReport(session.id);
+      if (report) await notifyDirectorsOfRegisterClosure(report);
+    } catch (error) {
+      logger.warn({ error, registerSessionId: session.id }, 'Could not prepare automatic register closure notification');
+    }
   }
 
   return closedCount;

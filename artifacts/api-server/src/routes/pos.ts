@@ -93,6 +93,7 @@ import {
   startRegisterAutoCloseLoop,
   updateRegisterAutoCloseSetting,
 } from '../lib/registers.js';
+import { notifyDirectorsOfRegisterClosure } from '../lib/registerClosureNotification.js';
 import {
   attachLinklySessionToOrder,
   cancelTransaction as cancelLinklyTransaction,
@@ -687,6 +688,7 @@ router.post('/register/close', async (req, res) => {
       enforceVarianceApproval: req.body?.approvalSupported === true,
     });
     const report = await getRegisterSessionReport(session.id);
+    if (report) await notifyDirectorsOfRegisterClosure(report);
     return res.json({ data: report });
   } catch (error: any) {
     if (error?.message === 'REGISTER_SESSION_CLOSED') {
