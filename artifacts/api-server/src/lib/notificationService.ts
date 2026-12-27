@@ -72,7 +72,17 @@ async function resolveTokens(opts: SendNotificationOptions): Promise<string[]> {
 
   return [...new Set(rows
     .filter(row => opts.type !== 'director_broadcast' || promotionsAllowed(row.preferences))
+    .filter(row => opts.type !== 'register_closure' || registerClosureAlertsEnabled(row.preferences))
     .map(row => row.token).filter(t => Expo.isExpoPushToken(t)))];
+}
+
+function registerClosureAlertsEnabled(preferences: string | null): boolean {
+  if (!preferences) return true;
+  try {
+    return JSON.parse(preferences)?.registerClosureAlerts !== false;
+  } catch {
+    return true;
+  }
 }
 
 /**

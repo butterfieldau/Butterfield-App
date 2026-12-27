@@ -50,8 +50,10 @@ const DIRECTOR_PREFS: PrefItem[] = [
   { key: 'newOrders',     icon: 'shopping-bag', iconBg: '#E0F5FE', iconColor: BLUE,     title: 'New orders',        desc: 'All incoming customer orders.' },
   { key: 'wholesaleOrders',icon:'package',      iconBg: '#DCFCE7', iconColor: '#16A34A', title: 'Wholesale orders',  desc: 'New wholesale orders and applications.' },
   { key: 'staffAlerts',   icon: 'users',        iconBg: '#EDE9FE', iconColor: '#7C3AED', title: 'Staff alerts',      desc: 'Approvals, leave requests, issues.' },
+  { key: 'registerClosureAlerts', icon: 'bar-chart-2', iconBg: '#E0F5FE', iconColor: BLUE, title: 'Register closures', desc: 'Daily close totals and cash discrepancies.' },
   { key: 'announcements', icon: 'bell',         iconBg: '#FEF3C7', iconColor: '#D97706', title: 'Announcements',     desc: 'Store-wide notices and broadcasts.' },
 ];
+const MASTER_PREFS = DIRECTOR_PREFS.filter(item => item.key !== 'registerClosureAlerts');
 
 const WHOLESALE_PREFS: PrefItem[] = [
   { key: 'orderUpdates',  icon: 'refresh-cw',  iconBg: '#E0F5FE', iconColor: BLUE,     title: 'Order updates',     desc: 'Status changes on your wholesale orders.' },
@@ -62,7 +64,8 @@ const WHOLESALE_PREFS: PrefItem[] = [
 function getPrefConfig(role: string | undefined): PrefItem[] {
   if (role === 'staff')     return STAFF_PREFS;
   if (role === 'manager')   return MANAGER_PREFS;
-  if (role === 'director' || role === 'master') return DIRECTOR_PREFS;
+  if (role === 'director') return DIRECTOR_PREFS;
+  if (role === 'master')   return MASTER_PREFS;
   if (role === 'wholesale') return WHOLESALE_PREFS;
   return [];
 }

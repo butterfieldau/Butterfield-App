@@ -18,7 +18,7 @@ export const usersTable = pgTable("users", {
   // legacy field kept for backwards compat — mirrors status === 'active'
   isActive: text("is_active").notNull().default("true"),
   // notification preferences stored as JSON string:
-  // { orderUpdates, promotions, rewards, staffAlerts, wholesaleAlerts }
+  // { orderUpdates, promotions, rewards, staffAlerts, wholesaleAlerts, registerClosureAlerts }
   notificationPreferences: text("notification_preferences"),
   lastLogin: timestamp("last_login"),
   socialProvider: text("social_provider"),

@@ -314,6 +314,7 @@ router.get('/preferences', requireAuth, async (req, res) => {
     shiftAlerts: true,
     staffAlerts: true,
     wholesaleAlerts: true,
+    registerClosureAlerts: true,
   };
 
   try {

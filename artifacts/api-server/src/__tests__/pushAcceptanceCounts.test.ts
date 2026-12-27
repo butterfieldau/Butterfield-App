@@ -79,4 +79,24 @@ describe('push acceptance accounting', () => {
     await sendNotification({ ...options, type: 'order_update' });
     expect(state.push.mock.calls[0][0]).toHaveLength(2);
   });
+  it('honours the register-closure preference per director without affecting other alerts', async () => {
+    state.preferences = ['{"registerClosureAlerts":false}', null];
+    state.push.mockResolvedValue([{ status: 'ok' }]);
+
+    await sendNotification({ ...options, type: 'register_closure' });
+    expect(state.push.mock.calls[0][0].map((message: { to: string }) => message.to))
+      .toEqual(['ExponentPushToken[b]']);
+
+    state.push.mockClear();
+    await sendNotification({ ...options, type: 'order_update' });
+    expect(state.push.mock.calls[0][0]).toHaveLength(2);
+  });
+  it('keeps register-closure alerts enabled by default for existing users', async () => {
+    state.preferences = [null, '{"otherAlert":false}'];
+    state.push.mockResolvedValue([{ status: 'ok' }, { status: 'ok' }]);
+
+    await sendNotification({ ...options, type: 'register_closure' });
+
+    expect(state.push.mock.calls[0][0]).toHaveLength(2);
+  });
 });
