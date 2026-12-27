@@ -1,7 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
-import * as Sharing from 'expo-sharing';
 import React, { useState } from 'react';
 import {
   Alert, KeyboardAvoidingView, Modal, Platform,
@@ -11,6 +9,7 @@ import { getFreshAccessToken as getToken } from '@/lib/api';
 import { dl } from './reportStyles';
 import { BLUE, MUTED, CARD } from './kit/theme';
 import { toYMD, fmtDisplayDate } from './reportHelpers';
+import { downloadExportFile } from './downloadExportFile';
 import { Button } from './kit';
 
 const API_BASE = Platform.OS === 'web' ? '/api' : process.env.EXPO_PUBLIC_DOMAIN
@@ -51,38 +50,14 @@ export default function DownloadReportModal({ visible, onClose }: DownloadModalP
       const token    = await getToken();
       const url      = `${API_BASE}/director/reports/export?from=${fromStr}&to=${toStr}`;
       const filename = `butterfield-report-${fromStr}-to-${toStr}.xlsx`;
-      if (Platform.OS === 'web') {
-        const res = await fetch(url, { headers: { Authorization: `Bearer ${token ?? ''}` } });
-        if (!res.ok) throw new Error(await res.text());
-        const blob   = await res.blob();
-        const objUrl = URL.createObjectURL(blob);
-        const a      = document.createElement('a');
-        a.href = objUrl; a.download = filename;
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        URL.revokeObjectURL(objUrl);
-      } else {
-        const res2 = await fetch(url, { headers: { Authorization: `Bearer ${token ?? ''}` } });
-        if (!res2.ok) throw new Error(await res2.text());
-        const buf = await res2.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        const binary = Array.from(bytes).map(b => String.fromCharCode(b)).join('');
-        const base64data = btoa(binary);
-        const cacheDir = ((FileSystem as any).cacheDirectory ?? (FileSystem as any).documentDirectory ?? '') as string;
-        const fileUri = cacheDir + filename;
-        await FileSystem.writeAsStringAsync(fileUri, base64data, {
-          encoding: 'base64' as any,
-        });
-        const canShare = await Sharing.isAvailableAsync();
-        if (canShare) {
-          await Sharing.shareAsync(fileUri, {
-            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            dialogTitle: 'Save Butterfield Report',
-            UTI: 'com.microsoft.excel.xlsx',
-          });
-        } else {
-          Alert.alert('File Saved', `Saved to: ${fileUri}`);
-        }
-      }
+      const result = await downloadExportFile({
+        url,
+        token,
+        filename,
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        title: 'Save Butterfield Report',
+      });
+      if (!result.shared && result.uri) Alert.alert('File Saved', `Saved to: ${result.uri}`);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onClose();
     } catch (e: any) {

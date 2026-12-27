@@ -1,11 +1,14 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import ExcelJS from 'exceljs';
-import { and, gte, lte, eq, desc } from 'drizzle-orm';
+import { and, gte, lte, eq, desc, sql } from 'drizzle-orm';
 import {
   db, ordersTable, usersTable, wholesaleOrdersTable, wholesaleAccountsTable,
+  staffShiftsTable, staffProfilesTable, staffWastageTable,
+  customerProfilesTable, loyaltyTransactionsTable,
 } from '@workspace/db';
 import { requireRole } from '../middlewares/auth.js';
 import { requireManagerPermission } from '../middlewares/managerPermission.js';
+import { listRegisterSessionReports } from '../lib/registers.js';
 
 const router = Router();
 
@@ -100,19 +103,68 @@ function addWorksheetWithTabColor(wb: ExcelJS.Workbook, name: string, tabColor: 
   return ws;
 }
 
+function isValidYmd(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function sydneyBoundary(dateStr: string, endOfDay: boolean): Date {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const hour = endOfDay ? 23 : 0;
+  const minute = endOfDay ? 59 : 0;
+  const second = endOfDay ? 59 : 0;
+  const probe = new Date(Date.UTC(year, month - 1, day, 2));
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Australia/Sydney',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).formatToParts(probe);
+  const get = (type: string) => {
+    const value = Number(parts.find(part => part.type === type)?.value ?? 0);
+    return type === 'hour' ? value % 24 : value;
+  };
+  const localAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  const offsetMs = localAsUtc - probe.getTime();
+  return new Date(Date.UTC(year, month - 1, day, hour, minute, endOfDay ? 59 : 0, endOfDay ? 999 : 0) - offsetMs);
+}
+
+function parseExportRange(from: unknown, to: unknown) {
+  if (typeof from !== 'string' || typeof to !== 'string' ||
+    !isValidYmd(from) || !isValidYmd(to) || from > to) return null;
+  return {
+    from,
+    to,
+    fromDate: sydneyBoundary(from, false),
+    toDate: sydneyBoundary(to, true),
+  };
+}
+
+function csvCell(value: unknown): string {
+  if (value == null) return '';
+  let text = value instanceof Date ? fmtDateTime(value) : String(value);
+  if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function sendCsv(res: Response, filename: string, headers: string[], rows: unknown[][]) {
+  const content = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.send(`\uFEFF${content}`);
+}
+
 router.get('/reports/export', requireRole('director', 'master', 'manager'), requireManagerPermission('reports'), async (req, res) => {
   const { from, to } = req.query as { from?: string; to?: string };
 
-  if (!from || !to) {
+  const range = parseExportRange(from, to);
+  if (!range) {
     return res.status(400).json({ error: 'Query params "from" and "to" are required (YYYY-MM-DD)' });
   }
 
-  const fromDate = new Date(`${from}T00:00:00+10:00`);
-  const toDate   = new Date(`${to}T23:59:59+10:00`);
-
-  if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
-    return res.status(400).json({ error: 'Invalid date format. Use YYYY-MM-DD' });
-  }
+  const fromDate = range.fromDate;
+  const toDate = range.toDate;
 
   const dateFromLabel = fmtDateOnly(fromDate);
   const dateToLabel   = fmtDateOnly(toDate);
@@ -406,6 +458,240 @@ router.get('/reports/export', requireRole('director', 'master', 'manager'), requ
 
   await wb.xlsx.write(res);
   return res.end();
+});
+
+router.get('/reports/export/:kind', requireRole('director', 'master', 'manager'), requireManagerPermission('reports'), async (req, res) => {
+  const range = parseExportRange(req.query.from, req.query.to);
+  if (!range) {
+    return res.status(400).json({ error: 'Valid "from" and "to" dates are required in YYYY-MM-DD format.' });
+  }
+
+  const filename = `butterfield-${req.params.kind}-${range.from}-to-${range.to}.csv`;
+  let headers: string[];
+  let rows: unknown[][];
+
+  switch (req.params.kind) {
+    case 'register': {
+      const reports = await listRegisterSessionReports({ from: range.from, to: range.to, activity: 'all' });
+      headers = [
+        'Trading Date', 'Register', 'Location', 'Opened By', 'Closed By', 'Close Method',
+        'Opening Float (AUD)', 'Cash Sales (AUD)', 'Card Sales (AUD)', 'Other Sales (AUD)',
+        'Refunds (AUD)', 'Discounts (AUD)', 'Surcharges (AUD)', 'Cash Added (AUD)',
+        'Cash Removed (AUD)', 'Expected Cash (AUD)', 'Counted Cash (AUD)', 'Variance (AUD)',
+        'Total Sales (AUD)', 'Close Note', 'Variance Note',
+      ];
+      rows = reports.map(report => {
+        const summary = report.summary;
+        return [
+          report.tradingDate, report.registerName, report.registerLocation ?? '',
+          report.openedByName ?? '', report.closedByName ?? '', report.autoClosed ? 'Automatic' : 'Manual',
+          fmtMoney(summary.startingFloatCents ?? 0), fmtMoney(summary.cashSalesCents),
+          fmtMoney(summary.cardSalesCents), fmtMoney(summary.otherSalesCents ?? 0),
+          fmtMoney(summary.totalRefundsCents), fmtMoney(summary.discountsCents),
+          fmtMoney(summary.surchargesCents), fmtMoney(summary.cashAddedCents),
+          fmtMoney(summary.cashRemovedCents), fmtMoney(summary.expectedCashCents),
+          summary.actualCountedCashCents == null ? '' : fmtMoney(summary.actualCountedCashCents),
+          summary.varianceCents == null ? '' : fmtMoney(summary.varianceCents),
+          fmtMoney(summary.totalSalesCents), report.closeNote ?? '', report.varianceNote ?? '',
+        ];
+      });
+      break;
+    }
+    case 'staff-hours': {
+      const shifts = await db.select({
+        name: usersTable.name,
+        employeeId: staffProfilesTable.employeeId,
+        position: staffProfilesTable.position,
+        clockIn: staffShiftsTable.clockIn,
+        clockOut: staffShiftsTable.clockOut,
+        unpaidBreakMins: staffShiftsTable.unpaidBreakMins,
+        hourlyRateCents: staffProfilesTable.hourlyRateCents,
+        approvedAt: staffShiftsTable.approvedAt,
+      }).from(staffShiftsTable)
+        .leftJoin(usersTable, eq(usersTable.id, staffShiftsTable.userId))
+        .leftJoin(staffProfilesTable, eq(staffProfilesTable.userId, staffShiftsTable.userId))
+        .where(and(
+          gte(staffShiftsTable.clockIn, range.fromDate),
+          lte(staffShiftsTable.clockIn, range.toDate),
+        ))
+        .orderBy(desc(staffShiftsTable.clockIn));
+      headers = [
+        'Staff Member', 'Employee ID', 'Position', 'Clock In', 'Clock Out',
+        'Unpaid Break (Minutes)', 'Paid Hours', 'Hourly Rate (AUD)', 'Estimated Wages (AUD)', 'Approved',
+      ];
+      rows = shifts.map(shift => {
+        const totalMinutes = shift.clockOut
+          ? Math.max(0, Math.floor((new Date(shift.clockOut).getTime() - new Date(shift.clockIn).getTime()) / 60_000))
+          : null;
+        const paidMinutes = totalMinutes == null
+          ? null
+          : Math.max(0, totalMinutes - (shift.unpaidBreakMins ?? 0));
+        const rateCents = Number(shift.hourlyRateCents ?? 0);
+        return [
+          shift.name ?? 'Unknown', shift.employeeId ?? '', shift.position ?? '',
+          fmtDateTime(shift.clockIn), shift.clockOut ? fmtDateTime(shift.clockOut) : '',
+          shift.unpaidBreakMins ?? 0,
+          paidMinutes == null ? '' : (paidMinutes / 60).toFixed(2),
+          rateCents > 0 ? fmtMoney(rateCents) : '',
+          paidMinutes == null || rateCents <= 0 ? '' : fmtMoney(Math.round(paidMinutes * rateCents / 60)),
+          shift.approvedAt ? 'Yes' : 'No',
+        ];
+      });
+      break;
+    }
+    case 'wastage': {
+      const wastage = await db.select({
+        productName: staffWastageTable.productName,
+        quantity: staffWastageTable.quantity,
+        unit: staffWastageTable.unit,
+        reason: staffWastageTable.reason,
+        estimatedCostCents: staffWastageTable.estimatedCostCents,
+        notes: staffWastageTable.notes,
+        createdAt: staffWastageTable.createdAt,
+        staffName: usersTable.name,
+      }).from(staffWastageTable)
+        .leftJoin(usersTable, eq(usersTable.id, staffWastageTable.userId))
+        .where(and(
+          gte(staffWastageTable.createdAt, range.fromDate),
+          lte(staffWastageTable.createdAt, range.toDate),
+        ))
+        .orderBy(desc(staffWastageTable.createdAt));
+      headers = ['Date', 'Staff Member', 'Product', 'Quantity', 'Unit', 'Reason', 'Estimated Cost (AUD)', 'Notes'];
+      rows = wastage.map(item => [
+        fmtDateTime(item.createdAt), item.staffName ?? 'Unknown', item.productName,
+        item.quantity, item.unit, item.reason,
+        item.estimatedCostCents == null ? '' : fmtMoney(item.estimatedCostCents),
+        item.notes ?? '',
+      ]);
+      break;
+    }
+    case 'customers': {
+      const [customers, spends] = await Promise.all([
+        db.select({
+          id: usersTable.id,
+          name: usersTable.name,
+          email: usersTable.email,
+          phone: usersTable.phone,
+          createdAt: usersTable.createdAt,
+          loyaltyTier: customerProfilesTable.loyaltyTier,
+          loyaltyPoints: customerProfilesTable.loyaltyPoints,
+        }).from(usersTable)
+          .leftJoin(customerProfilesTable, eq(customerProfilesTable.userId, usersTable.id))
+          .where(and(
+            eq(usersTable.role, 'customer' as any),
+            gte(usersTable.createdAt, range.fromDate),
+            lte(usersTable.createdAt, range.toDate),
+          ))
+          .orderBy(desc(usersTable.createdAt)),
+        db.select({
+          userId: ordersTable.userId,
+          totalCents: sql<number>`COALESCE(SUM(${ordersTable.totalCents}), 0)::int`,
+        }).from(ordersTable)
+          .where(sql`${ordersTable.status} NOT IN ('cancelled', 'refunded', 'voided')`)
+          .groupBy(ordersTable.userId),
+      ]);
+      const spendByUser = new Map(spends.map(row => [row.userId, Number(row.totalCents ?? 0)]));
+      headers = ['Name', 'Email', 'Phone', 'Joined', 'Loyalty Tier', 'Loyalty Points', 'Lifetime Spend (AUD)'];
+      rows = customers.map(customer => [
+        customer.name ?? '', customer.email, customer.phone ?? '',
+        fmtDateTime(customer.createdAt), customer.loyaltyTier ?? '',
+        customer.loyaltyPoints ?? 0, fmtMoney(spendByUser.get(customer.id) ?? 0),
+      ]);
+      break;
+    }
+    case 'products': {
+      const orders = await db.select({ items: ordersTable.items }).from(ordersTable)
+        .where(and(
+          gte(ordersTable.createdAt, range.fromDate),
+          lte(ordersTable.createdAt, range.toDate),
+          sql`${ordersTable.status} NOT IN ('cancelled', 'refunded', 'voided')`,
+        ));
+      const sales = new Map<string, { units: number; revenueCents: number }>();
+      for (const order of orders) {
+        const items = Array.isArray(order.items) ? order.items as any[] : [];
+        for (const item of items) {
+          const name = String(item?.name ?? item?.productName ?? item?.title ?? 'Unknown Item').trim() || 'Unknown Item';
+          const quantity = Math.max(1, Math.floor(Number(item?.quantity ?? 1) || 1));
+          const lineCents = Number(item?.lineCents ?? item?.totalCents ?? item?.totalPriceCents ?? 0);
+          const revenueCents = lineCents > 0
+            ? lineCents
+            : Math.max(0, Number(item?.unitPriceCents ?? item?.priceCents ?? item?.price ?? 0)) * quantity;
+          const current = sales.get(name) ?? { units: 0, revenueCents: 0 };
+          current.units += quantity;
+          current.revenueCents += revenueCents;
+          sales.set(name, current);
+        }
+      }
+      headers = ['Product', 'Units Sold', 'Revenue (AUD)'];
+      rows = Array.from(sales.entries())
+        .sort((a, b) => b[1].units - a[1].units || b[1].revenueCents - a[1].revenueCents)
+        .map(([name, value]) => [name, value.units, fmtMoney(value.revenueCents)]);
+      break;
+    }
+    case 'wholesale': {
+      const orders = await db.select({
+        orderNumber: wholesaleOrdersTable.orderNumber,
+        companyName: wholesaleAccountsTable.companyName,
+        contactName: usersTable.name,
+        poReference: wholesaleOrdersTable.poReference,
+        status: wholesaleOrdersTable.status,
+        deliveryType: wholesaleOrdersTable.deliveryType,
+        totalCents: wholesaleOrdersTable.totalCents,
+        refundedCents: wholesaleOrdersTable.refundedCents,
+        isPaid: wholesaleOrdersTable.isPaid,
+        invoiceNumber: wholesaleOrdersTable.invoiceNumber,
+        invoiceStatus: wholesaleOrdersTable.invoiceStatus,
+        createdAt: wholesaleOrdersTable.createdAt,
+      }).from(wholesaleOrdersTable)
+        .leftJoin(wholesaleAccountsTable, eq(wholesaleAccountsTable.id, wholesaleOrdersTable.accountId))
+        .leftJoin(usersTable, eq(usersTable.id, wholesaleOrdersTable.userId))
+        .where(and(
+          gte(wholesaleOrdersTable.createdAt, range.fromDate),
+          lte(wholesaleOrdersTable.createdAt, range.toDate),
+        ))
+        .orderBy(desc(wholesaleOrdersTable.createdAt));
+      headers = [
+        'Order Number', 'Business', 'Contact', 'PO Reference', 'Date',
+        'Status', 'Delivery Type', 'Total (AUD)', 'Refunded (AUD)', 'Paid', 'Invoice Number', 'Invoice Status',
+      ];
+      rows = orders.map(order => [
+        order.orderNumber ?? '', order.companyName ?? '', order.contactName ?? '',
+        order.poReference ?? '', fmtDateTime(order.createdAt), order.status,
+        order.deliveryType, fmtMoney(order.totalCents), fmtMoney(order.refundedCents ?? 0),
+        order.isPaid ? 'Yes' : 'No', order.invoiceNumber ?? '', order.invoiceStatus ?? '',
+      ]);
+      break;
+    }
+    case 'loyalty': {
+      const transactions = await db.select({
+        customerName: usersTable.name,
+        customerEmail: usersTable.email,
+        points: loyaltyTransactionsTable.points,
+        type: loyaltyTransactionsTable.type,
+        description: loyaltyTransactionsTable.description,
+        referenceId: loyaltyTransactionsTable.referenceId,
+        createdAt: loyaltyTransactionsTable.createdAt,
+      }).from(loyaltyTransactionsTable)
+        .innerJoin(usersTable, eq(usersTable.id, loyaltyTransactionsTable.userId))
+        .where(and(
+          eq(usersTable.role, 'customer' as any),
+          gte(loyaltyTransactionsTable.createdAt, range.fromDate),
+          lte(loyaltyTransactionsTable.createdAt, range.toDate),
+        ))
+        .orderBy(desc(loyaltyTransactionsTable.createdAt));
+      headers = ['Date', 'Customer', 'Email', 'Transaction Type', 'Points', 'Description', 'Reference'];
+      rows = transactions.map(transaction => [
+        fmtDateTime(transaction.createdAt), transaction.customerName ?? '',
+        transaction.customerEmail, transaction.type, transaction.points,
+        transaction.description, transaction.referenceId ?? '',
+      ]);
+      break;
+    }
+    default:
+      return res.status(404).json({ error: 'This report export is not available.' });
+  }
+
+  return sendCsv(res, filename, headers, rows);
 });
 
 export default router;
