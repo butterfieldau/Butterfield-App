@@ -112,10 +112,19 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
     ),
     db.select({ count: count() }).from(wholesaleAccountsTable).where(eq(wholesaleAccountsTable.status, 'approved')),
     db.select({
-      userId: customerProfilesTable.userId,
-      totalSpentCents: customerProfilesTable.totalSpentCents,
-      totalVisits: customerProfilesTable.totalVisits,
-    }).from(customerProfilesTable).orderBy(desc(customerProfilesTable.totalSpentCents)).limit(5),
+      userId: ordersTable.userId,
+      name: usersTable.name,
+      totalSpentCents: sum(ordersTable.totalCents),
+      totalVisits: count(),
+    }).from(ordersTable)
+      .innerJoin(usersTable, eq(ordersTable.userId, usersTable.id))
+      .where(and(
+        eq(usersTable.role, 'customer'),
+        sql`${ordersTable.status} NOT IN ('cancelled', 'refunded', 'voided')`,
+      ))
+      .groupBy(ordersTable.userId, usersTable.name)
+      .orderBy(desc(sum(ordersTable.totalCents)))
+      .limit(5),
     db.select({
       userId: ordersTable.userId,
       orderCount: count(),
@@ -132,12 +141,6 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
       coffeeStampGoal: customerProfilesTable.coffeeStampGoal,
     }).from(customerProfilesTable),
   ]);
-
-  const topIds  = spenderData.map(s => s.userId);
-  const topUsers = topIds.length > 0
-    ? await db.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(inArray(usersTable.id, topIds))
-    : [];
-  const nameMap = Object.fromEntries(topUsers.map(u => [u.id, u.name]));
 
   // Compute metrics
   const orderMap: Record<string, { orderCount: number; lastOrderAt: string | null; totalCents: number }> = {};
@@ -180,9 +183,9 @@ router.get('/customers/insights', allowedRoles, requireUsers, async (req, res) =
       avgSpendCents,
       topSpenders: spenderData.map(s => ({
         userId: s.userId,
-        name: nameMap[s.userId] ?? 'Unknown',
-        totalSpentCents: s.totalSpentCents,
-        totalVisits: s.totalVisits,
+        name: s.name,
+        totalSpentCents: Number(s.totalSpentCents ?? 0),
+        totalVisits: Number(s.totalVisits ?? 0),
       })),
     },
   });
