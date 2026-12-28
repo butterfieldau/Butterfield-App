@@ -4,8 +4,9 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal,
   Platform, Pressable, RefreshControl, ScrollView, StyleSheet,
-  Switch, Text, TextInput, View,
+  Text, TextInput, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { api, type DirectorReward, type DirectorProduct, type DirectorRewardClaim } from '@/lib/api';
 import { useRefreshControl } from '@/hooks/useRefreshControl';

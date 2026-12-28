@@ -5,8 +5,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, Dimensions, FlatList, KeyboardAvoidingView,
   Linking, Modal, Platform, Pressable,
-  RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {

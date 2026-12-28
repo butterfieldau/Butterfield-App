@@ -14,12 +14,12 @@ import {
   ScrollView,
   StyleProp,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
   ViewStyle,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DirectorTabScreen } from '@/components/DirectorTabScreen';

@@ -2,8 +2,9 @@ import { Feather } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Pressable, RefreshControl,
-  StyleSheet, Switch, Text, TextInput, useWindowDimensions, View,
+  StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import { api } from '@/lib/api';

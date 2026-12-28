@@ -8,8 +8,9 @@ import { AddressSearchInput } from '@/components/AddressSearchInput';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Modal,
   Platform, Pressable, RefreshControl, ScrollView, Share, StatusBar, StyleSheet,
-  Switch, Text, TextInput, View,
+  Text, TextInput, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRefreshControl } from '@/hooks/useRefreshControl';
 import { DirectorTabScreen } from '@/components/DirectorTabScreen';

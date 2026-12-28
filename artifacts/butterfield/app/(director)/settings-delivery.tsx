@@ -9,12 +9,12 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   api,

@@ -6,9 +6,10 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, { useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as T from './theme';
 

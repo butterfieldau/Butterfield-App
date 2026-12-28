@@ -4,8 +4,9 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, Pressable, ScrollView,
-  Switch, Text, View,
+  Text, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type StoreHour, type StoreSummary } from '@/lib/api';
 import TimeWheelPicker from '@/components/TimeWheelPicker';

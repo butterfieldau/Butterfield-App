@@ -4,8 +4,9 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform,
-  Pressable, ScrollView, Switch, Text, TextInput, View,
+  Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type BuildABoxSize, type BuildABoxProductConfig } from '@/lib/api';

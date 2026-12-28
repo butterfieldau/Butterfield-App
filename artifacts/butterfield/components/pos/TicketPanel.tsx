@@ -1,7 +1,8 @@
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import POSCartScannerLayer, { type POSCartScannerLayerRef } from './POSCartScannerLayer';
 import { Swipeable } from 'react-native-gesture-handler';
 import { api } from '@/lib/api';

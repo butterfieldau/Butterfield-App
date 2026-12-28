@@ -2,8 +2,9 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Pressable, Switch, Text, TextInput, View,
+  ActivityIndicator, Alert, Image, Pressable, Text, TextInput, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import type { DirectorProduct, HomeBannerSlide } from '@/lib/api';
 import DateField from './DateField';
 import { styles } from './settingsStyles';

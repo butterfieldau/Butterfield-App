@@ -8,8 +8,9 @@ import { AddressSearchInput } from '@/components/AddressSearchInput';
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal,
   Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet,
-  Switch, Text, TextInput, View,
+  Text, TextInput, View,
 } from 'react-native';
+import { SquashSwitch as Switch } from '@/components/SquashSwitch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
